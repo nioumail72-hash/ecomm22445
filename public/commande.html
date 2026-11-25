@@ -81,6 +81,7 @@
           <span class="material-symbols-outlined icon-fill text-bolt text-5xl">task_alt</span>
           <h1 class="text-2xl md:text-3xl font-extrabold mt-2">Merci ${esc(o.customer_name.split(' ')[0])}, commande enregistrée !</h1>
           <p class="text-ink-300 mt-2">Référence <b class="text-bolt text-lg tracking-wider">${esc(o.ref)}</b> — notez-la pour suivre votre colis. ${needDeposit ? 'Votre commande sera préparée dès réception de l’acompte Wave.' : 'Notre équipe vous appelle très vite pour confirmer la livraison.'}</p>
+          <a href="https://wa.me/${String(s.whatsapp || '').replace(/\D/g, '')}?text=${encodeURIComponent(`Bonjour, je viens de passer la commande ${o.ref} (${fmt(o.total)}) au nom de ${o.customer_name}.`)}" target="_blank" rel="noopener" class="relative z-10 mt-5 inline-flex items-center gap-2 bg-[#22C55E] hover:brightness-95 text-white font-bold rounded-md px-5 h-11"><span class="material-symbols-outlined">chat</span>Envoyer ma commande sur WhatsApp</a>
         </div>` : ''}
         <div class="bg-white border border-ink-200 rounded-xl p-5 md:p-6">
           <div class="flex flex-wrap items-start justify-between gap-3">
@@ -118,6 +119,7 @@
             <p class="text-ink-500">${esc((s.delivery?.[o.delivery_mode] || {}).label || o.delivery_mode)}</p>
             <div class="border-t border-ink-100 pt-2 space-y-1">
               <div class="flex justify-between"><span>Sous-total</span><b>${fmt(o.subtotal)}</b></div>
+              ${o.discount ? `<div class="flex justify-between text-emerald-700"><span>Code ${esc(o.promo_code)}</span><b>-${fmt(o.discount)}</b></div>` : ''}
               <div class="flex justify-between"><span>Livraison</span><b>${o.delivery_fee ? fmt(o.delivery_fee) : 'Gratuit'}</b></div>
               <div class="flex justify-between text-base pt-1"><span class="font-bold">Total</span><b class="text-lg">${fmt(o.total)}</b></div>
             </div>

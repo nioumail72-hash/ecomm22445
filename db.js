@@ -80,7 +80,32 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT
 );
+
+CREATE TABLE IF NOT EXISTS promo_codes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  type TEXT NOT NULL DEFAULT 'percent', -- 'percent' ou 'fixed'
+  value INTEGER NOT NULL,
+  min_order INTEGER NOT NULL DEFAULT 0,
+  max_discount INTEGER, -- plafond de remise pour les %
+  max_uses INTEGER, -- NULL = illimité
+  used_count INTEGER NOT NULL DEFAULT 0,
+  starts_at TEXT,
+  expires_at TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  description TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `);
+
+// Migrations douces (colonnes ajoutées après la v1)
+function addColumn(table, col, def) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  if (!cols.includes(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+}
+addColumn('orders', 'promo_code', 'TEXT');
+addColumn('orders', 'discount', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('orders', 'notified', 'INTEGER NOT NULL DEFAULT 0');
 
 const DEFAULT_SETTINGS = {
   store_name: "FAB – Frarance's All Biz",
@@ -140,6 +165,8 @@ function seedIfEmpty() {
     (name, slug, sku, brand, category_id, price, old_price, stock, badge, description, specs, images, featured, is_new, rating)
     VALUES (@name, @slug, @sku, @brand, @category_id, @price, @old_price, @stock, @badge, @description, @specs, @images, @featured, @is_new, @rating)`);
   db.transaction(() => {
+    db.prepare(`INSERT OR IGNORE INTO promo_codes (code, type, value, min_order, max_discount, description)
+      VALUES ('FAB10', 'percent', 10, 20000, 50000, 'Code de bienvenue : -10% dès 20 000 CFA (remise max 50 000 CFA)')`).run();
     const ids = {};
     seed.categories.forEach((c, i) => {
       ids[c.slug] = insCat.run(c.name, c.slug, c.icon, c.image, i).lastInsertRowid;

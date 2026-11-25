@@ -5,10 +5,12 @@ const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
 const { db, getSettings, uniqueSlug, seedIfEmpty, DATA_DIR } = require('./db');
+const notify = require('./notify');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+const PUBLIC_URL = process.env.PUBLIC_URL || '';
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(DATA_DIR, 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
@@ -19,6 +21,7 @@ if (seedIfEmpty()) console.log('✓ Base initialisée avec les produits de démo
 
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1); // derrière l'hébergeur (Render, Railway, Nginx…)
 app.use(express.json({ limit: '1mb' }));
 
 // ---------- Helpers ----------
@@ -126,6 +129,42 @@ app.get('/api/admin/me', (req, res) => {
   res.json({ authenticated: verifyToken(getCookie(req, 'fab_admin')), defaultPassword: !process.env.ADMIN_PASSWORD });
 });
 
+app.get('/healthz', (req, res) => res.json({ ok: true }));
+
+// ---------- Codes promo ----------
+function evaluatePromo(rawCode, subtotal) {
+  const code = str(rawCode, 40).toUpperCase();
+  if (!code) return null;
+  const p = db.prepare('SELECT * FROM promo_codes WHERE code = ?').get(code);
+  const today = new Date().toISOString().slice(0, 10);
+  if (!p || !p.active) throw new Error(`Le code « ${code} » n'est pas valide.`);
+  if (p.starts_at && today < p.starts_at) throw new Error(`Le code « ${code} » n'est pas encore actif.`);
+  if (p.expires_at && today > p.expires_at) throw new Error(`Le code « ${code} » a expiré.`);
+  if (p.max_uses != null && p.used_count >= p.max_uses) throw new Error(`Le code « ${code} » a atteint sa limite d'utilisation.`);
+  if (subtotal < p.min_order) throw new Error(`Le code « ${code} » est valable dès ${p.min_order.toLocaleString('fr-FR')} CFA d'achat.`);
+  let discount = p.type === 'fixed' ? p.value : Math.floor((subtotal * p.value) / 100);
+  if (p.type === 'percent' && p.max_discount) discount = Math.min(discount, p.max_discount);
+  discount = Math.max(0, Math.min(discount, subtotal));
+  const label = p.type === 'fixed' ? `-${p.value.toLocaleString('fr-FR')} CFA` : `-${p.value}%`;
+  return { id: p.id, code: p.code.toUpperCase(), discount, label, description: p.description };
+}
+
+// Envoi des alertes WhatsApp sans bloquer la réponse au client
+function notifyAsync(kind, ref) {
+  setImmediate(async () => {
+    try {
+      const o = loadOrder(ref);
+      if (!o) return;
+      const text = kind === 'deposit' ? notify.depositMessage(o, PUBLIC_URL) : notify.orderMessage(o, PUBLIC_URL);
+      const r = await notify.sendWhatsApp(text);
+      if (!r.skipped && kind === 'order') db.prepare('UPDATE orders SET notified = 1 WHERE id = ?').run(o.id);
+      if (!r.skipped) console.log(`✓ Alerte WhatsApp envoyée (${kind} ${ref})`);
+    } catch (e) {
+      console.error(`✗ Alerte WhatsApp échouée (${kind} ${ref}) :`, e.message);
+    }
+  });
+}
+
 // ---------- API publique ----------
 app.get('/api/settings', (req, res) => res.json(publicSettings()));
 
@@ -201,8 +240,12 @@ app.post('/api/cart/quote', (req, res) => {
     const { lines, subtotal, itemsCount } = priceCart(req.body.items);
     const mode = s.delivery[req.body.delivery_mode] ? req.body.delivery_mode : 'abidjan';
     const fee = s.delivery[mode].fee;
-    const total = subtotal + fee;
-    res.json({ lines, subtotal, itemsCount, delivery_fee: fee, total, deposit: computeDeposit(itemsCount, total, s) });
+    let promo = null, promoError = null;
+    try { promo = evaluatePromo(req.body.promo_code, subtotal); } catch (e) { promoError = e.message; }
+    const discount = promo ? promo.discount : 0;
+    const total = subtotal - discount + fee;
+    res.json({ lines, subtotal, itemsCount, delivery_fee: fee, discount, promo: promo && { code: promo.code, label: promo.label, discount }, promo_error: promoError,
+      total, deposit: computeDeposit(itemsCount, total, s) });
   } catch (e) {
     res.status(400).json({ error: e.message });
   }
@@ -236,7 +279,9 @@ app.post('/api/orders', (req, res) => {
     const create = db.transaction(() => {
       const { lines, subtotal, itemsCount } = priceCart(b.items);
       const fee = s.delivery[mode].fee;
-      const total = subtotal + fee;
+      const promo = evaluatePromo(b.promo_code, subtotal); // lève une erreur si le code est invalide
+      const discount = promo ? promo.discount : 0;
+      const total = subtotal - discount + fee;
       const deposit = computeDeposit(itemsCount, total, s);
       let waveRef = null, wavePhone = null, depositStatus = 'non_requis', status = 'nouvelle';
       if (deposit.required) {
@@ -248,9 +293,11 @@ app.post('/api/orders', (req, res) => {
       let ref;
       do { ref = makeRef(); } while (db.prepare('SELECT 1 FROM orders WHERE ref = ?').get(ref));
       const info = db.prepare(`INSERT INTO orders (ref, customer_name, phone, city, address, notes, delivery_mode, delivery_fee,
-        subtotal, total, items_count, deposit_required, deposit_amount, wave_ref, wave_phone, deposit_status, status)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(ref, customer.name, customer.phone, customer.city, customer.address,
-        customer.notes, mode, fee, subtotal, total, itemsCount, deposit.required ? 1 : 0, deposit.amount, waveRef, wavePhone, depositStatus, status);
+        subtotal, total, items_count, deposit_required, deposit_amount, wave_ref, wave_phone, deposit_status, status, promo_code, discount)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(ref, customer.name, customer.phone, customer.city, customer.address,
+        customer.notes, mode, fee, subtotal, total, itemsCount, deposit.required ? 1 : 0, deposit.amount, waveRef, wavePhone, depositStatus, status,
+        promo ? promo.code : null, discount);
+      if (promo) db.prepare('UPDATE promo_codes SET used_count = used_count + 1 WHERE id = ?').run(promo.id);
       const insItem = db.prepare('INSERT INTO order_items (order_id, product_id, name, sku, image, price, qty) VALUES (?,?,?,?,?,?,?)');
       const decStock = db.prepare('UPDATE products SET stock = stock - ? WHERE id = ?');
       for (const l of lines) {
@@ -260,6 +307,7 @@ app.post('/api/orders', (req, res) => {
       return ref;
     });
     const ref = create();
+    notifyAsync('order', ref);
     res.status(201).json({ ref });
   } catch (e) {
     res.status(400).json({ error: e.message });
@@ -292,6 +340,7 @@ app.post('/api/orders/:ref/deposit', (req, res) => {
   if (!waveRef) return res.status(400).json({ error: 'Référence de transaction Wave requise.' });
   db.prepare(`UPDATE orders SET wave_ref = ?, wave_phone = ?, deposit_status = 'a_verifier', updated_at = datetime('now') WHERE id = ?`)
     .run(waveRef, str(req.body.wave_phone, 40) || o.wave_phone, o.id);
+  notifyAsync('deposit', o.ref);
   res.json({ ok: true });
 });
 
@@ -435,13 +484,85 @@ admin.put('/orders/:ref', (req, res) => {
     // Remise en stock si annulation (et retrait si on « dés-annule »)
     if (status === 'annulee' && o.status !== 'annulee') {
       for (const it of o.items) if (it.product_id) db.prepare('UPDATE products SET stock = stock + ? WHERE id = ?').run(it.qty, it.product_id);
+      if (o.promo_code) db.prepare('UPDATE promo_codes SET used_count = MAX(used_count - 1, 0) WHERE code = ?').run(o.promo_code);
     } else if (o.status === 'annulee' && status !== 'annulee') {
       for (const it of o.items) if (it.product_id) db.prepare('UPDATE products SET stock = MAX(stock - ?, 0) WHERE id = ?').run(it.qty, it.product_id);
+      if (o.promo_code) db.prepare('UPDATE promo_codes SET used_count = used_count + 1 WHERE code = ?').run(o.promo_code);
     }
     db.prepare(`UPDATE orders SET status = ?, deposit_status = ?, admin_note = ?, updated_at = datetime('now') WHERE id = ?`)
       .run(status, depositStatus, note, o.id);
   })();
   res.json({ ok: true });
+});
+
+// Codes promo
+function promoFromBody(b) {
+  const code = str(b.code, 40).toUpperCase().replace(/\s+/g, '');
+  if (!/^[A-Z0-9_-]{3,40}$/.test(code)) throw new Error('Code invalide : 3 à 40 caractères (lettres, chiffres, - ou _).');
+  const type = b.type === 'fixed' ? 'fixed' : 'percent';
+  const value = toInt(b.value, 0);
+  if (value <= 0) throw new Error('La valeur de la remise doit être supérieure à 0.');
+  if (type === 'percent' && value > 100) throw new Error('Un pourcentage ne peut pas dépasser 100.');
+  const date = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(str(v, 10)) ? str(v, 10) : null);
+  const opt = (v) => (v === '' || v == null ? null : Math.max(0, toInt(v, 0)) || null);
+  return {
+    code, type, value,
+    min_order: Math.max(0, toInt(b.min_order, 0)),
+    max_discount: type === 'percent' ? opt(b.max_discount) : null,
+    max_uses: opt(b.max_uses),
+    starts_at: date(b.starts_at),
+    expires_at: date(b.expires_at),
+    active: b.active === false || b.active === 'false' || b.active === 0 ? 0 : 1,
+    description: str(b.description, 300) || null,
+  };
+}
+admin.get('/promos', (req, res) => {
+  const rows = db.prepare(`SELECT p.*, (SELECT COALESCE(SUM(discount),0) FROM orders o WHERE o.promo_code = p.code AND o.status != 'annulee') AS total_discount
+    FROM promo_codes p ORDER BY p.id DESC`).all();
+  res.json(rows);
+});
+admin.post('/promos', (req, res) => {
+  try {
+    const p = promoFromBody(req.body);
+    if (db.prepare('SELECT 1 FROM promo_codes WHERE code = ?').get(p.code)) throw new Error('Ce code existe déjà.');
+    const info = db.prepare(`INSERT INTO promo_codes (code, type, value, min_order, max_discount, max_uses, starts_at, expires_at, active, description)
+      VALUES (@code, @type, @value, @min_order, @max_discount, @max_uses, @starts_at, @expires_at, @active, @description)`).run(p);
+    res.status(201).json({ id: info.lastInsertRowid });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+admin.put('/promos/:id', (req, res) => {
+  try {
+    const id = toInt(req.params.id);
+    const p = promoFromBody(req.body);
+    if (db.prepare('SELECT 1 FROM promo_codes WHERE code = ? AND id != ?').get(p.code, id)) throw new Error('Ce code existe déjà.');
+    db.prepare(`UPDATE promo_codes SET code=@code, type=@type, value=@value, min_order=@min_order, max_discount=@max_discount, max_uses=@max_uses,
+      starts_at=@starts_at, expires_at=@expires_at, active=@active, description=@description WHERE id=@id`).run({ ...p, id });
+    res.json({ ok: true });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+admin.delete('/promos/:id', (req, res) => {
+  db.prepare('DELETE FROM promo_codes WHERE id = ?').run(toInt(req.params.id));
+  res.json({ ok: true });
+});
+
+// Alertes WhatsApp
+admin.get('/notifications', (req, res) => res.json({ ...notify.status(), public_url: PUBLIC_URL || null }));
+admin.post('/notifications/test', async (req, res) => {
+  try {
+    const r = await notify.sendWhatsApp(`✅ Test d'alerte WhatsApp — ${getSettings().store_name}\nLes nouvelles commandes vous seront notifiées ici.`);
+    if (r.skipped) return res.status(400).json({ error: r.reason });
+    res.json({ ok: true, ...r });
+  } catch (e) { res.status(502).json({ error: e.message }); }
+});
+admin.post('/orders/:ref/notify', async (req, res) => {
+  const o = loadOrder(str(req.params.ref, 20));
+  if (!o) return res.status(404).json({ error: 'Commande introuvable' });
+  try {
+    const r = await notify.sendWhatsApp(notify.orderMessage(o, PUBLIC_URL));
+    if (r.skipped) return res.status(400).json({ error: r.reason });
+    db.prepare('UPDATE orders SET notified = 1 WHERE id = ?').run(o.id);
+    res.json({ ok: true });
+  } catch (e) { res.status(502).json({ error: e.message }); }
 });
 
 admin.get('/settings', (req, res) => res.json(getSettings()));

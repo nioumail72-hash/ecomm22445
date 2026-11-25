@@ -98,9 +98,18 @@
         <div class="bg-white border border-ink-200 rounded-xl p-5 shadow-card">
           <div class="flex items-center justify-between mb-4"><h2 class="font-extrabold text-lg flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">receipt_long</span>Total commande</h2><span class="bg-ink-100 text-[10px] font-bold rounded px-2 py-1">TVA INCLUSE</span></div>
           <dl class="text-sm space-y-2.5">
-            <div class="flex justify-between"><dt class="text-ink-600">Sous-total (<span data-items></span> articles)</dt><dd data-subtotal class="font-bold"></dd></div>
+            <div class="flex justify-between"><dt class="text-ink-600">Sous-total (<span data-items-label></span>)</dt><dd data-subtotal class="font-bold"></dd></div>
+            <div data-discount-row class="hidden flex justify-between text-emerald-700"><dt>Code <b data-promo-code></b> <span data-promo-label class="text-[10px] font-bold bg-emerald-50 rounded px-1.5 py-0.5"></span></dt><dd data-discount class="font-bold"></dd></div>
             <div class="flex justify-between"><dt class="text-ink-600">Frais de livraison <span data-mode-label class="bg-cobalt-50 text-cobalt text-[10px] font-bold rounded px-1.5 py-0.5 ml-1"></span></dt><dd data-fee class="font-bold"></dd></div>
           </dl>
+          <div class="mt-4">
+            <div class="flex gap-2">
+              <div class="relative flex-1"><span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-ink-400 text-lg">confirmation_number</span>
+                <input id="promo-input" class="field !pl-10 uppercase" placeholder="Code promo" autocomplete="off" aria-label="Code promo"></div>
+              <button type="button" id="promo-btn" class="shrink-0 px-4 rounded-md bg-cobalt-50 text-cobalt hover:bg-cobalt-100 font-bold text-sm">Appliquer</button>
+            </div>
+            <p id="promo-msg" class="hidden text-xs font-semibold mt-1.5"></p>
+          </div>
           <div class="border-t border-dashed border-ink-200 mt-4 pt-4 flex items-end justify-between">
             <div class="text-xs font-bold text-ink-500">NET À RÉGLER</div>
             <div data-total class="text-3xl font-extrabold tracking-tight"></div>
@@ -132,6 +141,22 @@
     const form = document.getElementById('checkout');
     let mode = 'abidjan';
     let quote = null;
+    let promoCode = '';
+    try { promoCode = localStorage.getItem('fab_promo') || ''; } catch { /* */ }
+    const promoInput = document.getElementById('promo-input');
+    const promoBtn = document.getElementById('promo-btn');
+    const promoMsg = document.getElementById('promo-msg');
+    promoInput.value = promoCode;
+    const setPromo = (code) => {
+      promoCode = code.trim().toUpperCase();
+      try { promoCode ? localStorage.setItem('fab_promo', promoCode) : localStorage.removeItem('fab_promo'); } catch { /* */ }
+      refresh();
+    };
+    promoBtn.addEventListener('click', () => {
+      if (quote && quote.promo && promoCode && promoInput.value.trim().toUpperCase() === promoCode) { promoInput.value = ''; setPromo(''); }
+      else setPromo(promoInput.value);
+    });
+    promoInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); setPromo(promoInput.value); } });
 
     // Remplissage des infos client mémorisées
     try {
@@ -204,12 +229,13 @@
       renderLines();
       const n = cart.count();
       setAll('[data-items]', n);
+      setAll('[data-items-label]', `${n} article${n > 1 ? 's' : ''}`);
       document.getElementById('count-pill').textContent = `${n} article${n > 1 ? 's' : ''}`;
       document.getElementById('step1').textContent = `Mon panier (${n} article${n > 1 ? 's' : ''})`;
       const my = ++seq;
       const errBox = document.getElementById('error');
       try {
-        const q = await api('/api/cart/quote', { method: 'POST', body: { items: items.map((i) => ({ id: i.id, qty: i.qty })), delivery_mode: mode } });
+        const q = await api('/api/cart/quote', { method: 'POST', body: { items: items.map((i) => ({ id: i.id, qty: i.qty })), delivery_mode: mode, promo_code: promoCode } });
         if (my !== seq) return;
         quote = q;
         errBox.classList.add('hidden');
@@ -224,7 +250,21 @@
       }
       const subtotal = quote ? quote.subtotal : cart.total();
       const fee = quote ? quote.delivery_fee : s.delivery[mode].fee;
-      const total = subtotal + fee;
+      const discount = quote ? quote.discount : 0;
+      const total = subtotal - discount + fee;
+      // Affichage du code promo
+      const applied = quote && quote.promo;
+      document.querySelector('[data-discount-row]').classList.toggle('hidden', !applied);
+      if (applied) {
+        setAll('[data-promo-code]', quote.promo.code);
+        setAll('[data-promo-label]', quote.promo.label);
+        setAll('[data-discount]', `-${fmt(discount)}`);
+      }
+      promoMsg.classList.toggle('hidden', !(applied || (quote && quote.promo_error)));
+      promoMsg.className = `text-xs font-semibold mt-1.5 ${applied ? 'text-emerald-700' : 'text-red-600'} ${applied || (quote && quote.promo_error) ? '' : 'hidden'}`;
+      promoMsg.textContent = applied ? `✓ Code appliqué : vous économisez ${fmt(discount)}` : (quote && quote.promo_error) || '';
+      promoBtn.textContent = applied ? 'Retirer' : 'Appliquer';
+      if (quote && quote.promo_error && promoCode) { try { localStorage.removeItem('fab_promo'); } catch { /* */ } }
       const needDeposit = n > s.deposit_threshold;
       const deposit = quote ? quote.deposit.amount : (needDeposit ? Math.ceil(total * s.deposit_percent / 100) : 0);
       setAll('[data-subtotal]', fmt(subtotal));
@@ -257,7 +297,7 @@
       const btn = document.getElementById('submit');
       btn.disabled = true;
       try {
-        const res = await api('/api/orders', { method: 'POST', body: { ...data, delivery_mode: mode, items: cart.read().map((i) => ({ id: i.id, qty: i.qty })) } });
+        const res = await api('/api/orders', { method: 'POST', body: { ...data, delivery_mode: mode, promo_code: quote && quote.promo ? quote.promo.code : '', items: cart.read().map((i) => ({ id: i.id, qty: i.qty })) } });
         try {
           localStorage.setItem('fab_customer', JSON.stringify({ customer_name: data.customer_name, phone: data.phone, city: data.city, address: data.address, delivery_mode: mode }));
           const hist = JSON.parse(localStorage.getItem('fab_orders') || '[]');
@@ -265,6 +305,7 @@
           localStorage.setItem('fab_orders', JSON.stringify(hist.slice(0, 20)));
         } catch { /* */ }
         cart.clear();
+        try { localStorage.removeItem('fab_promo'); } catch { /* */ }
         location.href = `/commande?ref=${encodeURIComponent(res.ref)}&new=1`;
       } catch (err) {
         errBox.textContent = err.message; errBox.classList.remove('hidden');

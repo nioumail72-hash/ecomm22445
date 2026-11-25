@@ -23,6 +23,19 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 - Le seuil (10), le pourcentage (30 %), le numéro Wave et le lien de paiement Wave se modifient dans **Admin › Réglages & paiement**.
 - Le serveur recalcule toujours les prix, vérifie le stock et décrémente le stock à la commande. L'annulation d'une commande remet les articles en stock.
 
+**Codes promo**
+- Remise en pourcentage (avec plafond éventuel) ou en montant fixe
+- Conditions : achat minimum, dates de début et de fin, nombre maximum d'utilisations
+- Le client saisit le code dans le panier et voit la remise s'appliquer en direct ; le serveur revérifie le code au moment de la commande
+- Suivi dans l'admin : nombre d'utilisations et total des remises accordées. Une commande annulée libère l'utilisation du code.
+- Code de démonstration : `FAB10` (-10 % dès 20 000 CFA, remise plafonnée à 50 000 CFA)
+
+**Alertes WhatsApp**
+- Un message WhatsApp est envoyé au propriétaire à chaque nouvelle commande (client, adresse, articles, total, code promo, acompte, lien vers la commande) et à chaque acompte Wave déclaré par un client
+- Envoi via CallMeBot (gratuit) ou l'API officielle WhatsApp Cloud de Meta ; configuration dans [DEPLOIEMENT.md](DEPLOIEMENT.md)
+- Bouton « Envoyer un message de test » dans les réglages, bouton « Renvoyer » sur chaque commande
+- Sur la page de confirmation, le client peut aussi envoyer sa commande sur le WhatsApp de la boutique en un clic
+
 **Back-office (`/admin`)**
 - Tableau de bord : commandes en cours, acomptes à vérifier, chiffre d'affaires, stock faible
 - **Ajout et modification de produits** : photos par glisser-déposer (ou URL), image principale et ordre des photos, prix barré avec remise calculée, stock, badge, Deal du jour / Nouveauté / en ligne, aperçu en direct de la carte produit, duplication
@@ -56,13 +69,15 @@ npm run build:css
 
 ## Mise en ligne
 
-L'application doit tourner sur un hébergement Node.js avec un **disque persistant** pour le dossier `data/` : VPS, Railway avec un volume, Render avec un disque persistant, etc.
-Variables d'environnement : `PORT`, `ADMIN_PASSWORD`, `SESSION_SECRET` et éventuellement `DATA_DIR`.
+👉 Guide pas à pas : **[DEPLOIEMENT.md](DEPLOIEMENT.md)** (Railway, Render ou VPS, nom de domaine, alertes WhatsApp, checklist).
+
+Le dépôt contient déjà la configuration nécessaire : `Dockerfile`, `railway.json` et `render.yaml`. La route `/healthz` sert aux contrôles de santé de l'hébergeur.
 
 ## Structure
 
 ```
 server.js          API (publique + admin) et serveur de fichiers
+notify.js          Alertes WhatsApp (CallMeBot / WhatsApp Cloud API)
 db.js              Schéma SQLite, réglages par défaut, données de démo
 seed-data.js       Produits de démonstration
 public/
