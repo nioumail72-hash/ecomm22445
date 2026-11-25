@@ -19,6 +19,14 @@ services:
         sync: false          # à saisir dans le tableau de bord Render
       - key: PUBLIC_URL
         sync: false
+      - key: GREENAPI_ID_INSTANCE
+        sync: false
+      - key: GREENAPI_API_TOKEN
+        sync: false
+      - key: GREENAPI_TO
+        sync: false
+      - key: GREENAPI_URL
+        sync: false
       - key: CALLMEBOT_PHONE
         sync: false
       - key: CALLMEBOT_APIKEY
