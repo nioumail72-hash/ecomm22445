@@ -4,7 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
-const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, DATA_DIR } = require('./db');
+const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, migrateCatalogV2, DATA_DIR } = require('./db');
 const notify = require('./notify');
 const { buildOrderPdf } = require('./pdf');
 
@@ -27,7 +27,9 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 if (!process.env.ADMIN_PASSWORD) {
   console.warn('⚠️  ADMIN_PASSWORD non défini : mot de passe admin par défaut « admin123 ». Changez-le dans .env !');
 }
-if (seedIfEmpty()) console.log('✓ Base initialisée avec les produits de démonstration');
+if (seedIfEmpty()) console.log('✓ Base initialisée (catégories de la boutique)');
+const migrated = migrateCatalogV2();
+if (migrated) console.log(`✓ Catalogue v2 : ${migrated.products_removed} produit(s) de démo retiré(s), ${migrated.categories_removed} ancienne(s) catégorie(s) supprimée(s), ${migrated.categories_added} ajoutée(s)`);
 
 const app = express();
 app.disable('x-powered-by');

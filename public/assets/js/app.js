@@ -230,7 +230,7 @@
       <div class="max-w-site mx-auto px-4 md:px-10 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10">
         <div>
           <div class="bg-white rounded-lg inline-flex p-3">${FAB.logoSVG({ tagline: true, cls: 'h-16 w-auto' })}</div>
-          <p class="mt-4 leading-relaxed">Votre référence en Côte d'Ivoire pour l'électronique, l'électroménager et la tech certifiée d'origine.</p>
+          <p class="mt-4 leading-relaxed">Votre partenaire Xiaomi en Côte d'Ivoire : smartphones, tablettes, TV et objets connectés, neufs et garantis.</p>
           <ul class="mt-4 space-y-2">
             <li class="flex gap-2"><span class="material-symbols-outlined text-bolt text-lg">location_on</span>${FAB.esc(s.address || '')}</li>
             <li class="flex gap-2"><span class="material-symbols-outlined text-bolt text-lg">call</span>${FAB.esc(s.phone || '')}</li>

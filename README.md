@@ -65,7 +65,7 @@ npm start
 - Boutique : http://localhost:3000
 - Admin : http://localhost:3000/admin (mot de passe = `ADMIN_PASSWORD` ; `admin123` par défaut, à changer impérativement avant la mise en ligne)
 
-Au premier démarrage, la base est créée dans `data/boutique.db` avec 22 produits de démonstration. Leurs images viennent de la maquette Stitch : remplacez-les par vos vraies photos depuis l'admin.
+Au premier démarrage, la base est créée dans `data/boutique.db` avec les catégories de la boutique (Smartphones, Tablettes, Objets connectés, TV & Box TV, Caméras connectées, Accessoires, Maison intelligente). Ajoutez les produits depuis l'admin, un par un ou par import CSV.
 Les photos envoyées depuis l'admin sont enregistrées dans `data/uploads/`. **Sauvegardez le dossier `data/`** : il contient toute la boutique.
 
 ### Modifier le design

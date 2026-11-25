@@ -133,7 +133,7 @@ addColumn('orders', 'notified', 'INTEGER NOT NULL DEFAULT 0');
 
 const DEFAULT_SETTINGS = {
   store_name: "FAB – Frarance's All Biz",
-  announcement: 'Livraison express partout à Abidjan & intérieur',
+  announcement: 'Livraison express partout à Abidjan',
   phone: '07 88 00 86 00 / 05 75 40 75 40',
   whatsapp: '2250788008600',
   email: 'contact@frarancesallbiz.ci',
@@ -186,38 +186,50 @@ function seedIfEmpty() {
   const catCount = db.prepare('SELECT COUNT(*) AS n FROM categories').get().n;
   if (count > 0 || catCount > 0) return false;
   const seed = require('./seed-data');
-  const insCat = db.prepare('INSERT INTO categories (name, slug, icon, image, position) VALUES (?, ?, ?, ?, ?)');
-  const insProd = db.prepare(`INSERT INTO products
-    (name, slug, sku, brand, category_id, price, old_price, stock, badge, description, specs, images, featured, is_new, rating)
-    VALUES (@name, @slug, @sku, @brand, @category_id, @price, @old_price, @stock, @badge, @description, @specs, @images, @featured, @is_new, @rating)`);
+  const insCat = db.prepare('INSERT INTO categories (name, slug, icon, position) VALUES (?, ?, ?, ?)');
   db.transaction(() => {
     db.prepare(`INSERT OR IGNORE INTO promo_codes (code, type, value, min_order, max_discount, description)
       VALUES ('FAB10', 'percent', 10, 20000, 50000, 'Code de bienvenue : -10% dès 20 000 CFA (remise max 50 000 CFA)')`).run();
-    const ids = {};
-    seed.categories.forEach((c, i) => {
-      ids[c.slug] = insCat.run(c.name, c.slug, c.icon, c.image, i).lastInsertRowid;
-    });
-    seed.products.forEach((p, i) => {
-      insProd.run({
-        name: p.name,
-        slug: uniqueSlug('products', p.name),
-        sku: p.sku,
-        brand: p.brand,
-        category_id: ids[p.category] || null,
-        price: p.price,
-        old_price: p.old_price,
-        stock: p.stock,
-        badge: p.badge,
-        description: `${p.name} — produit neuf, authentique et garanti. Livraison express à Abidjan et dans tout le pays, paiement à la livraison.`,
-        specs: `Marque: ${p.brand}\nRéférence: ${p.sku}\nÉtat: Neuf sous blister\nGarantie: 12 mois`,
-        images: JSON.stringify(p.image ? [p.image] : []),
-        featured: p.featured,
-        is_new: p.is_new,
-        rating: [5, 4.8, 4.6, 5, 4.9][i % 5],
-      });
-    });
+    seed.categories.forEach((c, i) => insCat.run(c.name, c.slug, c.icon, i));
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('catalog_version', '2')").run();
   })();
   return true;
 }
 
-module.exports = { db, getSettings, slugify, uniqueSlug, seedIfEmpty, DATA_DIR };
+/*
+ * Migration « catalogue v2 » (une seule fois) : boutique recentrée sur Xiaomi.
+ * - supprime uniquement les produits de démonstration d'origine (références connues) ;
+ * - supprime les anciennes catégories de démo devenues vides ;
+ * - crée / renomme les nouvelles catégories.
+ * Les produits ajoutés par la boutique et toutes les commandes sont conservés.
+ */
+function migrateCatalogV2() {
+  const done = db.prepare("SELECT value FROM settings WHERE key = 'catalog_version'").get();
+  if (done && Number(done.value) >= 2) return null;
+  const seed = require('./seed-data');
+  const report = { products_removed: 0, categories_removed: 0, categories_added: 0 };
+  db.transaction(() => {
+    const delP = db.prepare('DELETE FROM products WHERE sku = ?');
+    for (const sku of seed.legacyDemoSkus) report.products_removed += delP.run(sku).changes;
+    const newSlugs = new Set(seed.categories.map((c) => c.slug));
+    for (const slug of seed.legacyDemoCategories) {
+      if (newSlugs.has(slug)) continue;
+      const c = db.prepare('SELECT id FROM categories WHERE slug = ?').get(slug);
+      if (!c) continue;
+      const used = db.prepare('SELECT COUNT(*) AS n FROM products WHERE category_id = ?').get(c.id).n;
+      if (!used) report.categories_removed += db.prepare('DELETE FROM categories WHERE id = ?').run(c.id).changes;
+    }
+    seed.categories.forEach((c, i) => {
+      const ex = db.prepare('SELECT id FROM categories WHERE slug = ?').get(c.slug);
+      if (ex) db.prepare('UPDATE categories SET name = ?, icon = ?, image = NULL, position = ? WHERE id = ?').run(c.name, c.icon, i, ex.id);
+      else { db.prepare('INSERT INTO categories (name, slug, icon, position) VALUES (?, ?, ?, ?)').run(c.name, c.slug, c.icon, i); report.categories_added++; }
+    });
+    // Les catégories conservées (ajoutées par la boutique) passent après les nouvelles
+    db.prepare(`UPDATE categories SET position = position + 100 WHERE slug NOT IN (${seed.categories.map(() => '?').join(',')})`).run(...seed.categories.map((c) => c.slug));
+    db.prepare("UPDATE settings SET value = 'Livraison express partout à Abidjan' WHERE key = 'announcement' AND value = 'Livraison express partout à Abidjan & intérieur'").run();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('catalog_version', '2')").run();
+  })();
+  return report;
+}
+
+module.exports = { db, getSettings, slugify, uniqueSlug, seedIfEmpty, migrateCatalogV2, DATA_DIR };

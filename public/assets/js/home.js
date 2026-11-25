@@ -17,15 +17,15 @@
 
   ['deals', 'news'].forEach((id) => (document.getElementById(id).innerHTML = skeletonCards(id === 'deals' ? 6 : 5)));
 
-  const [settings, cats, deals, news, gadgets, audio] = await Promise.all([
+  const [settings, cats, deals, news, phones, iot] = await Promise.all([
     FAB.settings(),
     FAB.categories(),
     api('/api/products?featured=1&limit=12').catch(() => []),
     api('/api/products?is_new=1&sort=recent&limit=10').catch(() => []),
-    api('/api/products?category=gadgets-tech&limit=3').catch(() => []),
-    api('/api/products?category=audio&limit=3').catch(() => []),
+    api('/api/products?category=smartphones&limit=3').catch(() => []),
+    api('/api/products?category=objets-connectes&limit=3').catch(() => []),
   ]);
-  registerProducts([...deals, ...news, ...gadgets, ...audio]);
+  registerProducts([...deals, ...news, ...phones, ...iot]);
 
   // Réglages
   document.querySelectorAll('[data-phone]').forEach((el) => (el.textContent = (settings.phone || '').split('/')[0].trim()));
@@ -48,9 +48,12 @@
       <div class="text-[11px] text-ink-500">${c.product_count} produit${c.product_count > 1 ? 's' : ''}</div>
     </a>`).join('');
 
-  const empty = '<p class="col-span-full text-center text-ink-500 py-10">Aucun produit pour le moment.</p>';
-  document.getElementById('deals').innerHTML = deals.slice(0, 6).map(productCard).join('') || empty;
-  document.getElementById('news').innerHTML = news.slice(0, 5).map(productCard).join('') || empty;
+  // Les sections sans produit sont masquées (ex. catalogue en cours de remplissage)
+  const show = (id, on) => document.getElementById(id).classList.toggle('hidden', !on);
+  document.getElementById('deals').innerHTML = deals.slice(0, 6).map(productCard).join('');
+  document.getElementById('news').innerHTML = news.slice(0, 5).map(productCard).join('');
+  show('deals-wrap', deals.length > 0);
+  show('news-wrap', news.length > 0);
 
   const mini = (p) => `
     <a href="/produit?slug=${encodeURIComponent(p.slug)}" class="border border-ink-200 rounded-lg p-3 hover:border-cobalt hover:shadow-card transition block">
@@ -59,8 +62,12 @@
       <div class="font-extrabold mt-1">${fmt(p.price)}</div>
       ${FAB.discount(p) ? `<div class="text-[11px] text-ink-400 line-through">${fmt(p.old_price)}</div>` : ''}
     </a>`;
-  document.getElementById('sec-gadgets').innerHTML = gadgets.map(mini).join('') || empty;
-  document.getElementById('sec-audio').innerHTML = audio.map(mini).join('') || empty;
+  document.getElementById('sec-phones').innerHTML = phones.map(mini).join('');
+  document.getElementById('sec-iot').innerHTML = iot.map(mini).join('');
+  show('box-phones', phones.length > 0);
+  show('box-iot', iot.length > 0);
+  show('cats-wrap', phones.length + iot.length > 0);
+  document.getElementById('cats-wrap').classList.toggle('lg:grid-cols-2', phones.length > 0 && iot.length > 0);
 
   // Carte « deal du jour » à droite du hero
   const top = deals.slice().sort((a, b) => b.price - a.price)[0];
@@ -73,5 +80,12 @@
     img.src = top.images[0] || FAB.placeholder;
     img.alt = top.name;
     img.onerror = () => (img.src = FAB.placeholder);
+  } else {
+    // Pas encore de deal : carte de présentation sans image
+    const card = document.getElementById('hero-deal');
+    card.href = '/boutique';
+    card.querySelector('[data-img]').remove();
+    card.querySelector('[data-name]').textContent = 'Smartphones, tablettes & objets connectés';
+    card.querySelector('[data-price]').textContent = 'Découvrir la boutique';
   }
 })();
