@@ -1,0 +1,170 @@
+const path = require('path');
+const fs = require('fs');
+const Database = require('better-sqlite3');
+
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+const db = new Database(path.join(DATA_DIR, 'boutique.db'));
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS categories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL UNIQUE,
+  icon TEXT DEFAULT 'category',
+  image TEXT,
+  position INTEGER DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS products (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL UNIQUE,
+  sku TEXT,
+  brand TEXT,
+  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+  price INTEGER NOT NULL,
+  old_price INTEGER,
+  stock INTEGER NOT NULL DEFAULT 0,
+  badge TEXT,
+  description TEXT,
+  specs TEXT,
+  images TEXT NOT NULL DEFAULT '[]',
+  featured INTEGER NOT NULL DEFAULT 0,
+  is_new INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  rating REAL DEFAULT 5,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ref TEXT NOT NULL UNIQUE,
+  customer_name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  city TEXT NOT NULL,
+  address TEXT NOT NULL,
+  notes TEXT,
+  delivery_mode TEXT NOT NULL,
+  delivery_fee INTEGER NOT NULL DEFAULT 0,
+  subtotal INTEGER NOT NULL,
+  total INTEGER NOT NULL,
+  items_count INTEGER NOT NULL,
+  deposit_required INTEGER NOT NULL DEFAULT 0,
+  deposit_amount INTEGER NOT NULL DEFAULT 0,
+  wave_ref TEXT,
+  wave_phone TEXT,
+  deposit_status TEXT NOT NULL DEFAULT 'non_requis',
+  status TEXT NOT NULL DEFAULT 'nouvelle',
+  admin_note TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS order_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  product_id INTEGER,
+  name TEXT NOT NULL,
+  sku TEXT,
+  image TEXT,
+  price INTEGER NOT NULL,
+  qty INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT
+);
+`);
+
+const DEFAULT_SETTINGS = {
+  store_name: "FAB – Frarance's All Biz",
+  announcement: 'Livraison express partout à Abidjan & intérieur',
+  phone: '07 88 00 86 00 / 05 75 40 75 40',
+  whatsapp: '2250788008600',
+  email: 'contact@frarancesallbiz.ci',
+  address: 'Abidjan, Cocody Angré 8ème Tranche',
+  // Paiement : à la livraison, acompte Wave au-delà d'un certain nombre d'articles
+  deposit_threshold: '10', // acompte exigé si le client commande PLUS de N articles
+  deposit_percent: '30', // % du total à payer en acompte via Wave
+  wave_number: '07 88 00 86 00',
+  wave_link: '', // ex. https://pay.wave.com/m/XXXXXXXX/c/ci/
+  wave_name: "Frarance's All Biz",
+  fee_abidjan: '2000',
+  fee_interieur: '3500',
+  fee_retrait: '0',
+  pickup_address: 'Angré 8ème tranche ou Treichville VGE',
+  banner_image: require('./seed-data').banner,
+};
+
+const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
+for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insertSetting.run(k, v);
+
+function getSettings() {
+  const rows = db.prepare('SELECT key, value FROM settings').all();
+  const out = {};
+  for (const r of rows) out[r.key] = r.value;
+  return out;
+}
+
+function slugify(s) {
+  return String(s)
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80) || 'produit';
+}
+
+function uniqueSlug(table, base, excludeId) {
+  let slug = slugify(base);
+  let i = 1;
+  const stmt = db.prepare(`SELECT id FROM ${table} WHERE slug = ? AND id != ?`);
+  while (stmt.get(slug, excludeId || 0)) slug = `${slugify(base)}-${++i}`;
+  return slug;
+}
+
+function seedIfEmpty() {
+  const count = db.prepare('SELECT COUNT(*) AS n FROM products').get().n;
+  const catCount = db.prepare('SELECT COUNT(*) AS n FROM categories').get().n;
+  if (count > 0 || catCount > 0) return false;
+  const seed = require('./seed-data');
+  const insCat = db.prepare('INSERT INTO categories (name, slug, icon, image, position) VALUES (?, ?, ?, ?, ?)');
+  const insProd = db.prepare(`INSERT INTO products
+    (name, slug, sku, brand, category_id, price, old_price, stock, badge, description, specs, images, featured, is_new, rating)
+    VALUES (@name, @slug, @sku, @brand, @category_id, @price, @old_price, @stock, @badge, @description, @specs, @images, @featured, @is_new, @rating)`);
+  db.transaction(() => {
+    const ids = {};
+    seed.categories.forEach((c, i) => {
+      ids[c.slug] = insCat.run(c.name, c.slug, c.icon, c.image, i).lastInsertRowid;
+    });
+    seed.products.forEach((p, i) => {
+      insProd.run({
+        name: p.name,
+        slug: uniqueSlug('products', p.name),
+        sku: p.sku,
+        brand: p.brand,
+        category_id: ids[p.category] || null,
+        price: p.price,
+        old_price: p.old_price,
+        stock: p.stock,
+        badge: p.badge,
+        description: `${p.name} — produit neuf, authentique et garanti. Livraison express à Abidjan et dans tout le pays, paiement à la livraison.`,
+        specs: `Marque: ${p.brand}\nRéférence: ${p.sku}\nÉtat: Neuf sous blister\nGarantie: 12 mois`,
+        images: JSON.stringify(p.image ? [p.image] : []),
+        featured: p.featured,
+        is_new: p.is_new,
+        rating: [5, 4.8, 4.6, 5, 4.9][i % 5],
+      });
+    });
+  })();
+  return true;
+}
+
+module.exports = { db, getSettings, slugify, uniqueSlug, seedIfEmpty, DATA_DIR };

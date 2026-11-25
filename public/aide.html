@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aide __TITLE__ informations – FAB Frarance's All Biz</title>
+  <meta name="theme-color" content="#0B0B0F">
+  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/tailwind.css">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <script src="/assets/js/app.js"></script>
+</head>
+<body>
+  <header id="site-header" class="sticky top-0 z-50 shadow-sm"></header>
+  <main class="max-w-4xl mx-auto px-4 md:px-10 py-8">
+    <h1 class="text-2xl md:text-3xl font-extrabold">Aide & informations</h1>
+    <p class="text-ink-500 mt-1">Tout ce qu'il faut savoir avant de commander.</p>
+    <div class="mt-6 space-y-4 text-[15px] leading-relaxed">
+      <section id="paiement" class="bg-white border border-ink-200 rounded-xl p-5 md:p-6 scroll-mt-44">
+        <h2 class="font-extrabold text-lg flex items-center gap-2"><span class="material-symbols-outlined text-bolt-700">payments</span>Paiement</h2>
+        <p class="mt-2">Toutes nos commandes se paient <b>à la livraison</b>, directement au livreur (espèces ou Mobile Money). Aucune carte bancaire n'est demandée sur le site.</p>
+        <p class="mt-2"><b>Commandes en gros :</b> si votre commande contient <b>plus de <span data-threshold>10</span> articles</b>, un acompte de <b><span data-percent>30</span>% du total</b> est demandé via <b>Wave</b> pour valider la commande. Le reste est payé à la livraison.</p>
+        <p class="mt-2">Numéro Wave : <b data-wave></b>. Après paiement, indiquez la référence de la transaction lors de la commande ou depuis la page <a href="/commande" class="text-cobalt font-bold">Suivi de commande</a>.</p>
+      </section>
+      <section id="livraison" class="bg-white border border-ink-200 rounded-xl p-5 md:p-6 scroll-mt-44">
+        <h2 class="font-extrabold text-lg flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">local_shipping</span>Livraison</h2>
+        <ul id="fees" class="mt-2 space-y-1"></ul>
+        <p class="mt-2">Notre équipe vous appelle pour confirmer l'heure de passage avant chaque livraison.</p>
+      </section>
+      <section id="retours" class="bg-white border border-ink-200 rounded-xl p-5 md:p-6 scroll-mt-44">
+        <h2 class="font-extrabold text-lg flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">autorenew</span>Retours & garantie</h2>
+        <p class="mt-2">Tous nos produits sont neufs et d'origine. Vous disposez de 7 jours pour signaler une non-conformité constatée à l'ouverture. Les produits électroniques bénéficient de la garantie constructeur (12 mois sauf mention contraire). Conservez votre facture.</p>
+      </section>
+      <section id="cgv" class="bg-white border border-ink-200 rounded-xl p-5 md:p-6 scroll-mt-44">
+        <h2 class="font-extrabold text-lg">Conditions générales de vente</h2>
+        <p class="mt-2">Les prix sont indiqués en francs CFA (XOF), toutes taxes comprises. Une commande est considérée comme ferme après confirmation téléphonique par notre équipe (et réception de l'acompte pour les commandes de plus de <span data-threshold>10</span> articles). En cas d'annulation de notre fait, l'acompte est intégralement remboursé.</p>
+      </section>
+      <section id="confidentialite" class="bg-white border border-ink-200 rounded-xl p-5 md:p-6 scroll-mt-44">
+        <h2 class="font-extrabold text-lg">Confidentialité</h2>
+        <p class="mt-2">Vos nom, téléphone et adresse servent uniquement à traiter et livrer votre commande. Ils ne sont jamais revendus.</p>
+      </section>
+    </div>
+  </main>
+  <div id="site-footer"></div>
+  <script>
+  (async function () {
+    FAB.init('');
+    const s = await FAB.settings();
+    document.querySelectorAll('[data-threshold]').forEach((e) => (e.textContent = s.deposit_threshold));
+    document.querySelectorAll('[data-percent]').forEach((e) => (e.textContent = s.deposit_percent));
+    document.querySelectorAll('[data-wave]').forEach((e) => (e.textContent = `${s.wave_number || ''} (${s.wave_name || ''})`));
+    document.getElementById('fees').innerHTML = Object.values(s.delivery).map((m) => `<li>• <b>${FAB.esc(m.label)}</b> — ${m.fee ? FAB.fmt(m.fee) : 'gratuit'} <span class="text-ink-500">(${FAB.esc(m.info || '')})</span></li>`).join('');
+  })();
+  </script>
+</body>
+</html>

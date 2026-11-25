@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Suivi de commande – FAB Frarance's All Biz</title>
+  <meta name="theme-color" content="#0B0B0F">
+  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/tailwind.css">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <script src="/assets/js/app.js"></script>
+</head>
+<body>
+  <header id="site-header" class="sticky top-0 z-50 shadow-sm"></header>
+  <main class="max-w-4xl mx-auto px-4 md:px-10 py-6">
+    <nav class="text-[13px] text-ink-500 flex items-center gap-1.5 mb-4"><a href="/" class="hover:text-cobalt">Accueil</a><span>/</span><span class="text-ink font-semibold">Suivi de commande</span></nav>
+    <div id="view"></div>
+
+    <section id="lookup" class="bg-white border border-ink-200 rounded-xl p-5 md:p-6 mt-6">
+      <h2 class="font-extrabold text-lg flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">search</span>Suivre une commande</h2>
+      <p class="text-sm text-ink-500 mt-1">Saisissez la référence reçue (ex. FAB-AB12CD) et le numéro de téléphone utilisé lors de la commande.</p>
+      <form id="lookup-form" class="grid sm:grid-cols-[1fr_1fr_auto] gap-3 mt-4">
+        <input name="ref" required class="field uppercase" placeholder="Référence (FAB-XXXXXX)">
+        <input name="phone" required type="tel" class="field" placeholder="Téléphone">
+        <button class="bg-cobalt hover:bg-cobalt-700 text-white font-bold rounded-md px-5 h-11">Rechercher</button>
+      </form>
+      <div id="history" class="mt-5"></div>
+    </section>
+  </main>
+  <div id="site-footer"></div>
+  <script>
+  (async function () {
+    const { esc, fmt, api } = FAB;
+    FAB.init('');
+    const s = await FAB.settings();
+    const view = document.getElementById('view');
+    let hist = [];
+    try { hist = JSON.parse(localStorage.getItem('fab_orders') || '[]'); } catch { /* */ }
+
+    const STATUS = {
+      nouvelle: ['Commande reçue', 'bg-cobalt-50 text-cobalt'],
+      en_attente_acompte: ["En attente de l'acompte", 'bg-bolt-100 text-bolt-700'],
+      confirmee: ['Confirmée', 'bg-cobalt-50 text-cobalt'],
+      en_livraison: ['En cours de livraison', 'bg-cobalt text-white'],
+      livree: ['Livrée', 'bg-emerald-100 text-emerald-700'],
+      annulee: ['Annulée', 'bg-red-100 text-red-700'],
+    };
+    const DEP = { en_attente: 'Acompte non reçu', a_verifier: 'Paiement en cours de vérification', valide: 'Acompte validé ✓', refuse: 'Acompte refusé — contactez-nous' };
+    const steps = ['nouvelle', 'confirmee', 'en_livraison', 'livree'];
+
+    const form = document.getElementById('lookup-form');
+    const ref0 = (FAB.qs('ref') || '').toUpperCase();
+    const known = hist.find((h) => h.ref === ref0);
+    if (ref0) form.elements.ref.value = ref0;
+    if (known) form.elements.phone.value = known.phone;
+
+    async function load(ref, phone) {
+      view.innerHTML = '<div class="skeleton h-48 rounded-xl"></div>';
+      try {
+        const o = await api(`/api/orders/${encodeURIComponent(ref)}?phone=${encodeURIComponent(phone)}`);
+        render(o, phone);
+        history.replaceState(null, '', `/commande?ref=${encodeURIComponent(o.ref)}${FAB.qs('new') ? '&new=1' : ''}`);
+      } catch (e) {
+        view.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 text-sm font-semibold">${esc(e.message)}</div>`;
+      }
+    }
+
+    function render(o, phone) {
+      const isNew = FAB.qs('new') === '1';
+      const st = STATUS[o.status] || [o.status, 'bg-ink-100'];
+      const cancelled = o.status === 'annulee';
+      const idx = o.status === 'en_attente_acompte' ? 0 : steps.indexOf(o.status);
+      const needDeposit = o.deposit_required && !['valide'].includes(o.deposit_status) && !cancelled;
+      const created = new Date(o.created_at.replace(' ', 'T') + 'Z').toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
+      view.innerHTML = `
+        ${isNew ? `<div class="rounded-xl bg-ink text-white p-6 md:p-8 mb-6 relative overflow-hidden">
+          <svg class="absolute -right-6 -top-6 w-40 opacity-20" viewBox="680 110 480 1030"><path d="M1029 122 941 525 1144 512 806 1129 894 726 692 739Z" fill="#FBA92B"/></svg>
+          <span class="material-symbols-outlined icon-fill text-bolt text-5xl">task_alt</span>
+          <h1 class="text-2xl md:text-3xl font-extrabold mt-2">Merci ${esc(o.customer_name.split(' ')[0])}, commande enregistrée !</h1>
+          <p class="text-ink-300 mt-2">Référence <b class="text-bolt text-lg tracking-wider">${esc(o.ref)}</b> — notez-la pour suivre votre colis. ${needDeposit ? 'Votre commande sera préparée dès réception de l’acompte Wave.' : 'Notre équipe vous appelle très vite pour confirmer la livraison.'}</p>
+        </div>` : ''}
+        <div class="bg-white border border-ink-200 rounded-xl p-5 md:p-6">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div><div class="text-xs font-bold text-ink-500">COMMANDE</div><div class="text-2xl font-extrabold tracking-wide">${esc(o.ref)}</div><div class="text-xs text-ink-500 mt-1">Passée le ${created}</div></div>
+            <span class="${st[1]} text-sm font-bold rounded-full px-3 py-1.5">${st[0]}</span>
+          </div>
+          ${cancelled ? '' : `<ol class="grid grid-cols-4 gap-2 mt-6">${steps.map((k, i) => `
+            <li class="text-center"><div class="h-1.5 rounded-full ${i <= idx ? 'bg-cobalt' : 'bg-ink-200'}"></div>
+            <div class="text-[11px] md:text-xs font-bold mt-2 ${i <= idx ? 'text-cobalt' : 'text-ink-400'}">${STATUS[k][0]}</div></li>`).join('')}</ol>`}
+        </div>
+
+        ${o.deposit_required ? `<div class="mt-6 rounded-xl border-2 ${o.deposit_status === 'valide' ? 'border-emerald-300 bg-emerald-50' : 'border-bolt bg-bolt-50'} p-5 md:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2"><h2 class="font-extrabold text-lg flex items-center gap-2"><span class="material-symbols-outlined icon-fill text-[#1DC3F0]">water_drop</span>Acompte Wave : ${fmt(o.deposit_amount)}</h2>
+          <span class="text-xs font-bold bg-white rounded-full px-3 py-1 border border-ink-200">${DEP[o.deposit_status] || ''}</span></div>
+          ${needDeposit ? `<p class="text-sm mt-2">Envoyez <b>${fmt(o.deposit_amount)}</b> par Wave au <b>${esc(s.wave_number || '')}</b> (${esc(s.wave_name || '')}), puis indiquez la référence de la transaction ci-dessous. Reste à payer à la livraison : <b>${fmt(o.total - o.deposit_amount)}</b>.</p>
+            ${s.wave_link ? `<a href="${esc(s.wave_link)}" target="_blank" rel="noopener" class="mt-3 inline-flex items-center gap-2 bg-[#1DC3F0] text-white font-extrabold rounded-md px-4 h-10"><span class="material-symbols-outlined icon-fill">water_drop</span>Payer avec Wave</a>` : ''}
+            <form id="dep-form" class="grid sm:grid-cols-[1fr_1fr_auto] gap-3 mt-4">
+              <input name="wave_ref" required value="${esc(o.wave_ref || '')}" class="field" placeholder="Réf. transaction Wave">
+              <input name="wave_phone" value="${esc(o.wave_phone || '')}" type="tel" class="field" placeholder="N° Wave utilisé">
+              <button class="bg-ink hover:bg-ink-700 text-white font-bold rounded-md px-5 h-11">${o.wave_ref ? 'Mettre à jour' : 'Envoyer'}</button>
+            </form>` : `<p class="text-sm mt-2">Reste à payer à la livraison : <b>${fmt(o.total - o.deposit_amount)}</b>.</p>`}
+        </div>` : ''}
+
+        <div class="mt-6 grid md:grid-cols-[1fr_300px] gap-6 items-start">
+          <div class="bg-white border border-ink-200 rounded-xl p-5">
+            <h2 class="font-extrabold mb-3">Articles (${o.items_count})</h2>
+            <div class="divide-y divide-ink-100">${o.items.map((i) => `
+              <div class="flex gap-3 py-3"><div class="w-14 h-14 shrink-0 border border-ink-100 rounded p-1">${FAB.img(i.image, i.name, 'w-full h-full object-contain')}</div>
+              <div class="flex-1 min-w-0 text-sm"><div class="font-semibold line-clamp-2">${esc(i.name)}</div><div class="text-ink-500 text-xs">${i.qty} × ${fmt(i.price)}</div></div>
+              <div class="font-bold text-sm">${fmt(i.qty * i.price)}</div></div>`).join('')}</div>
+          </div>
+          <div class="bg-white border border-ink-200 rounded-xl p-5 text-sm space-y-2">
+            <h2 class="font-extrabold mb-1">Livraison</h2>
+            <p><b>${esc(o.customer_name)}</b><br>${esc(o.phone)}<br>${esc(o.city)} — ${esc(o.address)}</p>
+            <p class="text-ink-500">${esc((s.delivery?.[o.delivery_mode] || {}).label || o.delivery_mode)}</p>
+            <div class="border-t border-ink-100 pt-2 space-y-1">
+              <div class="flex justify-between"><span>Sous-total</span><b>${fmt(o.subtotal)}</b></div>
+              <div class="flex justify-between"><span>Livraison</span><b>${o.delivery_fee ? fmt(o.delivery_fee) : 'Gratuit'}</b></div>
+              <div class="flex justify-between text-base pt-1"><span class="font-bold">Total</span><b class="text-lg">${fmt(o.total)}</b></div>
+            </div>
+          </div>
+        </div>`;
+
+      const dep = document.getElementById('dep-form');
+      if (dep) dep.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = Object.fromEntries(new FormData(dep).entries());
+        try {
+          await api(`/api/orders/${encodeURIComponent(o.ref)}/deposit`, { method: 'POST', body: { ...fd, phone } });
+          FAB.toast('Référence envoyée, nous vérifions votre paiement.');
+          load(o.ref, phone);
+        } catch (err) { FAB.toast(err.message, 'err'); }
+      });
+    }
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      load(form.elements.ref.value.trim().toUpperCase(), form.elements.phone.value.trim());
+    });
+
+    if (hist.length) {
+      document.getElementById('history').innerHTML = `<h3 class="text-xs font-bold tracking-wider text-ink-500 mb-2">MES COMMANDES SUR CET APPAREIL</h3>
+        <div class="flex flex-wrap gap-2">${hist.map((h, i) => `<button data-h="${i}" class="border border-ink-200 hover:border-cobalt rounded-md px-3 py-2 text-sm font-bold">${esc(h.ref)} <span class="text-ink-400 font-normal text-xs">${new Date(h.date).toLocaleDateString('fr-FR')}</span></button>`).join('')}</div>`;
+      document.getElementById('history').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-h]'); if (!b) return;
+        const h = hist[b.dataset.h];
+        form.elements.ref.value = h.ref; form.elements.phone.value = h.phone;
+        load(h.ref, h.phone); scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    }
+
+    if (ref0 && known) load(ref0, known.phone);
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FAB – Frarance's All Biz | High-tech & électroménager en Côte d'Ivoire</title>
+  <meta name="description" content="Consoles, smartphones, électroménager, audio et gadgets tech. Livraison express à Abidjan et à l'intérieur, paiement à la livraison.">
+  <meta name="theme-color" content="#0B0B0F">
+  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/tailwind.css">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <script src="/assets/js/app.js"></script>
+</head>
+<body>
+  <script>FAB.splash()</script>
+  <header id="site-header" class="sticky top-0 z-50 shadow-sm"></header>
+
+  <main id="site-content">
+    <!-- Bandeau réassurance -->
+    <section class="bg-white border-b border-ink-200">
+      <div class="max-w-site mx-auto px-4 md:px-10 py-3 grid grid-cols-2 lg:grid-cols-4 gap-3 text-[13px]">
+        <div class="flex items-center gap-3"><span class="w-9 h-9 rounded-md bg-cobalt-50 text-cobalt grid place-items-center"><span class="material-symbols-outlined">local_shipping</span></span><span><b class="block">Livraison Express 24/48h</b><span class="text-ink-500 text-xs">Abidjan & intérieur du pays</span></span></div>
+        <div class="flex items-center gap-3"><span class="w-9 h-9 rounded-md bg-bolt-50 text-bolt-700 grid place-items-center"><span class="material-symbols-outlined">payments</span></span><span><b class="block">Paiement à la livraison</b><span class="text-ink-500 text-xs">Vous payez à la réception</span></span></div>
+        <div class="flex items-center gap-3"><span class="w-9 h-9 rounded-md bg-cobalt-50 text-cobalt grid place-items-center"><span class="material-symbols-outlined">verified_user</span></span><span><b class="block">Garantie & SAV certifié</b><span class="text-ink-500 text-xs">Produits 100% d'origine</span></span></div>
+        <div class="flex items-center gap-3"><span class="w-9 h-9 rounded-md bg-bolt-50 text-bolt-700 grid place-items-center"><span class="material-symbols-outlined">sell</span></span><span><b class="block">Meilleur prix garanti</b><span class="text-ink-500 text-xs">Promos chaque semaine</span></span></div>
+      </div>
+    </section>
+
+    <div class="max-w-site mx-auto px-4 md:px-10">
+      <!-- Hero -->
+      <section class="grid grid-cols-1 lg:grid-cols-[250px_1fr_300px] gap-5 mt-6">
+        <aside class="hidden lg:block bg-white border border-ink-200 rounded-lg overflow-hidden">
+          <div class="flex items-center justify-between px-4 py-3 border-b border-ink-200"><h2 class="font-extrabold text-sm tracking-wide">RAYONS TECH</h2><span class="material-symbols-outlined text-ink-400">tune</span></div>
+          <ul id="rayons" class="py-1 text-[13px]"></ul>
+          <div class="m-3 rounded-md bg-cobalt-50 border border-cobalt-100 p-3 flex items-center gap-3">
+            <span class="material-symbols-outlined text-cobalt">support_agent</span>
+            <div class="leading-tight"><div class="text-[10px] font-bold text-ink-500">BESOIN DE CONSEILS ?</div><div data-phone class="font-extrabold text-cobalt text-sm"></div></div>
+          </div>
+        </aside>
+
+        <div class="relative overflow-hidden rounded-xl bg-gradient-to-br from-cobalt-700 via-cobalt to-cobalt-500 text-white p-6 md:p-10 min-h-[340px] flex flex-col justify-center">
+          <svg class="absolute -right-10 -bottom-16 w-[340px] opacity-15 pointer-events-none" viewBox="680 110 480 1030"><path d="M1029 122 941 525 1144 512 806 1129 894 726 692 739Z" fill="#FBA92B"/></svg>
+          <span class="inline-flex items-center gap-1.5 self-start bg-bolt text-ink text-[11px] font-extrabold tracking-wider px-2.5 py-1 rounded-sm"><span class="material-symbols-outlined icon-fill text-sm">bolt</span>MÉGA PROMO TECH</span>
+          <p class="mt-5 text-bolt font-extrabold tracking-wide text-sm">SUPER DEALS DE LA SEMAINE</p>
+          <h1 class="mt-2 text-3xl md:text-[42px] leading-[1.1] font-extrabold tracking-tight max-w-xl">Jusqu'à −50% de réduction immédiate</h1>
+          <p class="mt-4 text-white/85 max-w-lg text-[15px]">Électroménager premium, consoles PS5, sonorisation et ordinateurs portables avec garantie certifiée en Côte d'Ivoire. Payez à la livraison.</p>
+          <div class="mt-7 flex flex-wrap items-center gap-5">
+            <a href="/boutique?promo=1" class="btn-press inline-flex items-center gap-2 bg-bolt hover:bg-bolt-400 text-ink font-extrabold rounded-md px-6 h-12">DÉCOUVRIR LES OFFRES<span class="material-symbols-outlined">arrow_forward</span></a>
+            <div class="text-xs"><div class="font-bold text-white/70">FIN DE LA VENTE FLASH</div><div id="hero-countdown" class="text-bolt font-extrabold text-lg tabular-nums">--h : --m : --s</div></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-5">
+          <a id="hero-deal" href="/boutique?featured=1" class="relative overflow-hidden rounded-xl bg-ink text-white p-5 flex flex-col justify-between min-h-[160px] group">
+            <span class="self-start bg-bolt text-ink text-[10px] font-extrabold px-2 py-0.5 rounded-sm">DEAL DU JOUR</span>
+            <div class="relative z-10 max-w-[60%]"><div data-name class="font-extrabold leading-tight line-clamp-2">Les meilleures offres</div><div data-price class="text-bolt font-extrabold text-lg mt-1"></div></div>
+            <span class="relative z-10 text-[11px] font-bold underline underline-offset-4">COMMANDER MAINTENANT →</span>
+            <img data-img alt="" class="absolute right-2 bottom-2 w-[45%] h-[75%] object-contain group-hover:scale-105 transition" src="">
+          </a>
+          <a href="/aide#paiement" class="rounded-xl bg-bolt p-5 flex flex-col justify-between min-h-[160px] text-ink group">
+            <span class="self-start bg-ink text-bolt text-[10px] font-extrabold px-2 py-0.5 rounded-sm">PAIEMENT FACILE</span>
+            <div><div class="font-extrabold text-xl leading-tight">Payez à la livraison</div><p class="text-sm mt-1 text-ink-700">Commandes en gros (plus de <span data-threshold>10</span> articles) : simple acompte via Wave.</p></div>
+            <span class="text-[11px] font-extrabold flex items-center gap-1">EN SAVOIR PLUS <span class="material-symbols-outlined text-base group-hover:translate-x-1 transition">arrow_forward</span></span>
+          </a>
+        </div>
+      </section>
+
+      <!-- Catégories -->
+      <section class="mt-10">
+        <div class="flex items-end justify-between mb-4">
+          <h2 class="text-xl md:text-2xl font-extrabold border-l-4 border-bolt pl-3">Meilleures catégories</h2>
+          <a href="/boutique" class="text-cobalt text-sm font-bold hover:underline flex items-center gap-1">Toutes les catégories<span class="material-symbols-outlined text-base">arrow_forward</span></a>
+        </div>
+        <div id="cat-grid" class="flex lg:grid lg:grid-cols-8 gap-3 overflow-x-auto no-scrollbar pb-1"></div>
+      </section>
+
+      <!-- Deals du jour -->
+      <section class="mt-10 bg-white border border-ink-200 rounded-xl p-4 md:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div class="flex items-center gap-3">
+            <span class="w-10 h-10 rounded-lg bg-ink text-bolt grid place-items-center"><span class="material-symbols-outlined icon-fill">bolt</span></span>
+            <div><h2 class="text-xl md:text-2xl font-extrabold flex items-center gap-2">Deals du Jour <span class="bg-bolt text-ink text-[10px] font-extrabold px-1.5 py-0.5 rounded-sm">VENTE FLASH</span></h2>
+            <p class="text-ink-500 text-xs">Offres exceptionnelles limitées selon les stocks disponibles</p></div>
+          </div>
+          <div class="flex items-center gap-3">
+            <div class="flex items-center gap-2 border border-ink-200 rounded-md px-3 py-1.5 text-xs font-bold"><span class="material-symbols-outlined text-base text-cobalt">timer</span>EXPIRE DANS : <span id="deal-countdown" class="text-ink font-extrabold tabular-nums">--:--:--</span></div>
+            <a href="/boutique?featured=1" class="text-xs font-bold bg-cobalt-50 text-cobalt px-3 py-2 rounded-md hover:bg-cobalt-100">Voir tout ›</a>
+          </div>
+        </div>
+        <div id="deals" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3"></div>
+      </section>
+
+      <!-- Bannière -->
+      <section class="mt-10 relative overflow-hidden rounded-xl bg-ink text-white grid md:grid-cols-2 items-center">
+        <div class="p-6 md:p-10 relative z-10">
+          <span class="inline-flex items-center gap-1.5 bg-bolt text-ink text-[11px] font-extrabold tracking-wider px-2.5 py-1 rounded-sm"><span class="material-symbols-outlined text-sm">percent</span>CAMPAGNE SPÉCIALE MOBILITÉ</span>
+          <h2 class="mt-4 text-2xl md:text-[34px] font-extrabold leading-tight">Smartphones, tablettes & écrans haute performance</h2>
+          <p class="mt-3 text-ink-300 text-sm max-w-md">Profitez de réductions jusqu'à −50% sur notre gamme de tablettes, ordinateurs et accessoires professionnels.</p>
+          <div class="mt-6 flex flex-wrap gap-3">
+            <a href="/boutique?category=tablettes" class="btn-press bg-bolt hover:bg-bolt-400 text-ink font-extrabold text-sm rounded-md px-5 h-11 inline-flex items-center">EN PROFITER MAINTENANT</a>
+            <a href="/boutique?category=informatique" class="border border-white/30 hover:border-bolt hover:text-bolt font-bold text-sm rounded-md px-5 h-11 inline-flex items-center">Informatique</a>
+          </div>
+        </div>
+        <div class="relative h-56 md:h-full md:min-h-[300px]">
+          <div class="absolute inset-0 bg-gradient-to-r from-ink via-ink/40 to-transparent z-[1] md:block hidden"></div>
+          <img id="banner-img" alt="Ordinateurs et tablettes" class="absolute inset-0 w-full h-full object-cover" src="" onerror="this.style.display='none'">
+        </div>
+      </section>
+
+      <!-- Nouveautés -->
+      <section class="mt-10">
+        <div class="flex items-end justify-between mb-4">
+          <h2 class="text-xl md:text-2xl font-extrabold border-l-4 border-cobalt pl-3">Nouveautés & nouveaux arrivages</h2>
+          <a href="/boutique?is_new=1" class="text-cobalt text-sm font-bold hover:underline flex items-center gap-1">Voir tous les arrivages<span class="material-symbols-outlined text-base">arrow_forward</span></a>
+        </div>
+        <div id="news" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"></div>
+      </section>
+
+      <!-- Sections catégories -->
+      <section class="mt-10 grid lg:grid-cols-2 gap-5">
+        <div class="bg-white border border-ink-200 rounded-xl p-4 md:p-5">
+          <div class="flex items-center justify-between mb-4"><div class="flex items-center gap-3"><span class="w-10 h-10 rounded-lg bg-ink text-white grid place-items-center"><span class="material-symbols-outlined">photo_camera</span></span><div><h3 class="font-extrabold text-lg">Espace Créateur</h3><p class="text-xs text-ink-500">Stabilisateurs, vlogging 4K & micros pro</p></div></div><a href="/boutique?category=gadgets-tech" class="text-cobalt text-sm font-bold">Voir tout</a></div>
+          <div id="sec-gadgets" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+        </div>
+        <div class="bg-white border border-ink-200 rounded-xl p-4 md:p-5">
+          <div class="flex items-center justify-between mb-4"><div class="flex items-center gap-3"><span class="w-10 h-10 rounded-lg bg-bolt text-ink grid place-items-center"><span class="material-symbols-outlined">speaker</span></span><div><h3 class="font-extrabold text-lg">Audio & enceintes festives</h3><p class="text-xs text-ink-500">Karaoké, basses puissantes & Hi-Fi</p></div></div><a href="/boutique?category=audio" class="text-cobalt text-sm font-bold">Voir tout</a></div>
+          <div id="sec-audio" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+        </div>
+      </section>
+
+      <!-- Agences -->
+      <section class="mt-10 grid md:grid-cols-2 gap-5">
+        <div class="bg-white border border-ink-200 rounded-xl p-5 flex items-center gap-4"><span class="w-12 h-12 rounded-lg bg-cobalt-50 text-cobalt grid place-items-center"><span class="material-symbols-outlined">storefront</span></span><div class="flex-1"><div class="text-[10px] font-extrabold text-cobalt tracking-wider">AGENCE COCODY</div><div class="font-extrabold">Angré Terminus 81/82</div><div class="text-xs text-ink-500">Retrait gratuit de vos commandes</div></div><a data-call class="text-xs font-bold border border-ink-200 rounded-full px-3 py-1.5 hover:border-cobalt hover:text-cobalt flex items-center gap-1"><span class="material-symbols-outlined text-sm">call</span>Appeler</a></div>
+        <div class="bg-white border border-ink-200 rounded-xl p-5 flex items-center gap-4"><span class="w-12 h-12 rounded-lg bg-bolt-50 text-bolt-700 grid place-items-center"><span class="material-symbols-outlined">storefront</span></span><div class="flex-1"><div class="text-[10px] font-extrabold text-bolt-700 tracking-wider">AGENCE SUD</div><div class="font-extrabold">Treichville VGE</div><div class="text-xs text-ink-500">Boulevard VGE, en face du grand marché</div></div><a data-call class="text-xs font-bold border border-ink-200 rounded-full px-3 py-1.5 hover:border-cobalt hover:text-cobalt flex items-center gap-1"><span class="material-symbols-outlined text-sm">call</span>Appeler</a></div>
+      </section>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+
+  <script src="/assets/js/home.js"></script>
+</body>
+</html>

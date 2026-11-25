@@ -1,0 +1,472 @@
+require('./load-env');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const express = require('express');
+const multer = require('multer');
+const { db, getSettings, uniqueSlug, seedIfEmpty, DATA_DIR } = require('./db');
+
+const PORT = Number(process.env.PORT) || 3000;
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(DATA_DIR, 'uploads');
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+if (!process.env.ADMIN_PASSWORD) {
+  console.warn('⚠️  ADMIN_PASSWORD non défini : mot de passe admin par défaut « admin123 ». Changez-le dans .env !');
+}
+if (seedIfEmpty()) console.log('✓ Base initialisée avec les produits de démonstration');
+
+const app = express();
+app.disable('x-powered-by');
+app.use(express.json({ limit: '1mb' }));
+
+// ---------- Helpers ----------
+const ORDER_STATUSES = ['nouvelle', 'en_attente_acompte', 'confirmee', 'en_livraison', 'livree', 'annulee'];
+const DEPOSIT_STATUSES = ['non_requis', 'en_attente', 'a_verifier', 'valide', 'refuse'];
+const BADGES = ['nouveau', 'top_deal', 'bestseller', 'promo', 'precommande'];
+
+function toInt(v, def = 0) {
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) ? n : def;
+}
+function str(v, max = 500) {
+  return v == null ? '' : String(v).trim().slice(0, max);
+}
+function parseProduct(row) {
+  if (!row) return row;
+  let images = [];
+  try { images = JSON.parse(row.images || '[]'); } catch { images = []; }
+  return { ...row, images, featured: !!row.featured, is_new: !!row.is_new, active: !!row.active };
+}
+function publicSettings() {
+  const s = getSettings();
+  return {
+    store_name: s.store_name,
+    announcement: s.announcement,
+    phone: s.phone,
+    whatsapp: s.whatsapp,
+    email: s.email,
+    address: s.address,
+    deposit_threshold: toInt(s.deposit_threshold, 10),
+    deposit_percent: toInt(s.deposit_percent, 30),
+    wave_number: s.wave_number,
+    wave_link: s.wave_link,
+    wave_name: s.wave_name,
+    pickup_address: s.pickup_address,
+    banner_image: s.banner_image,
+    delivery: {
+      abidjan: { label: 'Livraison Abidjan', fee: toInt(s.fee_abidjan), info: 'À domicile ou au bureau sous 24h ouvrées' },
+      retrait: { label: 'Retrait en agence', fee: toInt(s.fee_retrait), info: s.pickup_address },
+      interieur: { label: 'Intérieur du pays', fee: toInt(s.fee_interieur), info: 'Bouaké, San Pedro, Yamoussoukro… sous 48h – 72h' },
+    },
+  };
+}
+function computeDeposit(itemsCount, total, settings) {
+  const required = itemsCount > settings.deposit_threshold;
+  return { required, amount: required ? Math.ceil((total * settings.deposit_percent) / 100) : 0 };
+}
+
+// ---------- Auth admin (cookie signé HMAC) ----------
+function sign(payload) {
+  return crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('hex');
+}
+function makeToken() {
+  const exp = Date.now() + 1000 * 60 * 60 * 12; // 12h
+  const payload = `admin.${exp}`;
+  return `${payload}.${sign(payload)}`;
+}
+function verifyToken(token) {
+  if (!token) return false;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  const payload = `${parts[0]}.${parts[1]}`;
+  const expected = sign(payload);
+  const a = Buffer.from(parts[2]);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+  return Number(parts[1]) > Date.now();
+}
+function getCookie(req, name) {
+  const h = req.headers.cookie || '';
+  for (const c of h.split(';')) {
+    const [k, ...v] = c.trim().split('=');
+    if (k === name) return decodeURIComponent(v.join('='));
+  }
+  return null;
+}
+function requireAdmin(req, res, next) {
+  if (verifyToken(getCookie(req, 'fab_admin'))) return next();
+  res.status(401).json({ error: 'Non autorisé' });
+}
+
+const loginAttempts = new Map();
+app.post('/api/admin/login', (req, res) => {
+  const ip = req.ip;
+  const rec = loginAttempts.get(ip) || { n: 0, t: Date.now() };
+  if (Date.now() - rec.t > 15 * 60 * 1000) { rec.n = 0; rec.t = Date.now(); }
+  if (rec.n >= 10) return res.status(429).json({ error: 'Trop de tentatives, réessayez dans 15 minutes.' });
+  const pwd = str(req.body && req.body.password, 200);
+  const a = crypto.createHash('sha256').update(pwd).digest();
+  const b = crypto.createHash('sha256').update(ADMIN_PASSWORD).digest();
+  if (!crypto.timingSafeEqual(a, b)) {
+    rec.n++; loginAttempts.set(ip, rec);
+    return res.status(401).json({ error: 'Mot de passe incorrect' });
+  }
+  loginAttempts.delete(ip);
+  const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  res.setHeader('Set-Cookie', `fab_admin=${makeToken()}; HttpOnly; Path=/; Max-Age=43200; SameSite=Strict${secure ? '; Secure' : ''}`);
+  res.json({ ok: true, defaultPassword: !process.env.ADMIN_PASSWORD });
+});
+app.post('/api/admin/logout', (req, res) => {
+  res.setHeader('Set-Cookie', 'fab_admin=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict');
+  res.json({ ok: true });
+});
+app.get('/api/admin/me', (req, res) => {
+  res.json({ authenticated: verifyToken(getCookie(req, 'fab_admin')), defaultPassword: !process.env.ADMIN_PASSWORD });
+});
+
+// ---------- API publique ----------
+app.get('/api/settings', (req, res) => res.json(publicSettings()));
+
+app.get('/api/categories', (req, res) => {
+  const rows = db.prepare(`SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.active = 1) AS product_count
+    FROM categories c ORDER BY c.position, c.name`).all();
+  res.json(rows);
+});
+
+app.get('/api/products', (req, res) => {
+  const where = ['p.active = 1'];
+  const params = {};
+  if (req.query.category) { where.push('c.slug = @category'); params.category = str(req.query.category, 80); }
+  if (req.query.q) {
+    where.push('(p.name LIKE @q OR p.brand LIKE @q OR p.sku LIKE @q OR p.description LIKE @q)');
+    params.q = `%${str(req.query.q, 100)}%`;
+  }
+  if (req.query.featured) where.push('p.featured = 1');
+  if (req.query.is_new) where.push('p.is_new = 1');
+  if (req.query.promo) where.push('p.old_price > p.price');
+  if (req.query.min) { where.push('p.price >= @min'); params.min = toInt(req.query.min); }
+  if (req.query.max) { where.push('p.price <= @max'); params.max = toInt(req.query.max); }
+  if (req.query.instock) where.push('p.stock > 0');
+  const sorts = {
+    recent: 'p.created_at DESC, p.id DESC',
+    price_asc: 'p.price ASC',
+    price_desc: 'p.price DESC',
+    discount: '(CAST(COALESCE(p.old_price, p.price) - p.price AS REAL) / COALESCE(p.old_price, p.price)) DESC',
+    name: 'p.name ASC',
+  };
+  const order = sorts[req.query.sort] || 'p.featured DESC, p.id DESC';
+  const limit = Math.min(Math.max(toInt(req.query.limit, 60), 1), 200);
+  const rows = db.prepare(`SELECT p.*, c.name AS category_name, c.slug AS category_slug
+    FROM products p LEFT JOIN categories c ON c.id = p.category_id
+    WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ${limit}`).all(params);
+  res.json(rows.map(parseProduct));
+});
+
+app.get('/api/products/:idOrSlug', (req, res) => {
+  const key = req.params.idOrSlug;
+  const row = db.prepare(`SELECT p.*, c.name AS category_name, c.slug AS category_slug
+    FROM products p LEFT JOIN categories c ON c.id = p.category_id
+    WHERE (p.id = ? OR p.slug = ?) AND p.active = 1`).get(toInt(key, -1), key);
+  if (!row) return res.status(404).json({ error: 'Produit introuvable' });
+  const related = db.prepare(`SELECT * FROM products WHERE active = 1 AND category_id IS ? AND id != ? ORDER BY RANDOM() LIMIT 6`)
+    .all(row.category_id, row.id).map(parseProduct);
+  res.json({ ...parseProduct(row), related });
+});
+
+// Validation d'un panier (prix réels côté serveur)
+function priceCart(items) {
+  if (!Array.isArray(items) || items.length === 0) throw new Error('Votre panier est vide.');
+  if (items.length > 100) throw new Error('Panier trop volumineux.');
+  const get = db.prepare('SELECT * FROM products WHERE id = ? AND active = 1');
+  const lines = [];
+  for (const it of items) {
+    const qty = toInt(it.qty);
+    if (qty < 1 || qty > 999) throw new Error('Quantité invalide.');
+    const p = get.get(toInt(it.id));
+    if (!p) throw new Error('Un produit de votre panier n\'est plus disponible.');
+    if (p.stock < qty) throw new Error(`Stock insuffisant pour « ${p.name} » (reste ${p.stock}).`);
+    const images = JSON.parse(p.images || '[]');
+    lines.push({ product_id: p.id, name: p.name, sku: p.sku, image: images[0] || null, price: p.price, qty });
+  }
+  const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
+  const itemsCount = lines.reduce((s, l) => s + l.qty, 0);
+  return { lines, subtotal, itemsCount };
+}
+
+app.post('/api/cart/quote', (req, res) => {
+  try {
+    const s = publicSettings();
+    const { lines, subtotal, itemsCount } = priceCart(req.body.items);
+    const mode = s.delivery[req.body.delivery_mode] ? req.body.delivery_mode : 'abidjan';
+    const fee = s.delivery[mode].fee;
+    const total = subtotal + fee;
+    res.json({ lines, subtotal, itemsCount, delivery_fee: fee, total, deposit: computeDeposit(itemsCount, total, s) });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+function makeRef() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let r = 'FAB-';
+  for (let i = 0; i < 6; i++) r += alphabet[crypto.randomInt(alphabet.length)];
+  return r;
+}
+
+app.post('/api/orders', (req, res) => {
+  try {
+    const b = req.body || {};
+    const s = publicSettings();
+    const customer = {
+      name: str(b.customer_name, 120),
+      phone: str(b.phone, 40),
+      city: str(b.city, 120),
+      address: str(b.address, 300),
+      notes: str(b.notes, 1000),
+    };
+    if (!customer.name || !customer.phone || !customer.city || !customer.address) {
+      return res.status(400).json({ error: 'Merci de remplir nom, téléphone, commune et adresse.' });
+    }
+    if (customer.phone.replace(/\D/g, '').length < 8) return res.status(400).json({ error: 'Numéro de téléphone invalide.' });
+    const mode = s.delivery[b.delivery_mode] ? b.delivery_mode : null;
+    if (!mode) return res.status(400).json({ error: 'Mode de livraison invalide.' });
+
+    const create = db.transaction(() => {
+      const { lines, subtotal, itemsCount } = priceCart(b.items);
+      const fee = s.delivery[mode].fee;
+      const total = subtotal + fee;
+      const deposit = computeDeposit(itemsCount, total, s);
+      let waveRef = null, wavePhone = null, depositStatus = 'non_requis', status = 'nouvelle';
+      if (deposit.required) {
+        waveRef = str(b.wave_ref, 80) || null;
+        wavePhone = str(b.wave_phone, 40) || null;
+        depositStatus = waveRef ? 'a_verifier' : 'en_attente';
+        status = 'en_attente_acompte';
+      }
+      let ref;
+      do { ref = makeRef(); } while (db.prepare('SELECT 1 FROM orders WHERE ref = ?').get(ref));
+      const info = db.prepare(`INSERT INTO orders (ref, customer_name, phone, city, address, notes, delivery_mode, delivery_fee,
+        subtotal, total, items_count, deposit_required, deposit_amount, wave_ref, wave_phone, deposit_status, status)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(ref, customer.name, customer.phone, customer.city, customer.address,
+        customer.notes, mode, fee, subtotal, total, itemsCount, deposit.required ? 1 : 0, deposit.amount, waveRef, wavePhone, depositStatus, status);
+      const insItem = db.prepare('INSERT INTO order_items (order_id, product_id, name, sku, image, price, qty) VALUES (?,?,?,?,?,?,?)');
+      const decStock = db.prepare('UPDATE products SET stock = stock - ? WHERE id = ?');
+      for (const l of lines) {
+        insItem.run(info.lastInsertRowid, l.product_id, l.name, l.sku, l.image, l.price, l.qty);
+        decStock.run(l.qty, l.product_id);
+      }
+      return ref;
+    });
+    const ref = create();
+    res.status(201).json({ ref });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+function loadOrder(ref) {
+  const o = db.prepare('SELECT * FROM orders WHERE ref = ?').get(ref);
+  if (!o) return null;
+  o.items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(o.id);
+  return o;
+}
+const digits = (s) => String(s || '').replace(/\D/g, '').slice(-8);
+
+// Suivi client : ref + téléphone obligatoires
+app.get('/api/orders/:ref', (req, res) => {
+  const o = loadOrder(str(req.params.ref, 20).toUpperCase());
+  if (!o || digits(o.phone) !== digits(req.query.phone)) return res.status(404).json({ error: 'Commande introuvable. Vérifiez la référence et le numéro.' });
+  const { admin_note, ...pub } = o;
+  res.json(pub);
+});
+
+// Le client renseigne la référence de sa transaction Wave après coup
+app.post('/api/orders/:ref/deposit', (req, res) => {
+  const o = loadOrder(str(req.params.ref, 20).toUpperCase());
+  if (!o || digits(o.phone) !== digits(req.body.phone)) return res.status(404).json({ error: 'Commande introuvable.' });
+  if (!o.deposit_required) return res.status(400).json({ error: 'Aucun acompte requis pour cette commande.' });
+  if (o.deposit_status === 'valide') return res.status(400).json({ error: 'Acompte déjà validé.' });
+  const waveRef = str(req.body.wave_ref, 80);
+  if (!waveRef) return res.status(400).json({ error: 'Référence de transaction Wave requise.' });
+  db.prepare(`UPDATE orders SET wave_ref = ?, wave_phone = ?, deposit_status = 'a_verifier', updated_at = datetime('now') WHERE id = ?`)
+    .run(waveRef, str(req.body.wave_phone, 40) || o.wave_phone, o.id);
+  res.json({ ok: true });
+});
+
+// ---------- API admin ----------
+const admin = express.Router();
+admin.use(requireAdmin);
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: UPLOAD_DIR,
+    filename: (req, file, cb) => {
+      const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/avif': '.avif' }[file.mimetype] || '.img';
+      cb(null, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`);
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024, files: 8 },
+  fileFilter: (req, file, cb) => cb(null, /^image\/(jpeg|png|webp|gif|avif)$/.test(file.mimetype)),
+});
+
+admin.post('/upload', upload.array('images', 8), (req, res) => {
+  res.json({ urls: (req.files || []).map((f) => `/uploads/${f.filename}`) });
+});
+
+admin.get('/stats', (req, res) => {
+  const one = (sql) => db.prepare(sql).get();
+  res.json({
+    products: one('SELECT COUNT(*) AS n FROM products').n,
+    low_stock: one('SELECT COUNT(*) AS n FROM products WHERE stock <= 3 AND active = 1').n,
+    orders: one('SELECT COUNT(*) AS n FROM orders').n,
+    pending: one(`SELECT COUNT(*) AS n FROM orders WHERE status IN ('nouvelle','en_attente_acompte','confirmee','en_livraison')`).n,
+    deposits_to_check: one(`SELECT COUNT(*) AS n FROM orders WHERE deposit_status = 'a_verifier'`).n,
+    revenue: one(`SELECT COALESCE(SUM(total),0) AS n FROM orders WHERE status = 'livree'`).n,
+    revenue_pending: one(`SELECT COALESCE(SUM(total),0) AS n FROM orders WHERE status IN ('nouvelle','en_attente_acompte','confirmee','en_livraison')`).n,
+    recent: db.prepare('SELECT ref, customer_name, total, status, deposit_status, created_at FROM orders ORDER BY id DESC LIMIT 8').all(),
+  });
+});
+
+admin.get('/products', (req, res) => {
+  const rows = db.prepare(`SELECT p.*, c.name AS category_name FROM products p
+    LEFT JOIN categories c ON c.id = p.category_id ORDER BY p.id DESC`).all();
+  res.json(rows.map(parseProduct));
+});
+
+function productFromBody(b, existingId) {
+  const name = str(b.name, 200);
+  if (!name) throw new Error('Le nom du produit est obligatoire.');
+  const price = toInt(b.price, -1);
+  if (price < 0) throw new Error('Prix invalide.');
+  const oldPrice = b.old_price === '' || b.old_price == null ? null : toInt(b.old_price, 0) || null;
+  let images = Array.isArray(b.images) ? b.images : [];
+  images = images.map((u) => str(u, 1000)).filter((u) => /^(\/uploads\/|https?:\/\/)/.test(u)).slice(0, 10);
+  const categoryId = b.category_id ? toInt(b.category_id) : null;
+  if (categoryId && !db.prepare('SELECT 1 FROM categories WHERE id = ?').get(categoryId)) throw new Error('Catégorie invalide.');
+  return {
+    name,
+    slug: uniqueSlug('products', name, existingId),
+    sku: str(b.sku, 80) || null,
+    brand: str(b.brand, 80) || null,
+    category_id: categoryId,
+    price,
+    old_price: oldPrice && oldPrice > price ? oldPrice : null,
+    stock: Math.max(0, toInt(b.stock, 0)),
+    badge: BADGES.includes(b.badge) ? b.badge : null,
+    description: str(b.description, 5000),
+    specs: str(b.specs, 5000),
+    images: JSON.stringify(images),
+    featured: b.featured ? 1 : 0,
+    is_new: b.is_new ? 1 : 0,
+    active: b.active === false ? 0 : 1,
+  };
+}
+
+admin.post('/products', (req, res) => {
+  try {
+    const p = productFromBody(req.body);
+    const info = db.prepare(`INSERT INTO products (name, slug, sku, brand, category_id, price, old_price, stock, badge, description, specs, images, featured, is_new, active)
+      VALUES (@name, @slug, @sku, @brand, @category_id, @price, @old_price, @stock, @badge, @description, @specs, @images, @featured, @is_new, @active)`).run(p);
+    res.status(201).json({ id: info.lastInsertRowid });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+admin.put('/products/:id', (req, res) => {
+  try {
+    const id = toInt(req.params.id);
+    if (!db.prepare('SELECT 1 FROM products WHERE id = ?').get(id)) return res.status(404).json({ error: 'Produit introuvable' });
+    const p = productFromBody(req.body, id);
+    db.prepare(`UPDATE products SET name=@name, slug=@slug, sku=@sku, brand=@brand, category_id=@category_id, price=@price, old_price=@old_price,
+      stock=@stock, badge=@badge, description=@description, specs=@specs, images=@images, featured=@featured, is_new=@is_new, active=@active,
+      updated_at=datetime('now') WHERE id=@id`).run({ ...p, id });
+    res.json({ ok: true });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+admin.delete('/products/:id', (req, res) => {
+  db.prepare('DELETE FROM products WHERE id = ?').run(toInt(req.params.id));
+  res.json({ ok: true });
+});
+
+admin.post('/categories', (req, res) => {
+  const name = str(req.body.name, 80);
+  if (!name) return res.status(400).json({ error: 'Nom requis' });
+  const pos = db.prepare('SELECT COALESCE(MAX(position),0)+1 AS n FROM categories').get().n;
+  const info = db.prepare('INSERT INTO categories (name, slug, icon, image, position) VALUES (?,?,?,?,?)')
+    .run(name, uniqueSlug('categories', name), str(req.body.icon, 40) || 'category', str(req.body.image, 1000) || null, pos);
+  res.status(201).json({ id: info.lastInsertRowid });
+});
+admin.put('/categories/:id', (req, res) => {
+  const id = toInt(req.params.id);
+  const name = str(req.body.name, 80);
+  if (!name) return res.status(400).json({ error: 'Nom requis' });
+  db.prepare('UPDATE categories SET name = ?, icon = ?, image = ? WHERE id = ?')
+    .run(name, str(req.body.icon, 40) || 'category', str(req.body.image, 1000) || null, id);
+  res.json({ ok: true });
+});
+admin.delete('/categories/:id', (req, res) => {
+  db.prepare('DELETE FROM categories WHERE id = ?').run(toInt(req.params.id));
+  res.json({ ok: true });
+});
+
+admin.get('/orders', (req, res) => {
+  const where = [];
+  const params = {};
+  if (ORDER_STATUSES.includes(req.query.status)) { where.push('status = @status'); params.status = req.query.status; }
+  if (req.query.deposit === 'a_verifier') where.push(`deposit_status = 'a_verifier'`);
+  if (req.query.q) { where.push('(ref LIKE @q OR customer_name LIKE @q OR phone LIKE @q)'); params.q = `%${str(req.query.q, 80)}%`; }
+  const rows = db.prepare(`SELECT * FROM orders ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT 500`).all(params);
+  res.json(rows);
+});
+admin.get('/orders/:ref', (req, res) => {
+  const o = loadOrder(str(req.params.ref, 20));
+  if (!o) return res.status(404).json({ error: 'Commande introuvable' });
+  res.json(o);
+});
+admin.put('/orders/:ref', (req, res) => {
+  const o = loadOrder(str(req.params.ref, 20));
+  if (!o) return res.status(404).json({ error: 'Commande introuvable' });
+  const status = ORDER_STATUSES.includes(req.body.status) ? req.body.status : o.status;
+  const depositStatus = DEPOSIT_STATUSES.includes(req.body.deposit_status) ? req.body.deposit_status : o.deposit_status;
+  const note = req.body.admin_note != null ? str(req.body.admin_note, 2000) : o.admin_note;
+  db.transaction(() => {
+    // Remise en stock si annulation (et retrait si on « dés-annule »)
+    if (status === 'annulee' && o.status !== 'annulee') {
+      for (const it of o.items) if (it.product_id) db.prepare('UPDATE products SET stock = stock + ? WHERE id = ?').run(it.qty, it.product_id);
+    } else if (o.status === 'annulee' && status !== 'annulee') {
+      for (const it of o.items) if (it.product_id) db.prepare('UPDATE products SET stock = MAX(stock - ?, 0) WHERE id = ?').run(it.qty, it.product_id);
+    }
+    db.prepare(`UPDATE orders SET status = ?, deposit_status = ?, admin_note = ?, updated_at = datetime('now') WHERE id = ?`)
+      .run(status, depositStatus, note, o.id);
+  })();
+  res.json({ ok: true });
+});
+
+admin.get('/settings', (req, res) => res.json(getSettings()));
+admin.put('/settings', (req, res) => {
+  const allowed = ['store_name', 'announcement', 'phone', 'whatsapp', 'email', 'address', 'deposit_threshold', 'deposit_percent',
+    'wave_number', 'wave_link', 'wave_name', 'fee_abidjan', 'fee_interieur', 'fee_retrait', 'pickup_address', 'banner_image'];
+  const up = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+  db.transaction(() => {
+    for (const k of allowed) if (req.body[k] !== undefined) up.run(k, str(req.body[k], 500));
+  })();
+  res.json({ ok: true });
+});
+
+app.use('/api/admin', admin);
+app.use('/api', (req, res) => res.status(404).json({ error: 'Route inconnue' }));
+
+// ---------- Fichiers statiques ----------
+app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '30d' }));
+app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
+app.use((req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  if (err instanceof multer.MulterError) return res.status(400).json({ error: 'Fichier invalide ou trop volumineux (5 Mo max).' });
+  res.status(500).json({ error: 'Erreur serveur' });
+});
+
+app.listen(PORT, () => console.log(`🚀 Boutique en ligne sur http://localhost:${PORT}  —  admin : http://localhost:${PORT}/admin`));

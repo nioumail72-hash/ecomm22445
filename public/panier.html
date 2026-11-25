@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Panier __TITLE__ commande – FAB Frarance's All Biz</title>
+  <meta name="theme-color" content="#0B0B0F">
+  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/tailwind.css">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <script src="/assets/js/app.js"></script>
+</head>
+<body>
+  <header id="site-header" class="sticky top-0 z-50 shadow-sm"></header>
+  <main class="max-w-site mx-auto px-4 md:px-10 py-6">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+      <nav class="text-[13px] text-ink-500 flex items-center gap-1.5"><a href="/" class="hover:text-cobalt">Accueil</a><span>/</span><a href="/boutique" class="hover:text-cobalt">Boutique</a><span>/</span><span class="text-ink font-semibold">Panier & commande</span></nav>
+      <span class="text-xs font-semibold bg-white border border-ink-200 rounded-full px-3 py-1.5 flex items-center gap-1.5"><span class="material-symbols-outlined text-base text-cobalt">verified_user</span>Paiement à la livraison • Aucune carte demandée</span>
+    </div>
+
+    <!-- Étapes -->
+    <ol class="bg-white border border-ink-200 rounded-xl p-4 md:p-5 grid grid-cols-3 gap-2 mb-6 text-xs md:text-sm">
+      <li class="flex items-center gap-3"><span class="w-9 h-9 rounded-lg bg-cobalt text-white grid place-items-center shrink-0"><span class="material-symbols-outlined">shopping_cart</span></span><span class="hidden sm:block"><span class="block text-[10px] font-bold text-cobalt">ÉTAPE 1</span><b id="step1">Mon panier</b></span></li>
+      <li class="flex items-center gap-3"><span class="w-9 h-9 rounded-lg bg-cobalt-50 text-cobalt grid place-items-center shrink-0"><span class="material-symbols-outlined">local_shipping</span></span><span class="hidden sm:block"><span class="block text-[10px] font-bold text-cobalt">ÉTAPE 2</span><b>Livraison & coordonnées</b></span></li>
+      <li class="flex items-center gap-3"><span class="w-9 h-9 rounded-lg bg-bolt text-ink grid place-items-center shrink-0"><span class="material-symbols-outlined">task_alt</span></span><span class="hidden sm:block"><span class="block text-[10px] font-bold text-bolt-700">ÉTAPE 3</span><b>Paiement & validation</b></span></li>
+    </ol>
+
+    <div id="empty" class="hidden bg-white border border-ink-200 rounded-xl py-20 text-center">
+      <span class="material-symbols-outlined text-6xl text-ink-300">remove_shopping_cart</span>
+      <h1 class="text-xl font-extrabold mt-3">Votre panier est vide</h1>
+      <p class="text-ink-500 text-sm mt-1">Découvrez nos meilleures offres du moment.</p>
+      <a href="/boutique" class="inline-flex items-center gap-2 mt-5 bg-cobalt hover:bg-cobalt-700 text-white font-bold rounded-md px-6 h-11">Continuer mes achats<span class="material-symbols-outlined">arrow_forward</span></a>
+    </div>
+
+    <form id="checkout" class="hidden grid lg:grid-cols-[1fr_400px] gap-6 items-start" novalidate>
+      <div class="space-y-6">
+        <!-- 1. Panier -->
+        <section class="bg-white border border-ink-200 rounded-xl p-4 md:p-6">
+          <div class="flex items-center justify-between mb-4"><h2 class="font-extrabold text-lg flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">shopping_bag</span>1. Récapitulatif du panier</h2><span id="count-pill" class="bg-cobalt-50 text-cobalt text-xs font-bold rounded-full px-3 py-1"></span></div>
+          <div id="lines" class="space-y-3"></div>
+        </section>
+
+        <!-- 2. Livraison -->
+        <section class="bg-white border border-ink-200 rounded-xl p-4 md:p-6">
+          <div class="flex items-center justify-between mb-4"><h2 class="font-extrabold text-lg flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">local_shipping</span>2. Livraison & adresse</h2><span class="bg-ink text-bolt text-[10px] font-extrabold rounded px-2 py-1">EXPÉDITION RAPIDE</span></div>
+          <div id="modes" class="grid sm:grid-cols-3 gap-3 mb-6"></div>
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div><label class="label" for="name">Nom & prénoms *</label><input id="name" name="customer_name" required autocomplete="name" class="field" placeholder="Ex. Kouassi Jean-Philippe"></div>
+            <div><label class="label" for="phone">Numéro WhatsApp / appel *</label><input id="phone" name="phone" required type="tel" autocomplete="tel" class="field" placeholder="+225 07 00 00 00 00"></div>
+            <div><label class="label" for="city">Commune / ville *</label><input id="city" name="city" required list="villes" class="field" placeholder="Ex. Cocody, Yopougon, Bouaké…">
+              <datalist id="villes"><option>Abobo</option><option>Adjamé</option><option>Attécoubé</option><option>Cocody</option><option>Koumassi</option><option>Marcory</option><option>Plateau</option><option>Port-Bouët</option><option>Treichville</option><option>Yopougon</option><option>Bingerville</option><option>Anyama</option><option>Songon</option><option>Bouaké</option><option>Yamoussoukro</option><option>San Pedro</option><option>Daloa</option><option>Korhogo</option><option>Man</option><option>Gagnoa</option></datalist></div>
+            <div><label class="label" for="address">Repère précis & indications *</label><input id="address" name="address" required class="field" placeholder="Quartier, rue, repère (pharmacie, carrefour…)"></div>
+            <div class="sm:col-span-2"><label class="label" for="notes">Note pour le livreur (facultatif)</label><textarea id="notes" name="notes" rows="2" class="field" placeholder="Horaires de disponibilité, instructions…"></textarea></div>
+          </div>
+        </section>
+
+        <!-- 3. Paiement -->
+        <section class="bg-white border border-ink-200 rounded-xl p-4 md:p-6">
+          <h2 class="font-extrabold text-lg flex items-center gap-2 mb-4"><span class="material-symbols-outlined text-bolt-700">payments</span>3. Mode de paiement</h2>
+          <div class="rounded-xl border-2 border-cobalt bg-cobalt-50/50 p-4 flex gap-4 items-start">
+            <span class="w-11 h-11 rounded-lg bg-cobalt text-white grid place-items-center shrink-0"><span class="material-symbols-outlined">payments</span></span>
+            <div class="flex-1"><div class="font-extrabold flex items-center gap-2">Paiement à la livraison <span class="material-symbols-outlined icon-fill text-cobalt text-lg">check_circle</span></div>
+            <p class="text-sm text-ink-600 mt-0.5">Vous réglez en espèces (ou par Mobile Money) directement au livreur, à la réception de votre colis.</p></div>
+          </div>
+
+          <div id="deposit-box" class="hidden mt-4 rounded-xl border-2 border-bolt bg-bolt-50 p-4 md:p-5">
+            <div class="flex items-start gap-3">
+              <span class="w-11 h-11 rounded-lg bg-[#1DC3F0] text-white grid place-items-center shrink-0"><span class="material-symbols-outlined icon-fill">water_drop</span></span>
+              <div class="flex-1">
+                <div class="font-extrabold flex flex-wrap items-center gap-2">Acompte Wave obligatoire <span class="bg-ink text-bolt text-[10px] font-extrabold px-1.5 py-0.5 rounded-sm">COMMANDE EN GROS</span></div>
+                <p class="text-sm text-ink-700 mt-1">Votre commande contient <b data-items></b> articles (plus de <b data-threshold></b>). Pour la valider, un acompte de <b data-percent></b>% est demandé via Wave. Le reste est payé à la livraison.</p>
+              </div>
+            </div>
+            <div class="mt-4 grid sm:grid-cols-2 gap-3">
+              <div class="bg-white rounded-lg border border-bolt-200 p-3"><div class="text-[11px] font-bold text-ink-500">ACOMPTE À PAYER MAINTENANT</div><div data-deposit class="text-2xl font-extrabold text-ink"></div></div>
+              <div class="bg-white rounded-lg border border-bolt-200 p-3"><div class="text-[11px] font-bold text-ink-500">RESTE À PAYER À LA LIVRAISON</div><div data-rest class="text-2xl font-extrabold text-cobalt"></div></div>
+            </div>
+            <ol class="mt-4 space-y-3 text-sm">
+              <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-ink text-bolt text-xs font-extrabold grid place-items-center shrink-0">1</span><div>Envoyez <b data-deposit></b> par Wave au <b data-wave-number class="whitespace-nowrap"></b> (<span data-wave-name></span>).
+                <a data-wave-link target="_blank" rel="noopener" class="hidden mt-2 inline-flex items-center gap-2 bg-[#1DC3F0] hover:brightness-95 text-white font-extrabold rounded-md px-4 h-10"><span class="material-symbols-outlined icon-fill">water_drop</span>Payer avec Wave</a></div></li>
+              <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-ink text-bolt text-xs font-extrabold grid place-items-center shrink-0">2</span><div class="flex-1">Saisissez la référence de la transaction Wave (reçue par SMS / dans l'app) :
+                <div class="grid sm:grid-cols-2 gap-3 mt-2">
+                  <input name="wave_ref" class="field" placeholder="Réf. transaction Wave (ex. T_XXXXXXXX)">
+                  <input name="wave_phone" type="tel" class="field" placeholder="N° Wave utilisé pour payer">
+                </div>
+                <p class="text-xs text-ink-500 mt-2">Vous pouvez aussi valider la commande maintenant et renseigner la référence plus tard depuis la page de suivi. La commande sera préparée dès réception de l'acompte.</p></div></li>
+            </ol>
+          </div>
+          <p id="deposit-hint" class="mt-3 text-xs text-ink-500 flex items-center gap-1.5"><span class="material-symbols-outlined text-base">info</span><span></span></p>
+        </section>
+      </div>
+
+      <!-- Résumé -->
+      <aside class="lg:sticky lg:top-44 space-y-4">
+        <div class="bg-white border border-ink-200 rounded-xl p-5 shadow-card">
+          <div class="flex items-center justify-between mb-4"><h2 class="font-extrabold text-lg flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">receipt_long</span>Total commande</h2><span class="bg-ink-100 text-[10px] font-bold rounded px-2 py-1">TVA INCLUSE</span></div>
+          <dl class="text-sm space-y-2.5">
+            <div class="flex justify-between"><dt class="text-ink-600">Sous-total (<span data-items></span> articles)</dt><dd data-subtotal class="font-bold"></dd></div>
+            <div class="flex justify-between"><dt class="text-ink-600">Frais de livraison <span data-mode-label class="bg-cobalt-50 text-cobalt text-[10px] font-bold rounded px-1.5 py-0.5 ml-1"></span></dt><dd data-fee class="font-bold"></dd></div>
+          </dl>
+          <div class="border-t border-dashed border-ink-200 mt-4 pt-4 flex items-end justify-between">
+            <div class="text-xs font-bold text-ink-500">NET À RÉGLER</div>
+            <div data-total class="text-3xl font-extrabold tracking-tight"></div>
+          </div>
+          <div data-deposit-line class="hidden mt-3 rounded-lg bg-bolt-50 border border-bolt-200 p-3 text-sm space-y-1">
+            <div class="flex justify-between"><span>Acompte Wave</span><b data-deposit></b></div>
+            <div class="flex justify-between"><span>À la livraison</span><b data-rest></b></div>
+          </div>
+          <p id="error" class="hidden mt-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-md p-3"></p>
+          <button id="submit" class="btn-press mt-5 w-full rounded-lg bg-bolt hover:bg-bolt-400 text-ink font-extrabold py-4 px-4 flex items-center justify-center gap-3 shadow-card disabled:opacity-60">
+            <span class="material-symbols-outlined icon-fill">lock</span><span id="submit-label">CONFIRMER MA COMMANDE</span></button>
+          <p class="text-center text-xs text-ink-500 mt-3">En confirmant, vous acceptez nos <a href="/aide#cgv" class="underline">conditions de vente</a>.</p>
+        </div>
+        <div class="bg-white border border-ink-200 rounded-xl p-5 text-sm grid grid-cols-2 gap-4">
+          <div class="flex gap-2"><span class="material-symbols-outlined text-cobalt">inventory_2</span><div><b class="block">Produits neufs</b><span class="text-xs text-ink-500">Garantie 12 mois</span></div></div>
+          <div class="flex gap-2"><span class="material-symbols-outlined text-bolt-700">autorenew</span><div><b class="block">Retour 7 jours</b><span class="text-xs text-ink-500">Si non conforme</span></div></div>
+          <div class="flex gap-2"><span class="material-symbols-outlined text-cobalt">support_agent</span><div><b class="block">Assistance 7j/7</b><span class="text-xs text-ink-500">8h – 20h</span></div></div>
+          <div class="flex gap-2"><span class="material-symbols-outlined text-bolt-700">receipt</span><div><b class="block">Facture</b><span class="text-xs text-ink-500">Fournie à la livraison</span></div></div>
+        </div>
+      </aside>
+    </form>
+  </main>
+  <div id="site-footer"></div>
+  <script>
+  (async function () {
+    const { esc, fmt, api, cart } = FAB;
+    FAB.init('');
+    const s = await FAB.settings();
+    const form = document.getElementById('checkout');
+    let mode = 'abidjan';
+    let quote = null;
+
+    // Remplissage des infos client mémorisées
+    try {
+      const saved = JSON.parse(localStorage.getItem('fab_customer') || '{}');
+      for (const k of ['customer_name', 'phone', 'city', 'address']) if (saved[k]) form.elements[k].value = saved[k];
+      if (saved.delivery_mode && s.delivery[saved.delivery_mode]) mode = saved.delivery_mode;
+    } catch { /* */ }
+
+    const setAll = (sel, txt) => document.querySelectorAll(sel).forEach((el) => (el.textContent = txt));
+    setAll('[data-threshold]', s.deposit_threshold);
+    setAll('[data-percent]', s.deposit_percent);
+    setAll('[data-wave-number]', s.wave_number || '');
+    setAll('[data-wave-name]', s.wave_name || '');
+    if (s.wave_link) document.querySelectorAll('[data-wave-link]').forEach((a) => { a.href = s.wave_link; a.classList.remove('hidden'); a.classList.add('flex', 'w-max'); });
+
+    const renderModes = () => {
+      document.getElementById('modes').innerHTML = Object.entries(s.delivery).map(([key, m]) => `
+        <label class="cursor-pointer rounded-xl border-2 ${key === mode ? 'border-cobalt bg-cobalt-50/50' : 'border-ink-200 hover:border-ink-300'} p-4 block">
+          <div class="flex items-center justify-between"><input type="radio" name="delivery_mode" value="${key}" ${key === mode ? 'checked' : ''} class="accent-cobalt w-4 h-4">
+          ${key === 'abidjan' ? '<span class="bg-cobalt text-white text-[10px] font-bold rounded px-1.5 py-0.5">Recommandé</span>' : key === 'retrait' ? '<span class="bg-bolt text-ink text-[10px] font-bold rounded px-1.5 py-0.5">Sans frais</span>' : '<span class="bg-ink-100 text-[10px] font-bold rounded px-1.5 py-0.5">48h – 72h</span>'}</div>
+          <div class="font-bold mt-2 flex items-center gap-1.5"><span class="material-symbols-outlined text-lg text-cobalt">${key === 'abidjan' ? 'two_wheeler' : key === 'retrait' ? 'storefront' : 'local_shipping'}</span>${esc(m.label)}</div>
+          <div class="text-xs text-ink-500 mt-1 min-h-[2.5em]">${esc(m.info || '')}</div>
+          <div class="font-extrabold text-lg mt-2 ${m.fee ? 'text-cobalt' : 'text-bolt-700'}">${m.fee ? fmt(m.fee) : 'GRATUIT'}</div>
+        </label>`).join('');
+    };
+    document.getElementById('modes').addEventListener('change', (e) => { if (e.target.name === 'delivery_mode') { mode = e.target.value; renderModes(); refresh(); } });
+
+    const renderLines = () => {
+      const items = cart.read();
+      document.getElementById('lines').innerHTML = items.map((i) => `
+        <div class="flex gap-3 md:gap-4 border border-ink-200 rounded-lg p-3">
+          <a href="/produit?slug=${encodeURIComponent(i.slug)}" class="w-20 h-20 md:w-24 md:h-24 shrink-0 bg-white border border-ink-100 rounded-md p-1.5">${FAB.img(i.image, i.name, 'w-full h-full object-contain')}</a>
+          <div class="flex-1 min-w-0">
+            <div class="flex justify-between gap-3">
+              <a href="/produit?slug=${encodeURIComponent(i.slug)}" class="font-semibold text-sm md:text-[15px] leading-snug line-clamp-2 hover:text-cobalt">${esc(i.name)}</a>
+              <div class="text-right shrink-0"><div class="font-extrabold">${fmt(i.price * i.qty)}</div>${i.qty > 1 ? `<div class="text-[11px] text-ink-500">${fmt(i.price)} / unité</div>` : ''}</div>
+            </div>
+            <div class="flex items-center justify-between mt-3">
+              <div class="flex items-center border border-ink-200 rounded-md h-9">
+                <button type="button" data-dec="${i.id}" class="w-9 h-full font-bold hover:bg-ink-50" aria-label="Moins">−</button>
+                <input data-qty="${i.id}" type="number" min="1" value="${i.qty}" class="w-12 text-center font-bold text-sm outline-none" aria-label="Quantité">
+                <button type="button" data-inc="${i.id}" class="w-9 h-full font-bold hover:bg-ink-50" aria-label="Plus">+</button>
+              </div>
+              <button type="button" data-del="${i.id}" class="text-ink-400 hover:text-red-600 flex items-center gap-1 text-xs font-semibold"><span class="material-symbols-outlined text-lg">delete</span><span class="hidden sm:inline">Retirer</span></button>
+            </div>
+          </div>
+        </div>`).join('');
+    };
+
+    document.getElementById('lines').addEventListener('click', (e) => {
+      const t = e.target.closest('button'); if (!t) return;
+      const items = cart.read();
+      const id = Number(t.dataset.dec || t.dataset.inc || t.dataset.del);
+      const line = items.find((i) => i.id === id); if (!line) return;
+      if (t.dataset.del) cart.remove(id);
+      else if (t.dataset.dec) { if (line.qty > 1) cart.setQty(id, line.qty - 1); }
+      else cart.setQty(id, line.qty + 1);
+    });
+    document.getElementById('lines').addEventListener('change', (e) => {
+      if (e.target.dataset.qty) cart.setQty(Number(e.target.dataset.qty), parseInt(e.target.value, 10) || 1);
+    });
+
+    let seq = 0;
+    async function refresh() {
+      const items = cart.read();
+      const empty = items.length === 0;
+      document.getElementById('empty').classList.toggle('hidden', !empty);
+      form.classList.toggle('hidden', empty);
+      if (empty) return;
+      renderLines();
+      const n = cart.count();
+      setAll('[data-items]', n);
+      document.getElementById('count-pill').textContent = `${n} article${n > 1 ? 's' : ''}`;
+      document.getElementById('step1').textContent = `Mon panier (${n} article${n > 1 ? 's' : ''})`;
+      const my = ++seq;
+      const errBox = document.getElementById('error');
+      try {
+        const q = await api('/api/cart/quote', { method: 'POST', body: { items: items.map((i) => ({ id: i.id, qty: i.qty })), delivery_mode: mode } });
+        if (my !== seq) return;
+        quote = q;
+        errBox.classList.add('hidden');
+        // Synchronise les prix du panier avec ceux du serveur
+        let changed = false;
+        const fresh = items.map((i) => { const l = q.lines.find((x) => x.product_id === i.id); if (l && l.price !== i.price) { changed = true; return { ...i, price: l.price }; } return i; });
+        if (changed) { localStorage.setItem('fab_cart_v1', JSON.stringify(fresh)); FAB.updateCartBadges(); renderLines(); }
+      } catch (e) {
+        if (my !== seq) return;
+        quote = null;
+        errBox.textContent = e.message; errBox.classList.remove('hidden');
+      }
+      const subtotal = quote ? quote.subtotal : cart.total();
+      const fee = quote ? quote.delivery_fee : s.delivery[mode].fee;
+      const total = subtotal + fee;
+      const needDeposit = n > s.deposit_threshold;
+      const deposit = quote ? quote.deposit.amount : (needDeposit ? Math.ceil(total * s.deposit_percent / 100) : 0);
+      setAll('[data-subtotal]', fmt(subtotal));
+      setAll('[data-fee]', fee ? fmt(fee) : 'Gratuit');
+      setAll('[data-mode-label]', s.delivery[mode].label);
+      setAll('[data-total]', fmt(total));
+      setAll('[data-deposit]', fmt(deposit));
+      setAll('[data-rest]', fmt(total - deposit));
+      document.getElementById('deposit-box').classList.toggle('hidden', !needDeposit);
+      document.querySelector('[data-deposit-line]').classList.toggle('hidden', !needDeposit);
+      const hint = document.querySelector('#deposit-hint span');
+      document.getElementById('deposit-hint').classList.toggle('hidden', needDeposit);
+      hint.textContent = `Aucun acompte : vous payez tout à la livraison. (Un acompte Wave de ${s.deposit_percent}% est demandé uniquement pour les commandes de plus de ${s.deposit_threshold} articles.)`;
+      document.getElementById('submit-label').textContent = needDeposit ? `VALIDER — ACOMPTE WAVE ${fmt(deposit)}` : `CONFIRMER MA COMMANDE (${fmt(total)})`;
+    }
+    document.addEventListener('cart:change', refresh);
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('error');
+      const data = Object.fromEntries(new FormData(form).entries());
+      const missing = ['customer_name', 'phone', 'city', 'address'].filter((k) => !String(data[k] || '').trim());
+      form.querySelectorAll('.field').forEach((f) => f.classList.remove('!border-red-500'));
+      if (missing.length) {
+        missing.forEach((k) => form.elements[k].classList.add('!border-red-500'));
+        form.elements[missing[0]].focus();
+        errBox.textContent = 'Merci de remplir tous les champs obligatoires (*).'; errBox.classList.remove('hidden');
+        return;
+      }
+      const btn = document.getElementById('submit');
+      btn.disabled = true;
+      try {
+        const res = await api('/api/orders', { method: 'POST', body: { ...data, delivery_mode: mode, items: cart.read().map((i) => ({ id: i.id, qty: i.qty })) } });
+        try {
+          localStorage.setItem('fab_customer', JSON.stringify({ customer_name: data.customer_name, phone: data.phone, city: data.city, address: data.address, delivery_mode: mode }));
+          const hist = JSON.parse(localStorage.getItem('fab_orders') || '[]');
+          hist.unshift({ ref: res.ref, phone: data.phone, date: new Date().toISOString() });
+          localStorage.setItem('fab_orders', JSON.stringify(hist.slice(0, 20)));
+        } catch { /* */ }
+        cart.clear();
+        location.href = `/commande?ref=${encodeURIComponent(res.ref)}&new=1`;
+      } catch (err) {
+        errBox.textContent = err.message; errBox.classList.remove('hidden');
+        btn.disabled = false;
+        refresh();
+      }
+    });
+
+    renderModes();
+    refresh();
+  })();
+  </script>
+</body>
+</html>

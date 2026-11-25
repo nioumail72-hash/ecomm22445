@@ -1,0 +1,546 @@
+/* Back-office FAB : produits, commandes, catégories, réglages */
+(function () {
+  const { esc, fmt, api, toast } = FAB;
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const page = $('#page');
+
+  const STATUS = {
+    nouvelle: ['Nouvelle', 'bg-cobalt-50 text-cobalt'],
+    en_attente_acompte: ['Attente acompte', 'bg-bolt-100 text-bolt-700'],
+    confirmee: ['Confirmée', 'bg-indigo-50 text-indigo-700'],
+    en_livraison: ['En livraison', 'bg-cobalt text-white'],
+    livree: ['Livrée', 'bg-emerald-100 text-emerald-700'],
+    annulee: ['Annulée', 'bg-red-100 text-red-700'],
+  };
+  const DEPOSIT = {
+    non_requis: ['—', 'text-ink-400'],
+    en_attente: ['Non payé', 'bg-ink-100 text-ink-600'],
+    a_verifier: ['À vérifier', 'bg-bolt text-ink'],
+    valide: ['Validé', 'bg-emerald-100 text-emerald-700'],
+    refuse: ['Refusé', 'bg-red-100 text-red-700'],
+  };
+  const BADGES = { '': 'Aucun', nouveau: 'Nouveau', top_deal: 'Top deal', bestseller: 'Bestseller', promo: 'Promo', precommande: 'Précommande' };
+  const pill = ([label, cls]) => `<span class="${cls} text-[11px] font-bold rounded-full px-2.5 py-1 whitespace-nowrap">${label}</span>`;
+  const date = (s) => new Date(String(s).replace(' ', 'T') + 'Z').toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+  const waLink = (phone, text = '') => {
+    let d = String(phone || '').replace(/\D/g, '');
+    if (d.length === 10) d = '225' + d;
+    return `https://wa.me/${d}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
+  };
+
+  // ---------- Auth ----------
+  async function boot() {
+    const me = await api('/api/admin/me').catch(() => ({ authenticated: false }));
+    if (!me.authenticated) return showLogin();
+    $('#login').classList.add('hidden');
+    $('#app').classList.remove('hidden');
+    $('#warn').classList.toggle('hidden', !me.defaultPassword);
+    $('#side-logo').innerHTML = FAB.logoSVG({ cls: 'h-9 w-auto', dark: true });
+    route();
+    refreshBadge();
+  }
+  function showLogin() {
+    $('#app').classList.add('hidden');
+    $('#login').classList.remove('hidden');
+    $('#login-logo').innerHTML = FAB.logoSVG({ tagline: true, cls: 'h-24 w-auto' });
+    $('#pwd').focus();
+  }
+  $('#login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('#login-err');
+    try {
+      await api('/api/admin/login', { method: 'POST', body: { password: $('#pwd').value } });
+      err.classList.add('hidden');
+      $('#pwd').value = '';
+      boot();
+    } catch (ex) { err.textContent = ex.message; err.classList.remove('hidden'); }
+  });
+  $('#logout').addEventListener('click', async () => { await api('/api/admin/logout', { method: 'POST' }); showLogin(); });
+
+  // Toute réponse 401 renvoie à la connexion
+  const call = async (...args) => {
+    try { return await api(...args); } catch (e) { if (e.status === 401) showLogin(); throw e; }
+  };
+
+  // Menu mobile
+  const sidebar = $('#sidebar'); const backdrop = $('#side-backdrop');
+  const closeMenu = () => { sidebar.classList.add('hidden'); backdrop.classList.add('hidden'); };
+  $('#menu').addEventListener('click', () => { sidebar.classList.remove('hidden'); sidebar.classList.add('flex'); backdrop.classList.remove('hidden'); });
+  backdrop.addEventListener('click', closeMenu);
+
+  async function refreshBadge() {
+    try {
+      const s = await call('/api/admin/stats');
+      const n = s.pending;
+      const b = $('#badge-orders');
+      b.textContent = n; b.classList.toggle('hidden', !n);
+    } catch { /* */ }
+  }
+
+  // ---------- Routeur ----------
+  const routes = {
+    dashboard: ['Tableau de bord', viewDashboard],
+    produits: ['Produits', viewProducts],
+    produit: ['Produit', viewProductForm],
+    commandes: ['Commandes', viewOrders],
+    commande: ['Commande', viewOrder],
+    categories: ['Catégories', viewCategories],
+    reglages: ['Réglages & paiement', viewSettings],
+  };
+  async function route() {
+    const [key, arg] = (location.hash.slice(1) || 'dashboard').split('/');
+    const r = routes[key] || routes.dashboard;
+    $('#page-title').textContent = r[0];
+    document.querySelectorAll('[data-nav]').forEach((a) => {
+      const on = a.dataset.nav === key || (key === 'commande' && a.dataset.nav === 'commandes') || (key === 'produit' && arg !== 'new' && a.dataset.nav === 'produits');
+      const isNewLink = a.dataset.nav === 'produit';
+      const active = isNewLink ? key === 'produit' && arg === 'new' : on;
+      a.classList.toggle('bg-ink-800', active); a.classList.toggle('text-white', active);
+    });
+    if (window.innerWidth < 1024) closeMenu();
+    page.innerHTML = '<div class="skeleton h-40 rounded-xl"></div>';
+    try { await r[1](arg ? decodeURIComponent(arg) : undefined); }
+    catch (e) { if (e.status !== 401) page.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 rounded-xl p-4">${esc(e.message)}</div>`; }
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', route);
+
+  const card = (inner, cls = '') => `<div class="bg-white border border-ink-200 rounded-xl ${cls}">${inner}</div>`;
+
+  // ---------- Tableau de bord ----------
+  async function viewDashboard() {
+    const s = await call('/api/admin/stats');
+    const kpi = (icon, label, value, tone, href) => `<a href="${href}" class="bg-white border border-ink-200 rounded-xl p-5 hover:shadow-card transition block">
+      <div class="flex items-center justify-between"><span class="text-xs font-bold text-ink-500">${label}</span><span class="w-9 h-9 rounded-lg ${tone} grid place-items-center"><span class="material-symbols-outlined text-xl">${icon}</span></span></div>
+      <div class="text-2xl font-extrabold mt-2 tracking-tight">${value}</div></a>`;
+    page.innerHTML = `
+      <div class="grid grid-cols-2 xl:grid-cols-4 gap-4">
+        ${kpi('pending_actions', 'COMMANDES EN COURS', s.pending, 'bg-cobalt-50 text-cobalt', '#commandes')}
+        ${kpi('water_drop', 'ACOMPTES À VÉRIFIER', s.deposits_to_check, 'bg-bolt-100 text-bolt-700', '#commandes')}
+        ${kpi('payments', 'CA LIVRÉ', fmt(s.revenue), 'bg-emerald-50 text-emerald-700', '#commandes')}
+        ${kpi('hourglass_top', 'CA EN COURS', fmt(s.revenue_pending), 'bg-ink-100 text-ink-700', '#commandes')}
+        ${kpi('inventory_2', 'PRODUITS', s.products, 'bg-cobalt-50 text-cobalt', '#produits')}
+        ${kpi('warning', 'STOCK FAIBLE (≤ 3)', s.low_stock, 'bg-red-50 text-red-600', '#produits')}
+        ${kpi('receipt_long', 'COMMANDES TOTALES', s.orders, 'bg-ink-100 text-ink-700', '#commandes')}
+        <a href="#produit/new" class="rounded-xl p-5 bg-bolt hover:bg-bolt-400 flex flex-col justify-between"><span class="material-symbols-outlined text-3xl">add_box</span><span class="font-extrabold">Ajouter un produit →</span></a>
+      </div>
+      ${card(`<div class="p-5 flex items-center justify-between"><h2 class="font-extrabold">Dernières commandes</h2><a href="#commandes" class="text-sm font-bold text-cobalt">Tout voir</a></div>
+        ${s.recent.length ? `<div class="overflow-x-auto"><table class="w-full text-sm"><tbody class="divide-y divide-ink-100">${s.recent.map((o) => `
+          <tr class="hover:bg-ink-50 cursor-pointer" onclick="location.hash='commande/${esc(o.ref)}'">
+            <td class="px-5 py-3 font-bold">${esc(o.ref)}</td><td class="px-5 py-3">${esc(o.customer_name)}</td>
+            <td class="px-5 py-3 font-bold whitespace-nowrap">${fmt(o.total)}</td><td class="px-5 py-3">${pill(STATUS[o.status] || [o.status, ''])}</td>
+            <td class="px-5 py-3">${o.deposit_status !== 'non_requis' ? pill(DEPOSIT[o.deposit_status]) : ''}</td>
+            <td class="px-5 py-3 text-ink-500 whitespace-nowrap">${date(o.created_at)}</td></tr>`).join('')}</tbody></table></div>`
+        : '<p class="px-5 pb-6 text-ink-500 text-sm">Aucune commande pour le moment.</p>'}`, 'mt-6')}`;
+  }
+
+  // ---------- Produits ----------
+  let productsCache = [];
+  async function viewProducts() {
+    const [list, cats] = await Promise.all([call('/api/admin/products'), call('/api/categories')]);
+    productsCache = list;
+    page.innerHTML = `
+      ${card(`<div class="p-4 flex flex-wrap gap-3 items-center">
+        <div class="relative flex-1 min-w-[200px]"><span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-ink-400">search</span><input id="p-search" class="field !pl-10" placeholder="Rechercher par nom, marque, référence…"></div>
+        <select id="p-cat" class="field !w-auto"><option value="">Toutes catégories</option>${cats.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+        <select id="p-filter" class="field !w-auto"><option value="">Tous</option><option value="low">Stock faible</option><option value="out">Rupture</option><option value="inactive">Masqués</option><option value="featured">Deals du jour</option></select>
+      </div>`)}
+      ${card(`<div class="overflow-x-auto"><table class="w-full text-sm min-w-[760px]">
+        <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-4 py-3">PRODUIT</th><th class="px-4 py-3">CATÉGORIE</th><th class="px-4 py-3">PRIX</th><th class="px-4 py-3">STOCK</th><th class="px-4 py-3">STATUT</th><th class="px-4 py-3 text-right">ACTIONS</th></tr></thead>
+        <tbody id="p-rows" class="divide-y divide-ink-100"></tbody></table></div>`, 'mt-4')}`;
+    const draw = () => {
+      const q = $('#p-search').value.toLowerCase();
+      const c = $('#p-cat').value;
+      const f = $('#p-filter').value;
+      const rows = productsCache.filter((p) =>
+        (!q || [p.name, p.brand, p.sku].join(' ').toLowerCase().includes(q)) &&
+        (!c || String(p.category_id) === c) &&
+        (!f || (f === 'low' && p.stock > 0 && p.stock <= 3) || (f === 'out' && p.stock <= 0) || (f === 'inactive' && !p.active) || (f === 'featured' && p.featured)));
+      $('#p-rows').innerHTML = rows.map((p) => `
+        <tr class="hover:bg-ink-50">
+          <td class="px-4 py-3"><div class="flex items-center gap-3"><div class="w-12 h-12 shrink-0 border border-ink-200 rounded-md bg-white p-1">${FAB.img(p.images[0], '', 'w-full h-full object-contain')}</div>
+            <div class="min-w-0"><a href="#produit/${p.id}" class="font-semibold hover:text-cobalt line-clamp-1">${esc(p.name)}</a><div class="text-[11px] text-ink-400 font-bold uppercase">${esc(p.sku || '')} ${p.brand ? '· ' + esc(p.brand) : ''}</div></div></div></td>
+          <td class="px-4 py-3 text-ink-600">${esc(p.category_name || '—')}</td>
+          <td class="px-4 py-3 whitespace-nowrap"><b>${fmt(p.price)}</b>${p.old_price ? `<div class="text-[11px] text-ink-400 line-through">${fmt(p.old_price)}</div>` : ''}</td>
+          <td class="px-4 py-3"><span class="font-bold ${p.stock <= 0 ? 'text-red-600' : p.stock <= 3 ? 'text-bolt-700' : ''}">${p.stock}</span></td>
+          <td class="px-4 py-3"><div class="flex flex-wrap gap-1">${p.active ? pill(['En ligne', 'bg-emerald-100 text-emerald-700']) : pill(['Masqué', 'bg-ink-100 text-ink-500'])}${p.featured ? pill(['Deal', 'bg-bolt text-ink']) : ''}${p.is_new ? pill(['Nouveau', 'bg-cobalt-50 text-cobalt']) : ''}</div></td>
+          <td class="px-4 py-3 text-right whitespace-nowrap">
+            <a href="/produit?slug=${encodeURIComponent(p.slug)}" target="_blank" class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1" title="Voir">visibility</a>
+            <a href="#produit/${p.id}" class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1" title="Modifier">edit</a>
+            <button data-dup="${p.id}" class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1" title="Dupliquer">content_copy</button>
+            <button data-del="${p.id}" class="material-symbols-outlined text-ink-400 hover:text-red-600 p-1" title="Supprimer">delete</button>
+          </td></tr>`).join('') || '<tr><td colspan="6" class="px-4 py-10 text-center text-ink-500">Aucun produit.</td></tr>';
+    };
+    ['#p-search', '#p-cat', '#p-filter'].forEach((s) => $(s).addEventListener('input', draw));
+    $('#p-rows').addEventListener('click', async (e) => {
+      const del = e.target.closest('[data-del]');
+      const dup = e.target.closest('[data-dup]');
+      if (del) {
+        const p = productsCache.find((x) => x.id == del.dataset.del);
+        if (!confirm(`Supprimer définitivement « ${p.name} » ?`)) return;
+        await call(`/api/admin/products/${p.id}`, { method: 'DELETE' });
+        productsCache = productsCache.filter((x) => x !== p); draw(); toast('Produit supprimé');
+      }
+      if (dup) {
+        const p = productsCache.find((x) => x.id == dup.dataset.dup);
+        const res = await call('/api/admin/products', { method: 'POST', body: { ...p, name: `${p.name} (copie)`, active: false } });
+        toast('Produit dupliqué (masqué)'); location.hash = `produit/${res.id}`;
+      }
+    });
+    draw();
+  }
+
+  // ---------- Formulaire produit ----------
+  async function viewProductForm(id) {
+    const isNew = !id || id === 'new';
+    const cats = await call('/api/categories');
+    let p = { name: '', brand: '', sku: '', category_id: '', price: '', old_price: '', stock: 1, badge: '', description: '', specs: '', images: [], featured: false, is_new: true, active: true };
+    if (!isNew) {
+      const all = productsCache.length ? productsCache : await call('/api/admin/products');
+      const found = all.find((x) => String(x.id) === String(id)) || (await call('/api/admin/products')).find((x) => String(x.id) === String(id));
+      if (!found) throw new Error('Produit introuvable');
+      p = { ...found };
+    }
+    $('#page-title').textContent = isNew ? 'Ajouter un produit' : 'Modifier le produit';
+    let images = [...p.images];
+
+    page.innerHTML = `
+      <form id="pform" class="grid xl:grid-cols-[1fr_320px] gap-6 items-start" novalidate>
+        <div class="space-y-6">
+          ${card(`<div class="p-5 md:p-6 space-y-4">
+            <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">info</span>Informations</h2>
+            <div><label class="label">Nom du produit *</label><input name="name" required class="field" value="${esc(p.name)}" placeholder="Ex. Console PS5 Slim Édition Standard 1To"></div>
+            <div class="grid sm:grid-cols-3 gap-4">
+              <div><label class="label">Catégorie</label><select name="category_id" class="field"><option value="">— Aucune —</option>${cats.map((c) => `<option value="${c.id}" ${c.id == p.category_id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+              <div><label class="label">Marque</label><input name="brand" class="field" value="${esc(p.brand || '')}" placeholder="Sony, Samsung…"></div>
+              <div><label class="label">Référence (SKU)</label><input name="sku" class="field uppercase" value="${esc(p.sku || '')}" placeholder="PS5_SLIM_STD"></div>
+            </div>
+            <div><label class="label">Description</label><textarea name="description" rows="5" class="field" placeholder="Décrivez le produit, ses points forts, ce qui est inclus…">${esc(p.description || '')}</textarea></div>
+            <div><label class="label">Caractéristiques <span class="font-normal text-ink-500">(une par ligne, format « Clé: Valeur »)</span></label><textarea name="specs" rows="5" class="field font-mono text-[13px]" placeholder="Capacité: 1 To&#10;Couleur: Blanc&#10;Garantie: 12 mois">${esc(p.specs || '')}</textarea></div>
+          </div>`)}
+
+          ${card(`<div class="p-5 md:p-6">
+            <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">photo_library</span>Photos <span class="text-xs font-normal text-ink-500">(la première est l'image principale)</span></h2>
+            <label id="drop" class="mt-4 flex flex-col items-center justify-center gap-2 border-2 border-dashed border-ink-300 hover:border-cobalt rounded-xl p-8 text-center cursor-pointer bg-ink-50 transition">
+              <span class="material-symbols-outlined text-4xl text-cobalt">cloud_upload</span>
+              <span class="font-bold">Glissez vos photos ici ou cliquez pour choisir</span>
+              <span class="text-xs text-ink-500">JPG, PNG, WEBP — 5 Mo max par photo, jusqu'à 8 à la fois</span>
+              <input id="files" type="file" accept="image/*" multiple class="hidden">
+            </label>
+            <div class="flex gap-2 mt-3"><input id="img-url" class="field" placeholder="…ou collez l'URL d'une image (https://…)"><button type="button" id="add-url" class="shrink-0 border border-ink-200 hover:border-cobalt rounded-md px-4 font-bold text-sm">Ajouter</button></div>
+            <div id="uploading" class="hidden mt-3 text-sm text-cobalt font-semibold flex items-center gap-2"><span class="material-symbols-outlined animate-spin">progress_activity</span>Envoi des photos…</div>
+            <div id="thumbs" class="grid grid-cols-3 sm:grid-cols-5 gap-3 mt-4"></div>
+          </div>`)}
+        </div>
+
+        <div class="space-y-6 xl:sticky xl:top-24">
+          ${card(`<div class="p-5 space-y-4">
+            <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-bolt-700">sell</span>Prix & stock</h2>
+            <div><label class="label">Prix de vente (CFA) *</label><input name="price" type="number" min="0" step="1" required class="field text-lg font-bold" value="${esc(p.price)}"></div>
+            <div><label class="label">Ancien prix barré (CFA)</label><input name="old_price" type="number" min="0" step="1" class="field" value="${esc(p.old_price || '')}" placeholder="Laisser vide si pas de promo"><p id="disc" class="text-xs text-emerald-700 font-bold mt-1"></p></div>
+            <div><label class="label">Quantité en stock *</label><input name="stock" type="number" min="0" step="1" class="field" value="${esc(p.stock)}"></div>
+            <div><label class="label">Badge</label><select name="badge" class="field">${Object.entries(BADGES).map(([k, v]) => `<option value="${k}" ${k === (p.badge || '') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+            <div class="space-y-2.5 pt-1 text-sm">
+              <label class="flex items-center justify-between gap-3"><span><b>En ligne</b><span class="block text-xs text-ink-500">Visible dans la boutique</span></span><input type="checkbox" name="active" class="w-5 h-5 accent-cobalt" ${p.active ? 'checked' : ''}></label>
+              <label class="flex items-center justify-between gap-3"><span><b>Deal du jour</b><span class="block text-xs text-ink-500">Affiché dans « Deals du Jour »</span></span><input type="checkbox" name="featured" class="w-5 h-5 accent-cobalt" ${p.featured ? 'checked' : ''}></label>
+              <label class="flex items-center justify-between gap-3"><span><b>Nouveauté</b><span class="block text-xs text-ink-500">Affiché dans « Nouveautés »</span></span><input type="checkbox" name="is_new" class="w-5 h-5 accent-cobalt" ${p.is_new ? 'checked' : ''}></label>
+            </div>
+          </div>`)}
+          ${card(`<div class="p-5"><div class="text-xs font-bold text-ink-500 mb-3">APERÇU DE LA CARTE</div><div id="preview" class="max-w-[230px] mx-auto pointer-events-none"></div></div>`)}
+          <div class="flex gap-3">
+            <a href="#produits" class="px-4 h-12 rounded-md border border-ink-200 bg-white font-bold grid place-items-center">Annuler</a>
+            <button id="save" class="flex-1 h-12 rounded-md bg-cobalt hover:bg-cobalt-700 text-white font-extrabold flex items-center justify-center gap-2 disabled:opacity-60"><span class="material-symbols-outlined">save</span>${isNew ? 'Publier le produit' : 'Enregistrer'}</button>
+          </div>
+        </div>
+      </form>`;
+
+    const form = $('#pform');
+    const values = () => {
+      const f = form.elements;
+      return {
+        name: f.name.value, brand: f.brand.value, sku: f.sku.value.toUpperCase(), category_id: f.category_id.value,
+        price: f.price.value, old_price: f.old_price.value, stock: f.stock.value, badge: f.badge.value,
+        description: f.description.value, specs: f.specs.value, images,
+        active: f.active.checked, featured: f.featured.checked, is_new: f.is_new.checked,
+      };
+    };
+    const preview = () => {
+      const v = values();
+      const price = parseInt(v.price, 10) || 0;
+      const old = parseInt(v.old_price, 10) || null;
+      $('#disc').textContent = old && old > price ? `Remise affichée : -${Math.round((1 - price / old) * 100)}%` : '';
+      $('#preview').innerHTML = FAB.productCard({ id: 0, slug: '', name: v.name || 'Nom du produit', sku: v.sku, price, old_price: old, stock: parseInt(v.stock, 10) || 0, badge: v.badge, images, rating: p.rating || 5 });
+    };
+    const drawThumbs = () => {
+      $('#thumbs').innerHTML = images.map((u, i) => `
+        <div class="relative group border-2 ${i === 0 ? 'border-cobalt' : 'border-ink-200'} rounded-lg bg-white aspect-square p-1.5">
+          ${FAB.img(u, '', 'w-full h-full object-contain')}
+          ${i === 0 ? '<span class="absolute top-1 left-1 bg-cobalt text-white text-[9px] font-bold rounded px-1">PRINCIPALE</span>' : ''}
+          <div class="absolute inset-x-1 bottom-1 flex justify-between opacity-100 sm:opacity-0 group-hover:opacity-100 transition">
+            <button type="button" data-left="${i}" class="w-7 h-7 rounded bg-white/90 border border-ink-200 material-symbols-outlined text-base" title="Déplacer à gauche">chevron_left</button>
+            <button type="button" data-rm="${i}" class="w-7 h-7 rounded bg-white/90 border border-ink-200 material-symbols-outlined text-base text-red-600" title="Retirer">close</button>
+            <button type="button" data-right="${i}" class="w-7 h-7 rounded bg-white/90 border border-ink-200 material-symbols-outlined text-base" title="Déplacer à droite">chevron_right</button>
+          </div>
+        </div>`).join('');
+      preview();
+    };
+    $('#thumbs').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      const i = Number(b.dataset.left ?? b.dataset.rm ?? b.dataset.right);
+      if (b.dataset.rm !== undefined) images.splice(i, 1);
+      else if (b.dataset.left !== undefined && i > 0) [images[i - 1], images[i]] = [images[i], images[i - 1]];
+      else if (b.dataset.right !== undefined && i < images.length - 1) [images[i + 1], images[i]] = [images[i], images[i + 1]];
+      drawThumbs();
+    });
+
+    async function uploadFiles(files) {
+      const list = [...files].filter((f) => f.type.startsWith('image/'));
+      if (!list.length) return;
+      const tooBig = list.find((f) => f.size > 5 * 1024 * 1024);
+      if (tooBig) return toast(`« ${tooBig.name} » dépasse 5 Mo`, 'err');
+      const fd = new FormData();
+      list.slice(0, 8).forEach((f) => fd.append('images', f));
+      $('#uploading').classList.remove('hidden');
+      try {
+        const res = await call('/api/admin/upload', { method: 'POST', body: fd });
+        images.push(...res.urls); drawThumbs();
+        toast(`${res.urls.length} photo(s) ajoutée(s)`);
+      } catch (e) { toast(e.message, 'err'); }
+      finally { $('#uploading').classList.add('hidden'); $('#files').value = ''; }
+    }
+    $('#files').addEventListener('change', (e) => uploadFiles(e.target.files));
+    const drop = $('#drop');
+    ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('border-cobalt', 'bg-cobalt-50'); }));
+    ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('border-cobalt', 'bg-cobalt-50'); }));
+    drop.addEventListener('drop', (e) => uploadFiles(e.dataTransfer.files));
+    $('#add-url').addEventListener('click', () => {
+      const u = $('#img-url').value.trim();
+      if (!/^https?:\/\//.test(u)) return toast('URL invalide (doit commencer par https://)', 'err');
+      images.push(u); $('#img-url').value = ''; drawThumbs();
+    });
+
+    form.addEventListener('input', preview);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const v = values();
+      if (!v.name.trim()) { form.elements.name.focus(); return toast('Le nom est obligatoire', 'err'); }
+      if (v.price === '' || Number(v.price) < 0) { form.elements.price.focus(); return toast('Indiquez un prix valide', 'err'); }
+      if (v.old_price && Number(v.old_price) <= Number(v.price)) toast("L'ancien prix doit être supérieur au prix de vente : il sera ignoré.", 'info');
+      $('#save').disabled = true;
+      try {
+        if (isNew) {
+          await call('/api/admin/products', { method: 'POST', body: v });
+          toast('Produit publié ✓');
+        } else {
+          await call(`/api/admin/products/${p.id}`, { method: 'PUT', body: v });
+          toast('Modifications enregistrées ✓');
+        }
+        productsCache = [];
+        location.hash = 'produits';
+      } catch (err) { toast(err.message, 'err'); $('#save').disabled = false; }
+    });
+    drawThumbs();
+  }
+
+  // ---------- Commandes ----------
+  async function viewOrders() {
+    const params = new URLSearchParams(sessionStorage.getItem('fab_admin_orders_filter') || '');
+    const status = params.get('status') || '';
+    const q = params.get('q') || '';
+    const deposit = params.get('deposit') || '';
+    const qs = new URLSearchParams();
+    if (status) qs.set('status', status);
+    if (q) qs.set('q', q);
+    if (deposit) qs.set('deposit', deposit);
+    const list = await call('/api/admin/orders?' + qs.toString());
+    const tabs = [['', 'Toutes'], ...Object.entries(STATUS).map(([k, v]) => [k, v[0]])];
+    page.innerHTML = `
+      <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+        ${tabs.map(([k, l]) => `<button data-status="${k}" class="shrink-0 rounded-full px-4 h-9 text-sm font-bold ${status === k && !deposit ? 'bg-ink text-white' : 'bg-white border border-ink-200 hover:border-ink-400'}">${l}</button>`).join('')}
+        <button data-deposit="a_verifier" class="shrink-0 rounded-full px-4 h-9 text-sm font-bold flex items-center gap-1 ${deposit ? 'bg-bolt text-ink' : 'bg-white border border-bolt text-bolt-700'}"><span class="material-symbols-outlined text-base">water_drop</span>Acomptes à vérifier</button>
+      </div>
+      <form id="o-search" class="mt-4 relative"><span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-ink-400">search</span><input name="q" value="${esc(q)}" class="field !pl-10 !bg-white" placeholder="Rechercher : référence, nom, téléphone…"></form>
+      ${card(`<div class="overflow-x-auto"><table class="w-full text-sm min-w-[820px]">
+        <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-4 py-3">RÉF.</th><th class="px-4 py-3">CLIENT</th><th class="px-4 py-3">ARTICLES</th><th class="px-4 py-3">TOTAL</th><th class="px-4 py-3">STATUT</th><th class="px-4 py-3">ACOMPTE WAVE</th><th class="px-4 py-3">DATE</th></tr></thead>
+        <tbody class="divide-y divide-ink-100">${list.map((o) => `
+          <tr class="hover:bg-ink-50 cursor-pointer" data-ref="${esc(o.ref)}">
+            <td class="px-4 py-3 font-extrabold">${esc(o.ref)}</td>
+            <td class="px-4 py-3"><div class="font-semibold">${esc(o.customer_name)}</div><div class="text-xs text-ink-500">${esc(o.phone)} · ${esc(o.city)}</div></td>
+            <td class="px-4 py-3">${o.items_count}</td>
+            <td class="px-4 py-3 font-bold whitespace-nowrap">${fmt(o.total)}</td>
+            <td class="px-4 py-3">${pill(STATUS[o.status] || [o.status, ''])}</td>
+            <td class="px-4 py-3">${o.deposit_required ? `${pill(DEPOSIT[o.deposit_status])}<div class="text-[11px] text-ink-500 mt-1">${fmt(o.deposit_amount)}</div>` : '<span class="text-ink-300">—</span>'}</td>
+            <td class="px-4 py-3 text-ink-500 whitespace-nowrap">${date(o.created_at)}</td>
+          </tr>`).join('') || '<tr><td colspan="7" class="px-4 py-12 text-center text-ink-500">Aucune commande.</td></tr>'}</tbody></table></div>`, 'mt-4')}`;
+    const setFilter = (o) => { sessionStorage.setItem('fab_admin_orders_filter', new URLSearchParams(o).toString()); viewOrders(); };
+    page.querySelectorAll('[data-status]').forEach((b) => b.addEventListener('click', () => setFilter({ status: b.dataset.status, q })));
+    page.querySelector('[data-deposit]').addEventListener('click', () => setFilter(deposit ? { q } : { deposit: 'a_verifier', q }));
+    $('#o-search').addEventListener('submit', (e) => { e.preventDefault(); setFilter({ status, deposit, q: e.target.q.value }); });
+    page.querySelectorAll('[data-ref]').forEach((tr) => tr.addEventListener('click', () => (location.hash = `commande/${tr.dataset.ref}`)));
+  }
+
+  async function viewOrder(ref) {
+    const [o, s] = await Promise.all([call(`/api/admin/orders/${encodeURIComponent(ref)}`), FAB.settings()]);
+    $('#page-title').textContent = `Commande ${o.ref}`;
+    const mode = (s.delivery && s.delivery[o.delivery_mode]) || { label: o.delivery_mode };
+    const msg = `Bonjour ${o.customer_name}, ici ${s.store_name || "Frarance's All Biz"}. Concernant votre commande ${o.ref} (${fmt(o.total)})…`;
+    page.innerHTML = `
+      <a href="#commandes" class="inline-flex items-center gap-1 text-sm font-bold text-ink-500 hover:text-cobalt mb-4"><span class="material-symbols-outlined text-lg">arrow_back</span>Retour aux commandes</a>
+      <div class="grid xl:grid-cols-[1fr_360px] gap-6 items-start">
+        <div class="space-y-6">
+          ${card(`<div class="p-5 md:p-6"><div class="flex flex-wrap items-center justify-between gap-3">
+            <div><div class="text-2xl font-extrabold">${esc(o.ref)}</div><div class="text-xs text-ink-500">Passée le ${date(o.created_at)} · mise à jour ${date(o.updated_at)}</div></div>
+            ${pill(STATUS[o.status] || [o.status, ''])}</div>
+            <div class="divide-y divide-ink-100 mt-4">${o.items.map((i) => `
+              <div class="flex gap-3 py-3 items-center"><div class="w-14 h-14 shrink-0 border border-ink-100 rounded p-1 bg-white">${FAB.img(i.image, '', 'w-full h-full object-contain')}</div>
+              <div class="flex-1 min-w-0 text-sm"><div class="font-semibold">${esc(i.name)}</div><div class="text-[11px] text-ink-400 font-bold uppercase">${esc(i.sku || '')}</div></div>
+              <div class="text-sm text-ink-600 whitespace-nowrap">${i.qty} × ${fmt(i.price)}</div><div class="font-bold text-sm w-28 text-right">${fmt(i.qty * i.price)}</div></div>`).join('')}</div>
+            <div class="border-t border-ink-200 pt-3 mt-1 text-sm space-y-1 max-w-xs ml-auto">
+              <div class="flex justify-between"><span>Sous-total (${o.items_count} art.)</span><b>${fmt(o.subtotal)}</b></div>
+              <div class="flex justify-between"><span>Livraison</span><b>${fmt(o.delivery_fee)}</b></div>
+              <div class="flex justify-between text-base"><span class="font-bold">Total</span><b>${fmt(o.total)}</b></div>
+              ${o.deposit_required ? `<div class="flex justify-between text-bolt-700"><span>Acompte Wave</span><b>${fmt(o.deposit_amount)}</b></div><div class="flex justify-between text-cobalt"><span>À encaisser à la livraison</span><b>${fmt(o.total - (o.deposit_status === 'valide' ? o.deposit_amount : 0))}</b></div>` : '<div class="flex justify-between text-cobalt"><span>À encaisser à la livraison</span><b>' + fmt(o.total) + '</b></div>'}
+            </div></div>`)}
+
+          ${o.deposit_required ? card(`<div class="p-5 md:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2"><h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined icon-fill text-[#1DC3F0]">water_drop</span>Acompte Wave — ${fmt(o.deposit_amount)}</h2>${pill(DEPOSIT[o.deposit_status])}</div>
+            <dl class="grid sm:grid-cols-2 gap-3 text-sm mt-4">
+              <div class="bg-ink-50 rounded-lg p-3"><dt class="text-xs font-bold text-ink-500">RÉF. TRANSACTION</dt><dd class="font-mono font-bold mt-0.5 break-all">${esc(o.wave_ref || '— pas encore fournie —')}</dd></div>
+              <div class="bg-ink-50 rounded-lg p-3"><dt class="text-xs font-bold text-ink-500">N° WAVE DU CLIENT</dt><dd class="font-bold mt-0.5">${esc(o.wave_phone || '—')}</dd></div>
+            </dl>
+            <p class="text-xs text-ink-500 mt-3">Vérifiez dans votre application Wave Business que le paiement de ${fmt(o.deposit_amount)} a bien été reçu avant de valider.</p>
+            <div class="flex flex-wrap gap-2 mt-4">
+              <button data-dep="valide" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-md px-4 h-10 flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">check</span>Valider l'acompte</button>
+              <button data-dep="refuse" class="bg-white border border-red-300 text-red-600 hover:bg-red-50 font-bold rounded-md px-4 h-10">Refuser</button>
+              <button data-dep="en_attente" class="bg-white border border-ink-200 hover:border-ink-400 font-bold rounded-md px-4 h-10">Remettre en attente</button>
+            </div></div>`, 'border-bolt') : ''}
+        </div>
+
+        <div class="space-y-6">
+          ${card(`<div class="p-5 text-sm space-y-3">
+            <h2 class="font-extrabold">Client & livraison</h2>
+            <div><b class="text-base">${esc(o.customer_name)}</b><br><a href="tel:${esc(o.phone.replace(/\s/g, ''))}" class="text-cobalt font-bold">${esc(o.phone)}</a></div>
+            <div><span class="text-xs font-bold text-ink-500">ADRESSE</span><br>${esc(o.city)} — ${esc(o.address)}</div>
+            <div><span class="text-xs font-bold text-ink-500">MODE</span><br>${esc(mode.label)} (${fmt(o.delivery_fee)})</div>
+            ${o.notes ? `<div class="bg-bolt-50 rounded-md p-3"><span class="text-xs font-bold text-ink-500">NOTE DU CLIENT</span><br>${esc(o.notes)}</div>` : ''}
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <a href="tel:${esc(o.phone.replace(/\s/g, ''))}" class="border border-ink-200 hover:border-cobalt rounded-md h-10 flex items-center justify-center gap-1 font-bold"><span class="material-symbols-outlined text-lg">call</span>Appeler</a>
+              <a href="${waLink(o.phone, msg)}" target="_blank" rel="noopener" class="bg-[#22C55E] text-white rounded-md h-10 flex items-center justify-center gap-1 font-bold"><span class="material-symbols-outlined text-lg">chat</span>WhatsApp</a>
+            </div></div>`)}
+          ${card(`<form id="o-form" class="p-5 space-y-4">
+            <h2 class="font-extrabold">Traitement</h2>
+            <div><label class="label">Statut de la commande</label><select name="status" class="field">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === o.status ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
+              <p class="text-xs text-ink-500 mt-1">Passer en « Annulée » remet automatiquement les articles en stock.</p></div>
+            <div><label class="label">Note interne</label><textarea name="admin_note" rows="3" class="field" placeholder="Visible uniquement par l'équipe">${esc(o.admin_note || '')}</textarea></div>
+            <button class="w-full h-11 rounded-md bg-cobalt hover:bg-cobalt-700 text-white font-extrabold">Enregistrer</button>
+          </form>`)}
+        </div>
+      </div>`;
+
+    const save = async (body, msgOk) => {
+      await call(`/api/admin/orders/${encodeURIComponent(o.ref)}`, { method: 'PUT', body });
+      toast(msgOk); refreshBadge(); viewOrder(o.ref);
+    };
+    $('#o-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const f = e.target.elements;
+      if (f.status.value === 'annulee' && o.status !== 'annulee' && !confirm('Annuler cette commande ? Les articles seront remis en stock.')) return;
+      save({ status: f.status.value, admin_note: f.admin_note.value }, 'Commande mise à jour ✓');
+    });
+    page.querySelectorAll('[data-dep]').forEach((b) => b.addEventListener('click', () => {
+      const v = b.dataset.dep;
+      const body = { deposit_status: v };
+      if (v === 'valide' && ['nouvelle', 'en_attente_acompte'].includes(o.status)) body.status = 'confirmee';
+      if (v !== 'valide' && o.status === 'confirmee') body.status = 'en_attente_acompte';
+      save(body, v === 'valide' ? 'Acompte validé — commande confirmée ✓' : 'Statut de l’acompte mis à jour');
+    }));
+  }
+
+  // ---------- Catégories ----------
+  async function viewCategories() {
+    const cats = await call('/api/categories');
+    page.innerHTML = `
+      <div class="grid lg:grid-cols-[1fr_360px] gap-6 items-start">
+        ${card(`<div class="divide-y divide-ink-100">${cats.map((c) => `
+          <form data-cat="${c.id}" class="p-4 grid sm:grid-cols-[48px_1fr_150px_1fr_auto] gap-3 items-center">
+            <div class="w-12 h-12 rounded-lg bg-ink-50 grid place-items-center overflow-hidden">${c.image ? FAB.img(c.image, '', 'w-full h-full object-contain') : `<span class="material-symbols-outlined text-cobalt">${esc(c.icon)}</span>`}</div>
+            <input name="name" value="${esc(c.name)}" class="field" aria-label="Nom">
+            <input name="icon" value="${esc(c.icon || '')}" class="field font-mono text-xs" aria-label="Icône" title="Nom d'icône Material Symbols">
+            <input name="image" value="${esc(c.image || '')}" class="field text-xs" placeholder="URL image (facultatif)" aria-label="Image">
+            <div class="flex items-center gap-1 justify-end"><span class="text-xs text-ink-500 mr-2 whitespace-nowrap">${c.product_count} prod.</span>
+              <button class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1.5" title="Enregistrer">save</button>
+              <button type="button" data-del="${c.id}" class="material-symbols-outlined text-ink-400 hover:text-red-600 p-1.5" title="Supprimer">delete</button></div>
+          </form>`).join('') || '<p class="p-6 text-ink-500">Aucune catégorie.</p>'}</div>`)}
+        ${card(`<form id="new-cat" class="p-5 space-y-4">
+          <h2 class="font-extrabold">Nouvelle catégorie</h2>
+          <div><label class="label">Nom *</label><input name="name" required class="field" placeholder="Ex. Smartphones"></div>
+          <div><label class="label">Icône</label><input name="icon" class="field font-mono" placeholder="smartphone"><p class="text-xs text-ink-500 mt-1">Nom d'une icône sur <a class="text-cobalt underline" href="https://fonts.google.com/icons" target="_blank" rel="noopener">fonts.google.com/icons</a></p></div>
+          <div><label class="label">Image (URL)</label><input name="image" class="field" placeholder="https://… ou /uploads/…"></div>
+          <button class="w-full h-11 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold">Ajouter la catégorie</button>
+        </form>`)}
+      </div>`;
+    page.querySelectorAll('[data-cat]').forEach((f) => f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await call(`/api/admin/categories/${f.dataset.cat}`, { method: 'PUT', body: Object.fromEntries(new FormData(f).entries()) });
+      toast('Catégorie enregistrée ✓'); viewCategories();
+    }));
+    page.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('Supprimer cette catégorie ? Les produits concernés resteront en ligne, sans catégorie.')) return;
+      await call(`/api/admin/categories/${b.dataset.del}`, { method: 'DELETE' });
+      toast('Catégorie supprimée'); viewCategories();
+    }));
+    $('#new-cat').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await call('/api/admin/categories', { method: 'POST', body: Object.fromEntries(new FormData(e.target).entries()) });
+        toast('Catégorie ajoutée ✓'); viewCategories();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+
+  // ---------- Réglages ----------
+  async function viewSettings() {
+    const s = await call('/api/admin/settings');
+    const f = (name, label, opts = {}) => `<div class="${opts.full ? 'sm:col-span-2' : ''}"><label class="label">${label}</label><input name="${name}" type="${opts.type || 'text'}" ${opts.type === 'number' ? 'min="0"' : ''} value="${esc(s[name] ?? '')}" class="field" placeholder="${esc(opts.ph || '')}">${opts.help ? `<p class="text-xs text-ink-500 mt-1">${opts.help}</p>` : ''}</div>`;
+    page.innerHTML = `
+      <form id="s-form" class="space-y-6 max-w-4xl">
+        ${card(`<div class="p-5 md:p-6">
+          <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined icon-fill text-[#1DC3F0]">water_drop</span>Paiement & acompte Wave</h2>
+          <p class="text-sm text-ink-500 mt-1">Les commandes se paient à la livraison. Un acompte Wave est exigé uniquement lorsque le client commande <b>plus de</b> N articles.</p>
+          <div class="grid sm:grid-cols-2 gap-4 mt-4">
+            ${f('deposit_threshold', 'Seuil : acompte si plus de … articles', { type: 'number', help: 'Ex. 10 → acompte exigé à partir de 11 articles.' })}
+            ${f('deposit_percent', 'Montant de l’acompte (% du total)', { type: 'number', help: 'Ex. 30 → 30% du total (livraison incluse).' })}
+            ${f('wave_number', 'Numéro Wave de réception', { ph: '07 00 00 00 00' })}
+            ${f('wave_name', 'Nom affiché du compte Wave')}
+            ${f('wave_link', 'Lien de paiement Wave (facultatif)', { full: true, ph: 'https://pay.wave.com/m/…', help: 'Votre lien marchand Wave Business : un bouton « Payer avec Wave » sera affiché au client.' })}
+          </div></div>`)}
+        ${card(`<div class="p-5 md:p-6">
+          <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">local_shipping</span>Livraison</h2>
+          <div class="grid sm:grid-cols-3 gap-4 mt-4">
+            ${f('fee_abidjan', 'Frais Abidjan (CFA)', { type: 'number' })}
+            ${f('fee_interieur', 'Frais intérieur (CFA)', { type: 'number' })}
+            ${f('fee_retrait', 'Retrait en agence (CFA)', { type: 'number' })}
+          </div>
+          <div class="grid sm:grid-cols-2 gap-4 mt-4">${f('pickup_address', 'Adresse(s) de retrait', { full: true })}</div></div>`)}
+        ${card(`<div class="p-5 md:p-6">
+          <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-bolt-700">storefront</span>Boutique & contact</h2>
+          <div class="grid sm:grid-cols-2 gap-4 mt-4">
+            ${f('store_name', 'Nom de la boutique')}
+            ${f('email', 'E-mail de contact', { type: 'email' })}
+            ${f('phone', 'Téléphone(s) service client')}
+            ${f('whatsapp', 'Numéro WhatsApp (format international)', { ph: '2250700000000', help: 'Chiffres uniquement, avec l’indicatif 225.' })}
+            ${f('address', 'Adresse', { full: true })}
+            ${f('announcement', 'Message du bandeau supérieur', { full: true })}
+            ${f('banner_image', 'Image de la bannière « Mobilité » (URL)', { full: true })}
+          </div></div>`)}
+        <div class="flex justify-end"><button class="h-12 px-8 rounded-md bg-cobalt hover:bg-cobalt-700 text-white font-extrabold flex items-center gap-2"><span class="material-symbols-outlined">save</span>Enregistrer les réglages</button></div>
+      </form>`;
+    $('#s-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await call('/api/admin/settings', { method: 'PUT', body: Object.fromEntries(new FormData(e.target).entries()) });
+      toast('Réglages enregistrés ✓');
+    });
+  }
+
+  boot();
+})();

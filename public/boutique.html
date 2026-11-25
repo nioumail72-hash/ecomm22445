@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Boutique – FAB Frarance's All Biz</title>
+  <meta name="theme-color" content="#0B0B0F">
+  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/tailwind.css">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <script src="/assets/js/app.js"></script>
+</head>
+<body>
+  <header id="site-header" class="sticky top-0 z-50 shadow-sm"></header>
+  <main class="max-w-site mx-auto px-4 md:px-10 py-6">
+    <nav class="text-[13px] text-ink-500 flex items-center gap-1.5 mb-4"><a href="/" class="hover:text-cobalt">Accueil</a><span>/</span><span id="crumb" class="text-ink font-semibold">Boutique</span></nav>
+
+    <div class="grid lg:grid-cols-[250px_1fr] gap-6">
+      <!-- Filtres -->
+      <aside id="filters" class="hidden lg:block fixed lg:static inset-0 z-[60] lg:z-auto bg-black/40 lg:bg-transparent">
+        <div class="bg-white lg:border border-ink-200 lg:rounded-lg w-[85%] max-w-[320px] lg:w-auto h-full lg:h-auto overflow-y-auto p-5">
+          <div class="flex items-center justify-between mb-4"><h2 class="font-extrabold">Filtres</h2><button id="close-filters" class="lg:hidden material-symbols-outlined" aria-label="Fermer">close</button></div>
+          <form id="filter-form" class="space-y-6 text-sm">
+            <div>
+              <h3 class="font-bold text-xs tracking-wider text-ink-500 mb-2">CATÉGORIES</h3>
+              <div id="f-cats" class="space-y-1"></div>
+            </div>
+            <div>
+              <h3 class="font-bold text-xs tracking-wider text-ink-500 mb-2">PRIX (CFA)</h3>
+              <div class="flex gap-2"><input name="min" type="number" min="0" placeholder="Min" class="field"><input name="max" type="number" min="0" placeholder="Max" class="field"></div>
+            </div>
+            <div class="space-y-2">
+              <h3 class="font-bold text-xs tracking-wider text-ink-500 mb-2">OFFRES</h3>
+              <label class="flex items-center gap-2"><input type="checkbox" name="promo" value="1" class="accent-cobalt w-4 h-4">En promotion</label>
+              <label class="flex items-center gap-2"><input type="checkbox" name="featured" value="1" class="accent-cobalt w-4 h-4">Deals du jour</label>
+              <label class="flex items-center gap-2"><input type="checkbox" name="is_new" value="1" class="accent-cobalt w-4 h-4">Nouveautés</label>
+              <label class="flex items-center gap-2"><input type="checkbox" name="instock" value="1" class="accent-cobalt w-4 h-4">En stock uniquement</label>
+            </div>
+            <div class="flex gap-2">
+              <button class="flex-1 bg-cobalt hover:bg-cobalt-700 text-white font-bold rounded-md h-10">Appliquer</button>
+              <a href="/boutique" class="px-4 h-10 rounded-md border border-ink-200 grid place-items-center font-semibold hover:border-ink-400">Effacer</a>
+            </div>
+          </form>
+        </div>
+      </aside>
+
+      <section>
+        <div class="bg-white border border-ink-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div><h1 id="title" class="text-xl font-extrabold">Tous nos produits</h1><p id="count" class="text-xs text-ink-500">Chargement…</p></div>
+          <div class="flex items-center gap-2">
+            <button id="open-filters" class="lg:hidden flex items-center gap-1 border border-ink-200 rounded-md h-10 px-3 text-sm font-semibold"><span class="material-symbols-outlined text-lg">tune</span>Filtres</button>
+            <select id="sort" class="field !w-auto h-10 !py-0" aria-label="Trier">
+              <option value="">Pertinence</option>
+              <option value="recent">Plus récents</option>
+              <option value="price_asc">Prix croissant</option>
+              <option value="price_desc">Prix décroissant</option>
+              <option value="discount">Meilleures remises</option>
+            </select>
+          </div>
+        </div>
+        <div id="grid" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3"></div>
+      </section>
+    </div>
+  </main>
+  <div id="site-footer"></div>
+  <script>
+  (async function () {
+    const { esc, api } = FAB;
+    const params = new URLSearchParams(location.search);
+    FAB.init(params.get('featured') ? 'deals' : params.get('is_new') ? 'new' : '');
+
+    const form = document.getElementById('filter-form');
+    for (const k of ['min', 'max']) if (params.get(k)) form.elements[k].value = params.get(k);
+    for (const k of ['promo', 'featured', 'is_new', 'instock']) if (params.get(k)) form.elements[k].checked = true;
+    document.getElementById('sort').value = params.get('sort') || '';
+
+    const filters = document.getElementById('filters');
+    document.getElementById('open-filters').onclick = () => filters.classList.remove('hidden');
+    document.getElementById('close-filters').onclick = () => filters.classList.add('hidden');
+    filters.addEventListener('click', (e) => { if (e.target === filters) filters.classList.add('hidden'); });
+
+    const go = (changes) => {
+      const p = new URLSearchParams(location.search);
+      for (const [k, v] of Object.entries(changes)) v ? p.set(k, v) : p.delete(k);
+      location.search = p.toString();
+    };
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const ch = {};
+      for (const k of ['min', 'max']) ch[k] = form.elements[k].value;
+      for (const k of ['promo', 'featured', 'is_new', 'instock']) ch[k] = form.elements[k].checked ? '1' : '';
+      go(ch);
+    });
+    document.getElementById('sort').onchange = (e) => go({ sort: e.target.value });
+
+    const cats = await FAB.categories();
+    const cur = params.get('category') || '';
+    document.getElementById('f-cats').innerHTML =
+      `<a href="#" data-cat="" class="flex justify-between px-2 py-1.5 rounded ${!cur ? 'bg-cobalt-50 text-cobalt font-bold' : 'hover:bg-ink-50'}">Toutes</a>` +
+      cats.map((c) => `<a href="#" data-cat="${esc(c.slug)}" class="flex justify-between px-2 py-1.5 rounded ${cur === c.slug ? 'bg-cobalt-50 text-cobalt font-bold' : 'hover:bg-ink-50'}"><span>${esc(c.name)}</span><span class="text-ink-400 text-xs">${c.product_count}</span></a>`).join('');
+    document.getElementById('f-cats').addEventListener('click', (e) => {
+      const a = e.target.closest('[data-cat]'); if (!a) return; e.preventDefault(); go({ category: a.dataset.cat });
+    });
+
+    let title = 'Tous nos produits';
+    const cat = cats.find((c) => c.slug === cur);
+    if (cat) title = cat.name;
+    else if (params.get('featured')) title = 'Deals du Jour';
+    else if (params.get('is_new')) title = 'Nouveautés';
+    else if (params.get('promo')) title = 'Flash Promo';
+    if (params.get('q')) title = `Résultats pour « ${params.get('q')} »`;
+    document.getElementById('title').textContent = title;
+    document.getElementById('crumb').textContent = title;
+    document.title = `${title} – FAB Frarance's All Biz`;
+
+    const grid = document.getElementById('grid');
+    grid.innerHTML = FAB.skeletonCards(8);
+    const q = new URLSearchParams();
+    for (const k of ['category', 'q', 'min', 'max', 'promo', 'featured', 'is_new', 'instock', 'sort']) if (params.get(k)) q.set(k, params.get(k));
+    q.set('limit', '200');
+    try {
+      const list = await api('/api/products?' + q.toString());
+      FAB.registerProducts(list);
+      document.getElementById('count').textContent = `${list.length} produit${list.length > 1 ? 's' : ''}`;
+      grid.innerHTML = list.map(FAB.productCard).join('') ||
+        `<div class="col-span-full bg-white border border-ink-200 rounded-lg py-16 text-center"><span class="material-symbols-outlined text-5xl text-ink-300">search_off</span><p class="mt-2 font-bold">Aucun produit trouvé</p><a href="/boutique" class="text-cobalt text-sm font-bold">Voir tout le catalogue</a></div>`;
+    } catch (e) {
+      grid.innerHTML = `<p class="col-span-full text-center py-10 text-red-600">${esc(e.message)}</p>`;
+    }
+  })();
+  </script>
+</body>
+</html>

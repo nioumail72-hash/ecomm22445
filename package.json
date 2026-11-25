@@ -1,0 +1,33 @@
+{
+  "name": "ecomm",
+  "version": "1.0.0",
+  "description": "Boutique en ligne FAB – Frarance's All Biz (Express + SQLite)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "build:css": "tailwindcss -i ./src/tailwind.css -o ./public/assets/css/tailwind.css --minify",
+    "watch:css": "tailwindcss -i ./src/tailwind.css -o ./public/assets/css/tailwind.css --watch"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nioumail72-hash/ecomm.git"
+  },
+  "license": "UNLICENSED",
+  "bugs": {
+    "url": "https://github.com/nioumail72-hash/ecomm/issues"
+  },
+  "homepage": "https://github.com/nioumail72-hash/ecomm#readme",
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "express": "^5.3.0",
+    "multer": "^2.5.0"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "private": true,
+  "devDependencies": {
+    "tailwindcss": "^3.4.17"
+  }
+}
