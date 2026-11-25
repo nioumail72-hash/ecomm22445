@@ -6,10 +6,20 @@ const express = require('express');
 const multer = require('multer');
 const { db, getSettings, uniqueSlug, seedIfEmpty, DATA_DIR } = require('./db');
 const notify = require('./notify');
+const { buildOrderPdf } = require('./pdf');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+// Clé secrète : variable d'environnement, sinon générée une fois et conservée en base
+// (les sessions admin et les liens PDF restent valides après un redémarrage)
+function persistentSecret() {
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'secret_key'").get();
+  if (row && row.value) return row.value;
+  const v = crypto.randomBytes(32).toString('hex');
+  db.prepare("INSERT INTO settings (key, value) VALUES ('secret_key', ?)").run(v);
+  return v;
+}
+const SESSION_SECRET = process.env.SESSION_SECRET || persistentSecret();
 const PUBLIC_URL = process.env.PUBLIC_URL || '';
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(DATA_DIR, 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -58,11 +68,12 @@ function publicSettings() {
     wave_name: s.wave_name,
     pickup_address: s.pickup_address,
     banner_image: s.banner_image,
-    delivery: {
+    // Seuls les modes activés dans les réglages sont proposés (Abidjan toujours actif)
+    delivery: Object.fromEntries(Object.entries({
       abidjan: { label: 'Livraison Abidjan', fee: toInt(s.fee_abidjan), info: 'À domicile ou au bureau sous 24h ouvrées' },
-      retrait: { label: 'Retrait en agence', fee: toInt(s.fee_retrait), info: s.pickup_address },
-      interieur: { label: 'Intérieur du pays', fee: toInt(s.fee_interieur), info: 'Bouaké, San Pedro, Yamoussoukro… sous 48h – 72h' },
-    },
+      retrait: s.enable_retrait === '1' && { label: 'Retrait en agence', fee: toInt(s.fee_retrait), info: s.pickup_address },
+      interieur: s.enable_interieur === '1' && { label: 'Intérieur du pays', fee: toInt(s.fee_interieur), info: 'Bouaké, San Pedro, Yamoussoukro… sous 48h – 72h' },
+    }).filter(([, v]) => v)),
   };
 }
 function computeDeposit(itemsCount, total, settings) {
@@ -149,21 +160,54 @@ function evaluatePromo(rawCode, subtotal) {
   return { id: p.id, code: p.code.toUpperCase(), discount, label, description: p.description };
 }
 
+// ---------- Récap PDF ----------
+const pdfToken = (ref) => crypto.createHmac('sha256', SESSION_SECRET).update(`pdf:${ref}`).digest('hex').slice(0, 32);
+// Adresse publique : PUBLIC_URL, sinon déduite de la requête (derrière le proxy de l'hébergeur)
+const baseUrlOf = (req) => (PUBLIC_URL || (req ? `${req.protocol}://${req.get('host')}` : '')).replace(/\/$/, '');
+const pdfUrlOf = (base, ref) => (base ? `${base}/r/${encodeURIComponent(ref)}.pdf?k=${pdfToken(ref)}` : null);
+
+async function orderAlert(o, base) {
+  const pdfUrl = pdfUrlOf(base, o.ref);
+  const text = notify.orderMessage(o, base, pdfUrl);
+  let file = null;
+  try {
+    const buffer = await buildOrderPdf(o, getSettings());
+    file = { buffer, filename: `Commande-${o.ref}.pdf`, url: pdfUrl && /^https:/.test(pdfUrl) ? pdfUrl : null, caption: `Récap commande ${o.ref}` };
+  } catch (e) { console.error('✗ Génération PDF échouée :', e.message); }
+  return notify.sendWhatsApp(text, file);
+}
+
 // Envoi des alertes WhatsApp sans bloquer la réponse au client
-function notifyAsync(kind, ref) {
+function notifyAsync(kind, ref, base) {
   setImmediate(async () => {
     try {
       const o = loadOrder(ref);
       if (!o) return;
-      const text = kind === 'deposit' ? notify.depositMessage(o, PUBLIC_URL) : notify.orderMessage(o, PUBLIC_URL);
-      const r = await notify.sendWhatsApp(text);
+      const r = kind === 'deposit' ? await notify.sendWhatsApp(notify.depositMessage(o, base)) : await orderAlert(o, base);
       if (!r.skipped && kind === 'order') db.prepare('UPDATE orders SET notified = 1 WHERE id = ?').run(o.id);
-      if (!r.skipped) console.log(`✓ Alerte WhatsApp envoyée (${kind} ${ref})`);
+      if (!r.skipped) console.log(`✓ Alerte WhatsApp envoyée (${kind} ${ref})${r.fileSent ? ' + PDF' : ''}`);
     } catch (e) {
       console.error(`✗ Alerte WhatsApp échouée (${kind} ${ref}) :`, e.message);
     }
   });
 }
+
+// Lien signé (envoyé dans l'alerte WhatsApp) : ouvre le PDF sans connexion admin
+app.get('/r/:file', async (req, res, next) => {
+  const m = /^(FAB-[A-Z0-9]{6})\.pdf$/i.exec(req.params.file);
+  if (!m) return next();
+  const ref = m[1].toUpperCase();
+  const k = String(req.query.k || '');
+  const expected = pdfToken(ref);
+  if (k.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(k), Buffer.from(expected))) return res.status(403).send('Lien invalide');
+  const o = loadOrder(ref);
+  if (!o) return res.status(404).send('Commande introuvable');
+  const pdf = await buildOrderPdf(o, getSettings());
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="Commande-${ref}.pdf"`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(pdf);
+});
 
 // ---------- API publique ----------
 app.get('/api/settings', (req, res) => res.json(publicSettings()));
@@ -307,7 +351,7 @@ app.post('/api/orders', (req, res) => {
       return ref;
     });
     const ref = create();
-    notifyAsync('order', ref);
+    notifyAsync('order', ref, baseUrlOf(req));
     res.status(201).json({ ref });
   } catch (e) {
     res.status(400).json({ error: e.message });
@@ -340,7 +384,7 @@ app.post('/api/orders/:ref/deposit', (req, res) => {
   if (!waveRef) return res.status(400).json({ error: 'Référence de transaction Wave requise.' });
   db.prepare(`UPDATE orders SET wave_ref = ?, wave_phone = ?, deposit_status = 'a_verifier', updated_at = datetime('now') WHERE id = ?`)
     .run(waveRef, str(req.body.wave_phone, 40) || o.wave_phone, o.id);
-  notifyAsync('deposit', o.ref);
+  notifyAsync('deposit', o.ref, baseUrlOf(req));
   res.json({ ok: true });
 });
 
@@ -469,6 +513,14 @@ admin.get('/orders', (req, res) => {
   const rows = db.prepare(`SELECT * FROM orders ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT 500`).all(params);
   res.json(rows);
 });
+admin.get('/orders/:ref/pdf', async (req, res) => {
+  const o = loadOrder(str(req.params.ref, 20));
+  if (!o) return res.status(404).json({ error: 'Commande introuvable' });
+  const pdf = await buildOrderPdf(o, getSettings());
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="Commande-${o.ref}.pdf"`);
+  res.send(pdf);
+});
 admin.get('/orders/:ref', (req, res) => {
   const o = loadOrder(str(req.params.ref, 20));
   if (!o) return res.status(404).json({ error: 'Commande introuvable' });
@@ -549,7 +601,7 @@ admin.delete('/promos/:id', (req, res) => {
 admin.get('/notifications', (req, res) => res.json({ ...notify.status(), public_url: PUBLIC_URL || null }));
 admin.post('/notifications/test', async (req, res) => {
   try {
-    const r = await notify.sendWhatsApp(`✅ Test d'alerte WhatsApp — ${getSettings().store_name}\nLes nouvelles commandes vous seront notifiées ici.`);
+    const r = await notify.sendWhatsApp(`✅ Test d'alerte WhatsApp — ${getSettings().store_name}\nLes nouvelles commandes vous seront notifiées ici, avec le récap PDF.`);
     if (r.skipped) return res.status(400).json({ error: r.reason });
     res.json({ ok: true, ...r });
   } catch (e) { res.status(502).json({ error: e.message }); }
@@ -558,17 +610,20 @@ admin.post('/orders/:ref/notify', async (req, res) => {
   const o = loadOrder(str(req.params.ref, 20));
   if (!o) return res.status(404).json({ error: 'Commande introuvable' });
   try {
-    const r = await notify.sendWhatsApp(notify.orderMessage(o, PUBLIC_URL));
+    const r = await orderAlert(o, baseUrlOf(req));
     if (r.skipped) return res.status(400).json({ error: r.reason });
     db.prepare('UPDATE orders SET notified = 1 WHERE id = ?').run(o.id);
-    res.json({ ok: true });
+    res.json({ ok: true, fileSent: r.fileSent, fileError: r.fileError });
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
 
-admin.get('/settings', (req, res) => res.json(getSettings()));
+admin.get('/settings', (req, res) => {
+  const { secret_key, ...s } = getSettings();
+  res.json(s);
+});
 admin.put('/settings', (req, res) => {
   const allowed = ['store_name', 'announcement', 'phone', 'whatsapp', 'email', 'address', 'deposit_threshold', 'deposit_percent',
-    'wave_number', 'wave_link', 'wave_name', 'fee_abidjan', 'fee_interieur', 'fee_retrait', 'pickup_address', 'banner_image'];
+    'wave_number', 'wave_link', 'wave_name', 'fee_abidjan', 'fee_interieur', 'fee_retrait', 'pickup_address', 'banner_image', 'enable_retrait', 'enable_interieur'];
   const up = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
   db.transaction(() => {
     for (const k of allowed) if (req.body[k] !== undefined) up.run(k, str(req.body[k], 500));

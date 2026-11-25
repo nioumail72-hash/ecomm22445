@@ -365,7 +365,7 @@
         <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-4 py-3">RÉF.</th><th class="px-4 py-3">CLIENT</th><th class="px-4 py-3">ARTICLES</th><th class="px-4 py-3">TOTAL</th><th class="px-4 py-3">STATUT</th><th class="px-4 py-3">ACOMPTE WAVE</th><th class="px-4 py-3">DATE</th></tr></thead>
         <tbody class="divide-y divide-ink-100">${list.map((o) => `
           <tr class="hover:bg-ink-50 cursor-pointer" data-ref="${esc(o.ref)}">
-            <td class="px-4 py-3 font-extrabold">${esc(o.ref)}</td>
+            <td class="px-4 py-3 font-extrabold whitespace-nowrap">${esc(o.ref)} <a href="/api/admin/orders/${encodeURIComponent(o.ref)}/pdf" target="_blank" onclick="event.stopPropagation()" class="material-symbols-outlined text-base text-ink-400 hover:text-cobalt align-middle" title="Récap PDF">picture_as_pdf</a></td>
             <td class="px-4 py-3"><div class="font-semibold">${esc(o.customer_name)}</div><div class="text-xs text-ink-500">${esc(o.phone)} · ${esc(o.city)}</div></td>
             <td class="px-4 py-3">${o.items_count}</td>
             <td class="px-4 py-3 font-bold whitespace-nowrap">${fmt(o.total)}</td>
@@ -391,7 +391,11 @@
         <div class="space-y-6">
           ${card(`<div class="p-5 md:p-6"><div class="flex flex-wrap items-center justify-between gap-3">
             <div><div class="text-2xl font-extrabold">${esc(o.ref)}</div><div class="text-xs text-ink-500">Passée le ${date(o.created_at)} · mise à jour ${date(o.updated_at)}</div></div>
-            ${pill(STATUS[o.status] || [o.status, ''])}</div>
+            <div class="flex flex-wrap items-center gap-2">
+              ${pill(STATUS[o.status] || [o.status, ''])}
+              <a href="/api/admin/orders/${encodeURIComponent(o.ref)}/pdf" target="_blank" class="border border-ink-200 hover:border-cobalt hover:text-cobalt rounded-md px-3 h-9 flex items-center gap-1.5 text-sm font-bold"><span class="material-symbols-outlined text-lg">picture_as_pdf</span>Voir le PDF</a>
+              <a href="/api/admin/orders/${encodeURIComponent(o.ref)}/pdf?download=1" class="border border-ink-200 hover:border-cobalt hover:text-cobalt rounded-md w-9 h-9 grid place-items-center" title="Télécharger le PDF"><span class="material-symbols-outlined text-lg">download</span></a>
+            </div></div>
             <div class="divide-y divide-ink-100 mt-4">${o.items.map((i) => `
               <div class="flex gap-3 py-3 items-center"><div class="w-14 h-14 shrink-0 border border-ink-100 rounded p-1 bg-white">${FAB.img(i.image, '', 'w-full h-full object-contain')}</div>
               <div class="flex-1 min-w-0 text-sm"><div class="font-semibold">${esc(i.name)}</div><div class="text-[11px] text-ink-400 font-bold uppercase">${esc(i.sku || '')}</div></div>
@@ -448,7 +452,11 @@
       toast(msgOk); refreshBadge(); viewOrder(o.ref);
     };
     $('#renotify').addEventListener('click', async () => {
-      try { await call(`/api/admin/orders/${encodeURIComponent(o.ref)}/notify`, { method: 'POST' }); toast('Alerte WhatsApp envoyée ✓'); viewOrder(o.ref); }
+      try {
+        const r = await call(`/api/admin/orders/${encodeURIComponent(o.ref)}/notify`, { method: 'POST' });
+        toast(r.fileError ? `Alerte envoyée, mais PDF non joint : ${r.fileError}` : r.fileSent ? 'Alerte WhatsApp + PDF envoyés ✓' : 'Alerte WhatsApp envoyée ✓ (lien PDF inclus)', r.fileError ? 'info' : 'ok');
+        viewOrder(o.ref);
+      }
       catch (e) { toast(e.message, 'err'); }
     });
     $('#o-form').addEventListener('submit', (e) => {
@@ -641,6 +649,11 @@
             ${f('fee_interieur', 'Frais intérieur (CFA)', { type: 'number' })}
             ${f('fee_retrait', 'Retrait en agence (CFA)', { type: 'number' })}
           </div>
+          <div class="grid sm:grid-cols-2 gap-3 mt-4 text-sm">
+            <label class="flex items-center justify-between gap-3 border border-ink-200 rounded-lg p-3"><span><b>Proposer « Retrait en agence »</b><span class="block text-xs text-ink-500">Affiché dans le panier si activé</span></span><input type="checkbox" name="enable_retrait" class="w-5 h-5 accent-cobalt" ${s.enable_retrait === '1' ? 'checked' : ''}></label>
+            <label class="flex items-center justify-between gap-3 border border-ink-200 rounded-lg p-3"><span><b>Proposer « Intérieur du pays »</b><span class="block text-xs text-ink-500">Affiché dans le panier si activé</span></span><input type="checkbox" name="enable_interieur" class="w-5 h-5 accent-cobalt" ${s.enable_interieur === '1' ? 'checked' : ''}></label>
+          </div>
+          <p class="text-xs text-ink-500 mt-2">La livraison Abidjan est toujours proposée.</p>
           <div class="grid sm:grid-cols-2 gap-4 mt-4">${f('pickup_address', 'Adresse(s) de retrait', { full: true })}</div></div>`)}
         ${card(`<div class="p-5 md:p-6">
           <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-bolt-700">storefront</span>Boutique & contact</h2>
@@ -664,7 +677,10 @@
     });
     $('#s-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      await call('/api/admin/settings', { method: 'PUT', body: Object.fromEntries(new FormData(e.target).entries()) });
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      body.enable_retrait = e.target.elements.enable_retrait.checked ? '1' : '0';
+      body.enable_interieur = e.target.elements.enable_interieur.checked ? '1' : '0';
+      await call('/api/admin/settings', { method: 'PUT', body });
       toast('Réglages enregistrés ✓');
     });
   }
