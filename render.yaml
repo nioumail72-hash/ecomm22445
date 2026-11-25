@@ -6,7 +6,7 @@ services:
     plan: starter            # le disque persistant nécessite un plan payant
     region: frankfurt
     buildCommand: npm ci --omit=dev
-    startCommand: node server.js
+    startCommand: npm start
     healthCheckPath: /healthz
     envVars:
       - key: NODE_VERSION

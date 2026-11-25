@@ -1,13 +1,37 @@
 const path = require('path');
 const fs = require('fs');
-const Database = require('better-sqlite3');
+// SQLite intégré à Node.js (>= 22.13) : aucun module natif à compiler
+const { DatabaseSync } = require('node:sqlite');
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
-const db = new Database(path.join(DATA_DIR, 'boutique.db'));
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+const raw = new DatabaseSync(path.join(DATA_DIR, 'boutique.db'));
+raw.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+
+// Petite surcouche : prepare / exec / transaction (même usage que better-sqlite3)
+let txDepth = 0;
+const db = {
+  prepare: (sql) => raw.prepare(sql),
+  exec: (sql) => raw.exec(sql),
+  transaction(fn) {
+    return (...args) => {
+      if (txDepth > 0) return fn(...args);
+      raw.exec('BEGIN IMMEDIATE');
+      txDepth++;
+      try {
+        const result = fn(...args);
+        raw.exec('COMMIT');
+        return result;
+      } catch (e) {
+        raw.exec('ROLLBACK');
+        throw e;
+      } finally {
+        txDepth--;
+      }
+    };
+  },
+};
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS categories (

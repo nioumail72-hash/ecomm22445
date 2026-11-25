@@ -3,7 +3,7 @@
 Site e-commerce complet (boutique + panier + suivi de commande + back-office) inspiré des maquettes Google Stitch, aux couleurs de la marque : **jaune, blanc, noir et bleu**.
 
 - **Node.js + Express** pour le serveur et l'API
-- **SQLite** (`better-sqlite3`) pour la base de données : un simple fichier, sans serveur à installer
+- **SQLite** intégré à Node.js (`node:sqlite`) pour la base de données : un simple fichier, aucun module natif à compiler
 - **Tailwind CSS** compilé localement (`public/assets/css/tailwind.css`), HTML et JavaScript sans framework
 
 ## Fonctionnalités
@@ -45,7 +45,7 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 
 ## Installation
 
-Prérequis : Node.js 20.12 ou plus récent.
+Prérequis : Node.js 22.13 ou plus récent.
 
 ```bash
 npm install
