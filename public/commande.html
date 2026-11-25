@@ -93,6 +93,17 @@
             <div class="text-[11px] md:text-xs font-bold mt-2 ${i <= idx ? 'text-cobalt' : 'text-ink-400'}">${STATUS[k][0]}</div></li>`).join('')}</ol>`}
         </div>
 
+        <div class="mt-6 bg-white border border-ink-200 rounded-xl p-5 md:p-6 flex flex-col md:flex-row md:items-center gap-4">
+          <span class="w-12 h-12 rounded-lg bg-bolt text-ink grid place-items-center shrink-0"><span class="material-symbols-outlined">receipt_long</span></span>
+          <div class="flex-1 min-w-0"><h2 class="font-extrabold text-lg">Mon reçu de commande</h2>
+            <p class="text-sm text-ink-500">Enregistrez-le ou partagez-le : il vous sera demandé à la livraison.</p></div>
+          <div class="grid grid-cols-3 md:flex gap-2">
+            <a id="rc-dl" href="${esc(o.receipt_url)}&download=1" class="h-11 px-4 rounded-md bg-ink hover:bg-ink-700 text-white font-bold text-sm flex items-center justify-center gap-1.5"><span class="material-symbols-outlined text-lg">download</span><span>Télécharger</span></a>
+            <button id="rc-share" type="button" class="h-11 px-4 rounded-md bg-cobalt hover:bg-cobalt-700 text-white font-bold text-sm flex items-center justify-center gap-1.5"><span class="material-symbols-outlined text-lg">share</span><span>Partager</span></button>
+            <a id="rc-wa" target="_blank" rel="noopener" class="h-11 px-4 rounded-md bg-[#22C55E] hover:brightness-95 text-white font-bold text-sm flex items-center justify-center gap-1.5"><span class="material-symbols-outlined text-lg">chat</span><span>WhatsApp</span></a>
+          </div>
+        </div>
+
         ${o.deposit_required ? `<div class="mt-6 rounded-xl border-2 ${o.deposit_status === 'valide' ? 'border-emerald-300 bg-emerald-50' : 'border-bolt bg-bolt-50'} p-5 md:p-6">
           <div class="flex flex-wrap items-center justify-between gap-2"><h2 class="font-extrabold text-lg flex items-center gap-2"><span class="material-symbols-outlined icon-fill text-[#1DC3F0]">water_drop</span>Acompte Wave : ${fmt(o.deposit_amount)}</h2>
           <span class="text-xs font-bold bg-white rounded-full px-3 py-1 border border-ink-200">${DEP[o.deposit_status] || ''}</span></div>
@@ -125,6 +136,26 @@
             </div>
           </div>
         </div>`;
+
+      // Reçu : partage du fichier PDF (menu de partage du téléphone) ou du lien
+      const receiptUrl = new URL(o.receipt_url, location.origin).href;
+      const shareText = `Mon reçu de commande ${o.ref} — ${s.store_name || "Frarance's All Biz"} (${fmt(o.total)})`;
+      document.getElementById('rc-wa').href = `https://wa.me/?text=${encodeURIComponent(`${shareText}\n${receiptUrl}`)}`;
+      document.getElementById('rc-share').addEventListener('click', async () => {
+        try {
+          if (navigator.canShare) {
+            const blob = await (await fetch(receiptUrl)).blob();
+            const file = new File([blob], `Recu-${o.ref}.pdf`, { type: 'application/pdf' });
+            if (navigator.canShare({ files: [file] })) return await navigator.share({ files: [file], title: `Reçu ${o.ref}`, text: shareText });
+          }
+          if (navigator.share) return await navigator.share({ title: `Reçu ${o.ref}`, text: shareText, url: receiptUrl });
+          await navigator.clipboard.writeText(receiptUrl);
+          FAB.toast('Lien du reçu copié : collez-le où vous voulez.');
+        } catch (e) {
+          if (e && e.name === 'AbortError') return; // partage annulé
+          try { await navigator.clipboard.writeText(receiptUrl); FAB.toast('Lien du reçu copié.'); } catch { window.open(receiptUrl, '_blank'); }
+        }
+      });
 
       const dep = document.getElementById('dep-form');
       if (dep) dep.addEventListener('submit', async (e) => {

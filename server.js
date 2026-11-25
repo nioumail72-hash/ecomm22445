@@ -4,7 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
-const { db, getSettings, uniqueSlug, seedIfEmpty, DATA_DIR } = require('./db');
+const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, DATA_DIR } = require('./db');
 const notify = require('./notify');
 const { buildOrderPdf } = require('./pdf');
 
@@ -32,7 +32,9 @@ if (seedIfEmpty()) console.log('✓ Base initialisée avec les produits de démo
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1); // derrière l'hébergeur (Render, Railway, Nginx…)
-app.use(express.json({ limit: '1mb' }));
+const jsonSmall = express.json({ limit: '1mb' });
+const jsonLarge = express.json({ limit: '15mb' }); // import de catalogue
+app.use((req, res, next) => (req.path === '/api/admin/import' ? jsonLarge : jsonSmall)(req, res, next));
 
 // ---------- Helpers ----------
 const ORDER_STATUSES = ['nouvelle', 'en_attente_acompte', 'confirmee', 'en_livraison', 'livree', 'annulee'];
@@ -165,6 +167,7 @@ const pdfToken = (ref) => crypto.createHmac('sha256', SESSION_SECRET).update(`pd
 // Adresse publique : PUBLIC_URL, sinon déduite de la requête (derrière le proxy de l'hébergeur)
 const baseUrlOf = (req) => (PUBLIC_URL || (req ? `${req.protocol}://${req.get('host')}` : '')).replace(/\/$/, '');
 const pdfUrlOf = (base, ref) => (base ? `${base}/r/${encodeURIComponent(ref)}.pdf?k=${pdfToken(ref)}` : null);
+const receiptPath = (ref) => `/r/${encodeURIComponent(ref)}.pdf?k=${pdfToken(ref)}&type=recu`;
 
 async function orderAlert(o, base) {
   const pdfUrl = pdfUrlOf(base, o.ref);
@@ -202,9 +205,11 @@ app.get('/r/:file', async (req, res, next) => {
   if (k.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(k), Buffer.from(expected))) return res.status(403).send('Lien invalide');
   const o = loadOrder(ref);
   if (!o) return res.status(404).send('Commande introuvable');
-  const pdf = await buildOrderPdf(o, getSettings());
+  const receipt = req.query.type === 'recu';
+  const pdf = await buildOrderPdf(o, getSettings(), receipt ? 'recu' : 'bon');
+  const name = `${receipt ? 'Recu' : 'Commande'}-${ref}.pdf`;
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `inline; filename="Commande-${ref}.pdf"`);
+  res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${name}"`);
   res.setHeader('Cache-Control', 'private, no-store');
   res.send(pdf);
 });
@@ -352,7 +357,7 @@ app.post('/api/orders', (req, res) => {
     });
     const ref = create();
     notifyAsync('order', ref, baseUrlOf(req));
-    res.status(201).json({ ref });
+    res.status(201).json({ ref, receipt_url: receiptPath(ref) });
   } catch (e) {
     res.status(400).json({ error: e.message });
   }
@@ -371,7 +376,7 @@ app.get('/api/orders/:ref', (req, res) => {
   const o = loadOrder(str(req.params.ref, 20).toUpperCase());
   if (!o || digits(o.phone) !== digits(req.query.phone)) return res.status(404).json({ error: 'Commande introuvable. Vérifiez la référence et le numéro.' });
   const { admin_note, ...pub } = o;
-  res.json(pub);
+  res.json({ ...pub, receipt_url: receiptPath(o.ref) });
 });
 
 // Le client renseigne la référence de sa transaction Wave après coup
@@ -476,6 +481,103 @@ admin.put('/products/:id', (req, res) => {
       updated_at=datetime('now') WHERE id=@id`).run({ ...p, id });
     res.json({ ok: true });
   } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+// ---------- Import de catalogue (CSV converti en JSON côté admin) ----------
+const yes = (v) => /^(1|oui|yes|true|x|vrai)$/i.test(String(v ?? '').trim());
+const money = (v) => {
+  const n = parseInt(String(v ?? '').replace(/[^\d]/g, ''), 10);
+  return Number.isFinite(n) ? n : null;
+};
+admin.post('/import', (req, res) => {
+  const rows = Array.isArray(req.body.rows) ? req.body.rows.slice(0, 3000) : [];
+  if (!rows.length) return res.status(400).json({ error: 'Aucune ligne à importer.' });
+  const markup = Math.max(0, toInt(req.body.markup, 0));
+  const replace = !!req.body.replace;
+  const report = { created: 0, updated: 0, categories_created: 0, deleted: 0, errors: [] };
+  const findCat = db.prepare('SELECT id FROM categories WHERE lower(name) = lower(?) OR slug = ?');
+  const insCat = db.prepare('INSERT INTO categories (name, slug, icon, position) VALUES (?, ?, ?, (SELECT COALESCE(MAX(position),0)+1 FROM categories))');
+  const bySku = db.prepare('SELECT id FROM products WHERE sku = ? COLLATE NOCASE');
+  const ins = db.prepare(`INSERT INTO products (name, slug, sku, brand, category_id, price, old_price, stock, badge, description, specs, images, featured, is_new, active)
+    VALUES (@name, @slug, @sku, @brand, @category_id, @price, @old_price, @stock, @badge, @description, @specs, @images, @featured, @is_new, @active)`);
+  const upd = db.prepare(`UPDATE products SET name=@name, slug=@slug, sku=@sku, brand=@brand, category_id=@category_id, price=@price, old_price=@old_price,
+    stock=@stock, badge=@badge, description=@description, specs=@specs, images=@images, featured=@featured, is_new=@is_new, active=@active, updated_at=datetime('now') WHERE id=@id`);
+  try {
+    db.transaction(() => {
+      if (replace) report.deleted = db.prepare('DELETE FROM products').run().changes;
+      rows.forEach((r, i) => {
+        const line = i + 2; // ligne 1 = en-têtes
+        try {
+          const name = str(r.name, 200);
+          if (!name) throw new Error('nom manquant');
+          const base = money(r.price);
+          if (base == null) throw new Error('prix manquant ou invalide');
+          const oldBase = money(r.old_price);
+          let categoryId = null;
+          const catName = str(r.category, 80);
+          if (catName) {
+            const found = findCat.get(catName, slugify(catName));
+            if (found) categoryId = found.id;
+            else { categoryId = insCat.run(catName, uniqueSlug('categories', catName), str(r.category_icon, 40) || 'category').lastInsertRowid; report.categories_created++; }
+          }
+          const images = String(r.images || '').split(/[|\n]/).map((u) => u.trim()).filter((u) => /^(https?:\/\/|\/uploads\/)/.test(u)).slice(0, 10);
+          const price = base + markup;
+          const oldPrice = oldBase != null && oldBase > 0 ? oldBase + markup : null;
+          const sku = str(r.sku, 80) || null;
+          const existing = sku && !replace ? bySku.get(sku) : null;
+          const row = {
+            name, sku, brand: str(r.brand, 80) || null, category_id: categoryId,
+            price, old_price: oldPrice && oldPrice > price ? oldPrice : null,
+            stock: r.stock === '' || r.stock == null ? 10 : Math.max(0, toInt(r.stock, 0)),
+            badge: BADGES.includes(String(r.badge || '').toLowerCase()) ? String(r.badge).toLowerCase() : null,
+            description: str(r.description, 5000),
+            specs: str(String(r.specs || '').split('|').map((x) => x.trim()).filter(Boolean).join('\n'), 5000),
+            images: JSON.stringify(images),
+            featured: yes(r.featured) ? 1 : 0, is_new: yes(r.is_new) ? 1 : 0,
+            active: r.active === undefined || r.active === '' ? 1 : yes(r.active) ? 1 : 0,
+          };
+          if (existing) {
+            // Mise à jour : seules les colonnes renseignées dans le fichier remplacent les valeurs actuelles
+            const cur = db.prepare('SELECT * FROM products WHERE id = ?').get(existing.id);
+            const has = (k) => r[k] !== undefined && String(r[k]).trim() !== '';
+            const merged = {
+              ...row,
+              sku: cur.sku,
+              brand: has('brand') ? row.brand : cur.brand,
+              category_id: has('category') ? row.category_id : cur.category_id,
+              old_price: has('old_price') ? row.old_price : (cur.old_price && cur.old_price > price ? cur.old_price : null),
+              stock: has('stock') ? row.stock : cur.stock,
+              badge: has('badge') ? row.badge : cur.badge,
+              description: has('description') ? row.description : cur.description,
+              specs: has('specs') ? row.specs : cur.specs,
+              images: has('images') ? row.images : cur.images,
+              featured: has('featured') ? row.featured : cur.featured,
+              is_new: has('is_new') ? row.is_new : cur.is_new,
+              active: has('active') ? row.active : cur.active,
+            };
+            upd.run({ ...merged, slug: uniqueSlug('products', name, existing.id), id: existing.id });
+            report.updated++;
+          }
+          else { ins.run({ ...row, slug: uniqueSlug('products', name) }); report.created++; }
+        } catch (e) {
+          report.errors.push({ line, name: str(r.name, 60), error: e.message });
+        }
+      });
+    })();
+    res.json(report);
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+// Ajustement de prix en masse (ex. +5 000 CFA sur toute une catégorie)
+admin.post('/products/bulk-price', (req, res) => {
+  const amount = toInt(req.body.amount, 0);
+  if (!amount) return res.status(400).json({ error: 'Montant invalide.' });
+  const cat = req.body.category_id ? toInt(req.body.category_id) : null;
+  const where = cat ? 'WHERE category_id = ?' : '';
+  const info = db.prepare(`UPDATE products SET price = MAX(price + ?, 0),
+    old_price = CASE WHEN old_price IS NULL THEN NULL ELSE MAX(old_price + ?, 0) END, updated_at = datetime('now') ${where}`)
+    .run(...(cat ? [amount, amount, cat] : [amount, amount]));
+  res.json({ updated: info.changes });
 });
 
 admin.delete('/products/:id', (req, res) => {

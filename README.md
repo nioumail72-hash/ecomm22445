@@ -37,6 +37,13 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 - Bouton « Envoyer un message de test » dans les réglages, bouton « Renvoyer » sur chaque commande
 - Sur la page de confirmation, le client peut aussi envoyer sa commande sur le WhatsApp de la boutique en un clic
 
+**Reçu client**
+- Après chaque commande, le client peut **télécharger son reçu PDF**, le **partager** (menu de partage du téléphone, fichier PDF joint : WhatsApp, e-mail, etc.) ou l'envoyer sur **WhatsApp** en un clic. Le reçu est aussi disponible depuis la page de suivi.
+
+**Import de catalogue**
+- Admin › Importer des produits : fichier CSV (Excel / Google Sheets) avec modèle téléchargeable, aperçu avant import, **majoration automatique** (5 000 FCFA par défaut) ajoutée au prix fournisseur, création automatique des catégories, mise à jour par référence ou remplacement complet du catalogue
+- Ajustement de prix en masse (par catégorie ou sur tout le catalogue)
+
 **Back-office (`/admin`)**
 - Tableau de bord : commandes en cours, acomptes à vérifier, chiffre d'affaires, stock faible
 - **Ajout et modification de produits** : photos par glisser-déposer (ou URL), image principale et ordre des photos, prix barré avec remise calculée, stock, badge, Deal du jour / Nouveauté / en ligne, aperçu en direct de la carte produit, duplication

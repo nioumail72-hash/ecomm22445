@@ -86,6 +86,7 @@
     commande: ['Commande', viewOrder],
     categories: ['Catégories', viewCategories],
     promos: ['Codes promo', viewPromos],
+    import: ['Importer des produits', viewImport],
     reglages: ['Réglages & paiement', viewSettings],
   };
   async function route() {
@@ -599,6 +600,153 @@
       await call(`/api/admin/promos/${c.id}`, { method: 'PUT', body: { ...c, active: !c.active } });
       toast(c.active ? 'Code désactivé' : 'Code activé'); viewPromos(editId);
     }));
+  }
+
+  // ---------- Import CSV ----------
+  // Colonnes acceptées (en-têtes insensibles à la casse et aux accents)
+  const IMPORT_COLS = {
+    name: ['nom', 'name', 'produit', 'titre', 'designation'],
+    category: ['categorie', 'category', 'rayon'],
+    brand: ['marque', 'brand'],
+    sku: ['reference', 'ref', 'sku', 'code'],
+    price: ['prix', 'price', 'prix_fournisseur', 'prix_achat'],
+    old_price: ['ancien_prix', 'prix_barre', 'old_price', 'prix_avant'],
+    stock: ['stock', 'quantite', 'qte'],
+    description: ['description', 'desc'],
+    specs: ['caracteristiques', 'specs', 'fiche_technique'],
+    images: ['images', 'image', 'photos', 'photo', 'url_image'],
+    badge: ['badge'],
+    is_new: ['nouveau', 'nouveaute', 'is_new'],
+    featured: ['deal', 'deal_du_jour', 'featured'],
+    active: ['en_ligne', 'actif', 'active'],
+  };
+  const norm = (h) => String(h).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  function parseCSV(text) {
+    text = text.replace(/^\uFEFF/, '');
+    const first = text.split(/\r?\n/)[0] || '';
+    const delim = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : (first.includes('\t') ? '\t' : ',');
+    const rows = []; let row = []; let field = ''; let q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
+        else field += c;
+      } else if (c === '"') q = true;
+      else if (c === delim) { row.push(field); field = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(field); rows.push(row); row = []; field = ''; }
+      else field += c;
+    }
+    if (field !== '' || row.length) { row.push(field); rows.push(row); }
+    const nonEmpty = rows.filter((r) => r.some((x) => String(x).trim() !== ''));
+    if (nonEmpty.length < 2) return { rows: [], unknown: [] };
+    const headers = nonEmpty[0].map(norm);
+    const map = {}; const unknown = [];
+    headers.forEach((h, idx) => {
+      const key = Object.keys(IMPORT_COLS).find((k) => IMPORT_COLS[k].includes(h));
+      if (key) map[idx] = key; else if (h) unknown.push(nonEmpty[0][idx]);
+    });
+    return {
+      rows: nonEmpty.slice(1).map((r) => { const o = {}; r.forEach((v, idx) => { if (map[idx]) o[map[idx]] = String(v).trim(); }); return o; }),
+      unknown,
+    };
+  }
+  const TEMPLATE = [
+    'nom;categorie;marque;reference;prix;ancien_prix;stock;description;caracteristiques;images;badge;nouveau;deal',
+    '"Xiaomi Redmi Note 14 8/256 Go";Smartphones;Xiaomi;RN14-8-256;150000;165000;10;"Écran AMOLED 6,67"", grande autonomie.";"RAM: 8 Go|Stockage: 256 Go|Batterie: 5500 mAh";https://exemple.com/photo1.jpg|https://exemple.com/photo2.jpg;nouveau;oui;non',
+    '"Xiaomi Redmi Pad SE 8.7";Tablettes;Xiaomi;RPAD-SE87;80000;;5;"Tablette compacte pour toute la famille.";"Écran: 8,7 pouces|Stockage: 128 Go";;;;',
+  ].join('\r\n');
+
+  async function viewImport() {
+    const cats = await call('/api/categories');
+    let parsed = { rows: [], unknown: [] };
+    page.innerHTML = `
+      <div class="space-y-6 max-w-6xl">
+        ${card(`<div class="p-5 md:p-6">
+          <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">upload_file</span>Importer un catalogue (Excel / CSV)</h2>
+          <ol class="text-sm text-ink-600 mt-2 space-y-1 list-decimal pl-5">
+            <li>Téléchargez le <button id="tpl" class="text-cobalt font-bold underline">modèle de fichier</button> et ouvrez-le dans Excel ou Google Sheets.</li>
+            <li>Une ligne par produit. Indiquez le <b>prix fournisseur</b> : la majoration est ajoutée automatiquement. Plusieurs photos ou caractéristiques : séparez-les par <code class="bg-ink-100 px-1 rounded">|</code>.</li>
+            <li>Enregistrez au format <b>CSV</b> (Fichier › Enregistrer sous › CSV), puis choisissez le fichier ci-dessous.</li>
+          </ol>
+          <div class="grid md:grid-cols-[1fr_220px_auto] gap-4 mt-5 items-end">
+            <label class="block"><span class="label">Fichier CSV</span><input id="csv" type="file" accept=".csv,text/csv,.txt" class="field !py-2"></label>
+            <label class="block"><span class="label">Majoration par produit (CFA)</span><input id="markup" type="number" min="0" step="500" value="5000" class="field font-bold"></label>
+            <label class="flex items-center gap-2 text-sm h-11"><input id="replace" type="checkbox" class="w-5 h-5 accent-red-600"><span><b>Remplacer</b> tout le catalogue</span></label>
+          </div>
+          <p class="text-xs text-ink-500 mt-2">Sans « Remplacer », les produits dont la référence existe déjà sont mis à jour, les autres sont ajoutés. Les catégories inconnues sont créées automatiquement.</p>
+          <div id="preview" class="mt-5"></div>
+        </div>`)}
+        ${card(`<div class="p-5 md:p-6">
+          <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-bolt-700">price_change</span>Ajuster les prix existants</h2>
+          <p class="text-sm text-ink-500 mt-1">Ajoute (ou retire, avec un montant négatif) un montant à tous les prix, y compris les prix barrés.</p>
+          <form id="bulk" class="grid sm:grid-cols-[200px_1fr_auto] gap-3 mt-4">
+            <input name="amount" type="number" step="500" value="5000" class="field font-bold" aria-label="Montant">
+            <select name="category_id" class="field"><option value="">Tous les produits</option>${cats.map((c) => `<option value="${c.id}">${esc(c.name)} (${c.product_count})</option>`).join('')}</select>
+            <button class="h-11 px-5 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold">Appliquer</button>
+          </form>
+        </div>`)}
+      </div>`;
+
+    $('#tpl').addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\uFEFF' + TEMPLATE], { type: 'text/csv;charset=utf-8' }));
+      a.download = 'modele-import-produits.csv'; a.click();
+    });
+    const drawPreview = () => {
+      const markup = Math.max(0, parseInt($('#markup').value, 10) || 0);
+      const { rows, unknown } = parsed;
+      if (!rows.length) { $('#preview').innerHTML = ''; return; }
+      const price = (v) => { const n = parseInt(String(v || '').replace(/[^\d]/g, ''), 10); return Number.isFinite(n) ? n : null; };
+      const bad = rows.filter((r) => !r.name || price(r.price) == null).length;
+      $('#preview').innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <div class="text-sm"><b>${rows.length}</b> produit(s) détecté(s)${bad ? ` · <span class="text-red-600 font-bold">${bad} ligne(s) incomplète(s) (nom ou prix) ignorée(s)</span>` : ''}
+            ${unknown.length ? `<div class="text-xs text-ink-500 mt-1">Colonnes ignorées : ${unknown.map(esc).join(', ')}</div>` : ''}</div>
+          <button id="do-import" class="h-11 px-6 rounded-md bg-cobalt hover:bg-cobalt-700 text-white font-extrabold flex items-center gap-2 disabled:opacity-60"><span class="material-symbols-outlined">cloud_upload</span>Importer ${rows.length - bad} produit(s)</button>
+        </div>
+        <div class="overflow-x-auto border border-ink-200 rounded-lg"><table class="w-full text-sm min-w-[720px]">
+          <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-3 py-2">PHOTO</th><th class="px-3 py-2">NOM</th><th class="px-3 py-2">CATÉGORIE</th><th class="px-3 py-2">PRIX FOURNISSEUR</th><th class="px-3 py-2">PRIX DE VENTE</th><th class="px-3 py-2">STOCK</th></tr></thead>
+          <tbody class="divide-y divide-ink-100">${rows.slice(0, 50).map((r) => {
+            const p = price(r.price); const img = String(r.images || '').split('|')[0].trim();
+            return `<tr class="${!r.name || p == null ? 'bg-red-50' : ''}"><td class="px-3 py-2"><div class="w-10 h-10 border border-ink-200 rounded bg-white p-0.5">${FAB.img(img, '', 'w-full h-full object-contain')}</div></td>
+              <td class="px-3 py-2 font-semibold">${esc(r.name || '— manquant —')}<div class="text-[11px] text-ink-400">${esc(r.sku || '')} ${r.brand ? '· ' + esc(r.brand) : ''}</div></td>
+              <td class="px-3 py-2">${esc(r.category || '—')}</td>
+              <td class="px-3 py-2 text-ink-500 whitespace-nowrap">${p == null ? '<span class="text-red-600">invalide</span>' : fmt(p)}</td>
+              <td class="px-3 py-2 font-extrabold whitespace-nowrap">${p == null ? '—' : fmt(p + markup)}</td>
+              <td class="px-3 py-2">${esc(r.stock || '10')}</td></tr>`; }).join('')}</tbody></table></div>
+        ${rows.length > 50 ? `<p class="text-xs text-ink-500 mt-2">Aperçu des 50 premières lignes.</p>` : ''}`;
+      $('#do-import').addEventListener('click', async () => {
+        const replace = $('#replace').checked;
+        if (replace && !confirm('Remplacer TOUT le catalogue ? Les produits actuels seront supprimés (les commandes passées sont conservées).')) return;
+        $('#do-import').disabled = true;
+        try {
+          const r = await call('/api/admin/import', { method: 'POST', body: { rows, markup, replace } });
+          $('#preview').innerHTML = `<div class="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm">
+            <div class="font-extrabold text-emerald-800">Import terminé ✓</div>
+            <div class="mt-1">${r.created} produit(s) ajouté(s), ${r.updated} mis à jour${r.deleted ? `, ${r.deleted} supprimé(s)` : ''}${r.categories_created ? `, ${r.categories_created} catégorie(s) créée(s)` : ''}.</div>
+            ${r.errors.length ? `<ul class="mt-2 text-red-700 text-xs list-disc pl-5">${r.errors.slice(0, 30).map((e) => `<li>Ligne ${e.line}${e.name ? ` (${esc(e.name)})` : ''} : ${esc(e.error)}</li>`).join('')}</ul>` : ''}
+            <a href="#produits" class="inline-block mt-3 font-bold text-cobalt">Voir les produits →</a></div>`;
+          productsCache = [];
+        } catch (e) { toast(e.message, 'err'); $('#do-import').disabled = false; }
+      });
+    };
+    $('#csv').addEventListener('change', async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      let text = await f.text();
+      if (text.includes('\uFFFD')) text = new TextDecoder('windows-1252').decode(await f.arrayBuffer()); // CSV Excel (ANSI)
+      parsed = parseCSV(text);
+      if (!parsed.rows.length) toast('Aucune ligne lisible : vérifiez que le fichier est bien un CSV avec une ligne d’en-têtes.', 'err');
+      drawPreview();
+    });
+    $('#markup').addEventListener('input', drawPreview);
+    $('#bulk').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      const label = e.target.category_id.selectedOptions[0].textContent;
+      if (!confirm(`Ajouter ${fmt(body.amount)} à « ${label} » ?`)) return;
+      try { const r = await call('/api/admin/products/bulk-price', { method: 'POST', body }); toast(`${r.updated} prix ajusté(s) ✓`); productsCache = []; }
+      catch (err) { toast(err.message, 'err'); }
+    });
   }
 
   // ---------- Réglages ----------
