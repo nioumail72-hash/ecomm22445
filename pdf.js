@@ -38,7 +38,9 @@ function drawLogo(doc, x, y, h) {
   doc.restore();
 }
 
-function buildOrderPdf(o, settings = {}) {
+// variant : 'bon' (bon de commande/livraison, pour la boutique) ou 'recu' (reçu remis au client)
+function buildOrderPdf(o, settings = {}, variant = 'bon') {
+  const isReceipt = variant === 'recu';
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: `Commande ${o.ref}`, Author: clean(settings.store_name || "Frarance's All Biz") } });
     const chunks = [];
@@ -55,9 +57,9 @@ function buildOrderPdf(o, settings = {}) {
     doc.roundedRect(L, 18, 70, 60, 6).fill('#FFFFFF');
     drawLogo(doc, L + 9, 24, 48);
     doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(15).text("FRARANCE'S ALL BIZ", L + 84, 26);
-    doc.fillColor(BOLT).font('Helvetica-Bold').fontSize(8).text('ALL BIZ STORE  •  HIGH-TECH & ÉLECTROMÉNAGER', L + 84, 45, { characterSpacing: 1 });
+    doc.fillColor(BOLT).font('Helvetica-Bold').fontSize(8).text('SMARTPHONES  •  TABLETTES  •  TV  •  OBJETS CONNECTÉS', L + 84, 45, { characterSpacing: 1 });
     doc.fillColor('#C4C4CC').font('Helvetica').fontSize(8).text(clean(`${settings.phone || ''}${settings.address ? '  •  ' + settings.address : ''}`), L + 84, 60, { width: 300 });
-    doc.fillColor('#FFFFFF').font('Helvetica').fontSize(9).text('BON DE COMMANDE', R - 200, 26, { width: 200, align: 'right' });
+    doc.fillColor('#FFFFFF').font('Helvetica').fontSize(9).text(isReceipt ? 'REÇU DE COMMANDE' : 'BON DE COMMANDE', R - 200, 26, { width: 200, align: 'right' });
     doc.fillColor(BOLT).font('Helvetica-Bold').fontSize(18).text(o.ref, R - 200, 40, { width: 200, align: 'right' });
     doc.fillColor('#C4C4CC').font('Helvetica').fontSize(8).text(clean(date(o.created_at)), R - 200, 64, { width: 200, align: 'right' });
 
@@ -146,8 +148,16 @@ function buildOrderPdf(o, settings = {}) {
       y += h + 10;
     }
 
-    // Signatures (bon de livraison)
-    if (y < doc.page.height - 150) {
+    // Reçu client : message de remerciement et conditions ; bon : zones de signature
+    if (isReceipt) {
+      y += 10;
+      doc.roundedRect(L, y, R - L, 70, 6).fill('#EFF4FF');
+      doc.fillColor(COBALT).font('Helvetica-Bold').fontSize(11).text('Merci pour votre commande !', L + 14, y + 12);
+      doc.fillColor(INK).font('Helvetica').fontSize(8.5).text(clean(
+        `Conservez ce reçu : il vous sera demandé à la livraison. ${o.deposit_required ? 'Votre commande sera préparée dès réception de l’acompte Wave. ' : ''}`
+        + `Paiement du solde au livreur. Suivi : référence ${o.ref} + votre numéro sur notre site, rubrique « Suivre ma commande ». `
+        + `Service client : ${settings.phone || ''}.`), L + 14, y + 30, { width: R - L - 28 });
+    } else if (y < doc.page.height - 150) {
       const sy = doc.page.height - 140;
       ['Signature du livreur', 'Signature du client (bon pour réception)'].forEach((t, i) => {
         const x = L + i * (colW + 16);
