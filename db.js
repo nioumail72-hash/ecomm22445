@@ -148,6 +148,8 @@ const DEFAULT_SETTINGS = {
   fee_interieur: '3500',
   fee_retrait: '0',
   pickup_address: 'Angré 8ème tranche ou Treichville VGE',
+  enable_retrait: '0', // « Retrait en agence » désactivé par défaut
+  enable_interieur: '0', // « Intérieur du pays » désactivé par défaut
   banner_image: require('./seed-data').banner,
 };
 

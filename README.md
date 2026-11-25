@@ -33,6 +33,7 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 **Alertes WhatsApp**
 - Un message WhatsApp est envoyé au propriétaire à chaque nouvelle commande (client, adresse, articles, total, code promo, acompte, lien vers la commande) et à chaque acompte Wave déclaré par un client
 - Envoi via Green-API (recommandé), CallMeBot (gratuit) ou l'API officielle WhatsApp Cloud de Meta ; configuration dans [DEPLOIEMENT.md](DEPLOIEMENT.md)
+- **Récapitulatif PDF** de la commande (bon de commande / livraison avec logo, articles, totaux, acompte, zones de signature) : lien sécurisé dans chaque alerte, et fichier PDF joint directement dans WhatsApp avec Green-API
 - Bouton « Envoyer un message de test » dans les réglages, bouton « Renvoyer » sur chaque commande
 - Sur la page de confirmation, le client peut aussi envoyer sa commande sur le WhatsApp de la boutique en un clic
 
@@ -41,7 +42,8 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 - **Ajout et modification de produits** : photos par glisser-déposer (ou URL), image principale et ordre des photos, prix barré avec remise calculée, stock, badge, Deal du jour / Nouveauté / en ligne, aperçu en direct de la carte produit, duplication
 - Commandes : filtres par statut, recherche, détail, changement de statut, validation ou refus de l'acompte Wave, appel ou message WhatsApp au client
 - Gestion des catégories
-- Réglages : paiement, frais de livraison, coordonnées, bandeau, bannière
+- Réglages : paiement, frais et modes de livraison (Retrait en agence et Intérieur du pays activables, désactivés par défaut), coordonnées, bandeau, bannière
+- Bouton « Voir le PDF » / téléchargement sur chaque commande
 
 ## Installation
 
@@ -78,6 +80,7 @@ Le dépôt contient déjà la configuration nécessaire : `Dockerfile`, `railway
 ```
 server.js          API (publique + admin) et serveur de fichiers
 notify.js          Alertes WhatsApp (Green-API / CallMeBot / WhatsApp Cloud API)
+pdf.js             Récapitulatif PDF des commandes
 db.js              Schéma SQLite, réglages par défaut, données de démo
 seed-data.js       Produits de démonstration
 public/

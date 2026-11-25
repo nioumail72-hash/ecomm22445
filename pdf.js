@@ -1,0 +1,168 @@
+/* Récapitulatif PDF d'une commande (bon de commande / bon de livraison) */
+const PDFDocument = require('pdfkit');
+
+const INK = '#0B0B0F';
+const BOLT = '#FBA92B';
+const COBALT = '#2563EB';
+const GREY = '#5B5B68';
+const LIGHT = '#F1F1F4';
+
+// Logo FAB (mêmes tracés que le site), dessiné en vectoriel
+const LOGO = {
+  F: 'M468 139H735V260H604V597H711V707H604V1129H468Z',
+  A: 'M708 1129 823 139H1010L1129 1129H990L966 840H870L846 1129Z',
+  B: 'M1171 139C1250 128 1290 126 1330 126 1450 126 1518 172 1518 292V490C1518 578 1482 614 1412 621 1492 628 1532 672 1532 775V985C1532 1100 1462 1142 1345 1142 1290 1142 1232 1137 1171 1129ZM1307 249C1320 247 1333 247 1345 247 1366 247 1382 268 1382 292V530C1382 553 1361 570 1335 570H1307ZM1307 681H1350C1376 681 1396 700 1396 722V977C1396 1001 1376 1020 1352 1020 1336 1020 1321 1020 1307 1017Z',
+  BOLT: 'M1029 122 941 525 1144 512 806 1129 894 726 692 739Z',
+};
+
+const MODES = { abidjan: 'Livraison Abidjan', retrait: 'Retrait en agence', interieur: 'Intérieur du pays' };
+const STATUS = { nouvelle: 'Nouvelle', en_attente_acompte: "En attente d'acompte", confirmee: 'Confirmée', en_livraison: 'En livraison', livree: 'Livrée', annulee: 'Annulée' };
+const DEPOSIT = { en_attente: 'Non payé', a_verifier: 'À vérifier', valide: 'Validé', refuse: 'Refusé' };
+
+// Helvetica (WinAnsi) : on remplace les caractères non pris en charge
+const clean = (s) => String(s ?? '')
+  .replace(/[  ]/g, ' ')
+  .replace(/[‘’]/g, "'")
+  .replace(/[“”]/g, '"')
+  .replace(/[^\x09\x0a\x0d\x20-\x7e -ÿŒœŠšŸŽž–—†•…€]/g, '');
+const fmt = (n) => `${Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/[  ]/g, ' ')} CFA`;
+const date = (s) => new Date(String(s).replace(' ', 'T') + 'Z').toLocaleString('fr-FR', { timeZone: 'Africa/Abidjan', dateStyle: 'long', timeStyle: 'short' });
+
+function drawLogo(doc, x, y, h) {
+  const scale = h / 1060;
+  doc.save().translate(x - 440 * scale, y - 100 * scale).scale(scale);
+  doc.path(LOGO.F).fill(INK);
+  doc.path(LOGO.A).fill(INK);
+  doc.path(LOGO.B).fill('evenodd');
+  doc.path(LOGO.BOLT).fill(BOLT);
+  doc.restore();
+}
+
+function buildOrderPdf(o, settings = {}) {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: `Commande ${o.ref}`, Author: clean(settings.store_name || "Frarance's All Biz") } });
+    const chunks = [];
+    doc.on('data', (c) => chunks.push(c));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    const W = doc.page.width;
+    const L = 40;
+    const R = W - 40;
+
+    // En-tête noir
+    doc.rect(0, 0, W, 96).fill(INK);
+    doc.roundedRect(L, 18, 70, 60, 6).fill('#FFFFFF');
+    drawLogo(doc, L + 9, 24, 48);
+    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(15).text("FRARANCE'S ALL BIZ", L + 84, 26);
+    doc.fillColor(BOLT).font('Helvetica-Bold').fontSize(8).text('ALL BIZ STORE  •  HIGH-TECH & ÉLECTROMÉNAGER', L + 84, 45, { characterSpacing: 1 });
+    doc.fillColor('#C4C4CC').font('Helvetica').fontSize(8).text(clean(`${settings.phone || ''}${settings.address ? '  •  ' + settings.address : ''}`), L + 84, 60, { width: 300 });
+    doc.fillColor('#FFFFFF').font('Helvetica').fontSize(9).text('BON DE COMMANDE', R - 200, 26, { width: 200, align: 'right' });
+    doc.fillColor(BOLT).font('Helvetica-Bold').fontSize(18).text(o.ref, R - 200, 40, { width: 200, align: 'right' });
+    doc.fillColor('#C4C4CC').font('Helvetica').fontSize(8).text(clean(date(o.created_at)), R - 200, 64, { width: 200, align: 'right' });
+
+    // Bandeau statut
+    let y = 112;
+    const statusTxt = clean(`Statut : ${STATUS[o.status] || o.status}`);
+    doc.roundedRect(L, y, R - L, 26, 4).fill(o.deposit_required ? '#FFF8EB' : '#EFF4FF');
+    doc.fillColor(INK).font('Helvetica-Bold').fontSize(10).text(statusTxt, L + 12, y + 8);
+    const payTxt = o.deposit_required
+      ? clean(`Acompte Wave ${fmt(o.deposit_amount)} : ${DEPOSIT[o.deposit_status] || o.deposit_status}${o.wave_ref ? ` (réf. ${o.wave_ref})` : ''}`)
+      : 'Paiement intégral à la livraison';
+    doc.fillColor(o.deposit_required ? '#B86E05' : COBALT).font('Helvetica-Bold').fontSize(10).text(payTxt, L + 200, y + 8, { width: R - L - 212, align: 'right' });
+
+    // Client & livraison
+    y += 42;
+    const colW = (R - L - 16) / 2;
+    const box = (x, title, lines) => {
+      doc.roundedRect(x, y, colW, 92, 6).lineWidth(0.8).stroke('#E4E4E9');
+      doc.fillColor(GREY).font('Helvetica-Bold').fontSize(8).text(title, x + 12, y + 10, { characterSpacing: 0.8 });
+      let yy = y + 26;
+      lines.forEach(([txt, bold]) => {
+        doc.fillColor(INK).font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(bold ? 11 : 9.5).text(clean(txt), x + 12, yy, { width: colW - 24, lineBreak: true, height: 30, ellipsis: true });
+        yy = doc.y + 3;
+      });
+    };
+    box(L, 'CLIENT', [[o.customer_name, true], [`Tél. / WhatsApp : ${o.phone}`]]);
+    box(L + colW + 16, 'LIVRAISON', [[MODES[o.delivery_mode] || o.delivery_mode, true], [`${o.city} — ${o.address}`]]);
+
+    // Tableau des articles
+    y += 108;
+    const cols = { name: L + 10, qty: R - 210, price: R - 150, total: R - 10 };
+    doc.rect(L, y, R - L, 24).fill(INK);
+    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(8.5);
+    doc.text('ARTICLE', cols.name, y + 8);
+    doc.text('QTÉ', cols.qty - 20, y + 8, { width: 40, align: 'center' });
+    doc.text('PRIX UNIT.', cols.price - 10, y + 8, { width: 80, align: 'right' });
+    doc.text('TOTAL', cols.total - 90, y + 8, { width: 90, align: 'right' });
+    y += 24;
+    o.items.forEach((it, i) => {
+      const nameH = doc.font('Helvetica-Bold').fontSize(9.5).heightOfString(clean(it.name), { width: cols.qty - cols.name - 30 });
+      const rowH = Math.max(30, nameH + (it.sku ? 20 : 12));
+      if (y + rowH > doc.page.height - 200) { doc.addPage(); y = 40; }
+      if (i % 2 === 1) doc.rect(L, y, R - L, rowH).fill('#F8F8FA');
+      doc.fillColor(INK).font('Helvetica-Bold').fontSize(9.5).text(clean(it.name), cols.name, y + 7, { width: cols.qty - cols.name - 30 });
+      if (it.sku) doc.fillColor(GREY).font('Helvetica').fontSize(7.5).text(clean(`Réf. ${it.sku}`), cols.name, doc.y + 1);
+      doc.fillColor(INK).font('Helvetica-Bold').fontSize(10).text(String(it.qty), cols.qty - 20, y + 8, { width: 40, align: 'center' });
+      doc.font('Helvetica').fontSize(9.5).text(fmt(it.price), cols.price - 30, y + 8, { width: 100, align: 'right' });
+      doc.font('Helvetica-Bold').text(fmt(it.price * it.qty), cols.total - 110, y + 8, { width: 110, align: 'right' });
+      y += rowH;
+      doc.moveTo(L, y).lineTo(R, y).lineWidth(0.5).stroke('#E4E4E9');
+    });
+
+    // Totaux
+    y += 14;
+    const tx = R - 280;
+    const line = (label, value, opts = {}) => {
+      doc.fillColor(opts.color || INK).font(opts.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(opts.size || 10);
+      doc.text(clean(label), tx, y, { width: 175, lineBreak: false });
+      doc.text(clean(value), tx + 150, y, { width: 130, align: 'right', lineBreak: false });
+      y += (opts.size || 10) + 9;
+    };
+    line(`Sous-total (${o.items_count} article${o.items_count > 1 ? 's' : ''})`, fmt(o.subtotal));
+    if (o.discount) line(`Code promo ${o.promo_code}`, `-${fmt(o.discount)}`, { color: '#047857' });
+    line('Livraison', o.delivery_fee ? fmt(o.delivery_fee) : 'Gratuite');
+    doc.moveTo(tx, y - 2).lineTo(R, y - 2).lineWidth(1).stroke(INK);
+    y += 6;
+    doc.roundedRect(tx - 8, y - 6, R - tx + 8, 32, 4).fill(BOLT);
+    doc.fillColor(INK).font('Helvetica-Bold').fontSize(13).text('TOTAL', tx, y + 3);
+    doc.text(fmt(o.total), tx + 110, y + 3, { width: 170, align: 'right' });
+    y += 40;
+    if (o.deposit_required) {
+      const paid = o.deposit_status === 'valide';
+      line(`Acompte Wave ${paid ? '(validé)' : '(attendu)'}`, fmt(o.deposit_amount), { color: '#B86E05', bold: true });
+      line('Reste à encaisser à la livraison', fmt(o.total - o.deposit_amount), { color: COBALT, bold: true, size: 11 });
+    } else {
+      line('À encaisser à la livraison', fmt(o.total), { color: COBALT, bold: true, size: 11 });
+    }
+
+    // Note client
+    if (o.notes) {
+      y += 14;
+      const h = doc.font('Helvetica').fontSize(9.5).heightOfString(clean(o.notes), { width: R - L - 24 }) + 30;
+      doc.roundedRect(L, y, R - L, h, 6).fill('#FFF8EB');
+      doc.fillColor(GREY).font('Helvetica-Bold').fontSize(8).text('NOTE DU CLIENT', L + 12, y + 9);
+      doc.fillColor(INK).font('Helvetica').fontSize(9.5).text(clean(o.notes), L + 12, y + 22, { width: R - L - 24 });
+      y += h + 10;
+    }
+
+    // Signatures (bon de livraison)
+    if (y < doc.page.height - 150) {
+      const sy = doc.page.height - 140;
+      ['Signature du livreur', 'Signature du client (bon pour réception)'].forEach((t, i) => {
+        const x = L + i * (colW + 16);
+        doc.roundedRect(x, sy, colW, 60, 6).lineWidth(0.8).dash(3, { space: 3 }).stroke('#C4C4CC').undash();
+        doc.fillColor(GREY).font('Helvetica').fontSize(8).text(clean(t), x + 10, sy + 8);
+      });
+    }
+
+    // Pied de page
+    doc.fillColor(GREY).font('Helvetica').fontSize(7.5).text(
+      clean(`${settings.store_name || "Frarance's All Biz"}  •  ${settings.email || ''}  •  Merci pour votre confiance !`),
+      L, doc.page.height - 60, { width: R - L, align: 'center', lineBreak: false },
+    );
+    doc.end();
+  });
+}
+
+module.exports = { buildOrderPdf };

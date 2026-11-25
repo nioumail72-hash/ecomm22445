@@ -114,6 +114,35 @@ async function sendGreen(text) {
   return results;
 }
 
+// Envoie un document (PDF) via Green-API : par URL publique si disponible, sinon par upload
+async function sendGreenFile(file) {
+  const cfg = greenConfig();
+  const out = [];
+  for (const to of cfg.to) {
+    let res;
+    if (file.url) {
+      res = await fetch(`${cfg.url}/waInstance${encodeURIComponent(cfg.id)}/sendFileByUrl/${encodeURIComponent(cfg.token)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chatId: `${to}@c.us`, urlFile: file.url, fileName: file.filename, caption: file.caption || '' }),
+        signal: AbortSignal.timeout(TIMEOUT),
+      });
+    } else {
+      const media = (process.env.GREENAPI_MEDIA_URL || (/\.api\.green-?api\.com/.test(cfg.url) ? cfg.url.replace('.api.', '.media.') : 'https://media.green-api.com')).replace(/\/$/, '');
+      const fd = new FormData();
+      fd.append('chatId', `${to}@c.us`);
+      fd.append('fileName', file.filename);
+      if (file.caption) fd.append('caption', file.caption);
+      fd.append('file', new Blob([file.buffer], { type: 'application/pdf' }), file.filename);
+      res = await fetch(`${media}/waInstance${encodeURIComponent(cfg.id)}/sendFileByUpload/${encodeURIComponent(cfg.token)}`, { method: 'POST', body: fd, signal: AbortSignal.timeout(30000) });
+    }
+    const raw = await res.text();
+    if (!res.ok) throw new Error(`Green-API (PDF, HTTP ${res.status}) : ${raw.slice(0, 160)}`);
+    out.push({ to, ok: true });
+  }
+  return out;
+}
+
 async function sendMeta(text) {
   const cfg = metaConfig();
   const base = process.env.META_WA_URL || 'https://graph.facebook.com/v21.0';
@@ -138,11 +167,17 @@ async function sendMeta(text) {
   return results;
 }
 
-async function sendWhatsApp(text) {
+// file (facultatif) : { buffer, filename, url, caption } — joint en document quand le fournisseur le permet
+async function sendWhatsApp(text, file) {
   const p = provider();
   if (!p) return { skipped: true, reason: 'Aucun fournisseur WhatsApp configuré' };
   const results = p === 'greenapi' ? await sendGreen(text) : p === 'callmebot' ? await sendCallMeBot(text) : await sendMeta(text);
-  return { provider: p, results };
+  let fileSent = false, fileError = null;
+  if (file && p === 'greenapi') {
+    try { await sendGreenFile(file); fileSent = true; }
+    catch (e) { fileError = e.message; console.error('✗ Envoi du PDF échoué :', e.message); }
+  }
+  return { provider: p, results, fileSent, fileError };
 }
 
 function status() {
@@ -159,7 +194,7 @@ function status() {
 const fmt = (n) => `${Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/ | /g, ' ')} CFA`;
 const MODES = { abidjan: 'Livraison Abidjan', retrait: 'Retrait en agence', interieur: 'Intérieur du pays' };
 
-function orderMessage(o, publicUrl) {
+function orderMessage(o, publicUrl, pdfUrl) {
   const lines = [
     `🛒 *Nouvelle commande ${o.ref}*`,
     `👤 ${o.customer_name} — ${o.phone}`,
@@ -172,7 +207,8 @@ function orderMessage(o, publicUrl) {
     `💰 *Total : ${fmt(o.total)}* (${o.items_count} article${o.items_count > 1 ? 's' : ''})`,
     o.deposit_required ? `💧 Acompte Wave : ${fmt(o.deposit_amount)} — ${o.wave_ref ? `réf. ${o.wave_ref} à vérifier` : 'pas encore payé'}` : '💵 Paiement à la livraison',
     o.notes ? `📝 ${o.notes}` : null,
-    publicUrl ? `\n🔗 ${publicUrl.replace(/\/$/, '')}/admin/#commande/${o.ref}` : null,
+    pdfUrl ? `\n📄 Récap PDF : ${pdfUrl}` : null,
+    publicUrl ? `${pdfUrl ? '' : '\n'}🔗 Admin : ${publicUrl.replace(/\/$/, '')}/admin/#commande/${o.ref}` : null,
   ];
   return lines.filter((l) => l !== null).join('\n');
 }

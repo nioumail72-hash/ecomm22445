@@ -240,7 +240,7 @@
         <div><h4 class="text-white font-extrabold uppercase tracking-wide border-l-4 border-bolt pl-3 mb-4">Service client</h4>
           <ul class="space-y-2.5">
             <li><a class="hover:text-bolt" href="/commande">Suivi de commande</a></li>
-            <li><a class="hover:text-bolt" href="/aide#livraison">Livraison Abidjan & intérieur</a></li>
+            <li><a class="hover:text-bolt" href="/aide#livraison">Livraison & délais</a></li>
             <li><a class="hover:text-bolt" href="/aide#paiement">Paiement à la livraison</a></li>
             <li><a class="hover:text-bolt" href="/aide#retours">Retours & garantie</a></li>
             <li><a class="hover:text-bolt" href="/aide">Questions fréquentes</a></li>
