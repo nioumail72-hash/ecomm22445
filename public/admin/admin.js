@@ -85,6 +85,7 @@
     commandes: ['Commandes', viewOrders],
     commande: ['Commande', viewOrder],
     categories: ['Catégories', viewCategories],
+    promos: ['Codes promo', viewPromos],
     reglages: ['Réglages & paiement', viewSettings],
   };
   async function route() {
@@ -397,6 +398,7 @@
               <div class="text-sm text-ink-600 whitespace-nowrap">${i.qty} × ${fmt(i.price)}</div><div class="font-bold text-sm w-28 text-right">${fmt(i.qty * i.price)}</div></div>`).join('')}</div>
             <div class="border-t border-ink-200 pt-3 mt-1 text-sm space-y-1 max-w-xs ml-auto">
               <div class="flex justify-between"><span>Sous-total (${o.items_count} art.)</span><b>${fmt(o.subtotal)}</b></div>
+              ${o.discount ? `<div class="flex justify-between text-emerald-700"><span>Code ${esc(o.promo_code)}</span><b>-${fmt(o.discount)}</b></div>` : ''}
               <div class="flex justify-between"><span>Livraison</span><b>${fmt(o.delivery_fee)}</b></div>
               <div class="flex justify-between text-base"><span class="font-bold">Total</span><b>${fmt(o.total)}</b></div>
               ${o.deposit_required ? `<div class="flex justify-between text-bolt-700"><span>Acompte Wave</span><b>${fmt(o.deposit_amount)}</b></div><div class="flex justify-between text-cobalt"><span>À encaisser à la livraison</span><b>${fmt(o.total - (o.deposit_status === 'valide' ? o.deposit_amount : 0))}</b></div>` : '<div class="flex justify-between text-cobalt"><span>À encaisser à la livraison</span><b>' + fmt(o.total) + '</b></div>'}
@@ -426,6 +428,10 @@
             <div class="grid grid-cols-2 gap-2 pt-1">
               <a href="tel:${esc(o.phone.replace(/\s/g, ''))}" class="border border-ink-200 hover:border-cobalt rounded-md h-10 flex items-center justify-center gap-1 font-bold"><span class="material-symbols-outlined text-lg">call</span>Appeler</a>
               <a href="${waLink(o.phone, msg)}" target="_blank" rel="noopener" class="bg-[#22C55E] text-white rounded-md h-10 flex items-center justify-center gap-1 font-bold"><span class="material-symbols-outlined text-lg">chat</span>WhatsApp</a>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-ink-100 text-xs">
+              <span class="flex items-center gap-1 ${o.notified ? 'text-emerald-700' : 'text-ink-500'}"><span class="material-symbols-outlined text-base">${o.notified ? 'notifications_active' : 'notifications_off'}</span>${o.notified ? 'Alerte WhatsApp envoyée' : 'Alerte WhatsApp non envoyée'}</span>
+              <button id="renotify" class="font-bold text-cobalt hover:underline">Renvoyer</button>
             </div></div>`)}
           ${card(`<form id="o-form" class="p-5 space-y-4">
             <h2 class="font-extrabold">Traitement</h2>
@@ -441,6 +447,10 @@
       await call(`/api/admin/orders/${encodeURIComponent(o.ref)}`, { method: 'PUT', body });
       toast(msgOk); refreshBadge(); viewOrder(o.ref);
     };
+    $('#renotify').addEventListener('click', async () => {
+      try { await call(`/api/admin/orders/${encodeURIComponent(o.ref)}/notify`, { method: 'POST' }); toast('Alerte WhatsApp envoyée ✓'); viewOrder(o.ref); }
+      catch (e) { toast(e.message, 'err'); }
+    });
     $('#o-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const f = e.target.elements;
@@ -498,11 +508,113 @@
     });
   }
 
+  // ---------- Codes promo ----------
+  async function viewPromos(editId) {
+    const list = await call('/api/admin/promos');
+    const today = new Date().toISOString().slice(0, 10);
+    const state = (p) => {
+      if (!p.active) return ['Désactivé', 'bg-ink-100 text-ink-500'];
+      if (p.expires_at && today > p.expires_at) return ['Expiré', 'bg-red-100 text-red-700'];
+      if (p.starts_at && today < p.starts_at) return ['Programmé', 'bg-cobalt-50 text-cobalt'];
+      if (p.max_uses != null && p.used_count >= p.max_uses) return ['Épuisé', 'bg-bolt-100 text-bolt-700'];
+      return ['Actif', 'bg-emerald-100 text-emerald-700'];
+    };
+    const remise = (p) => (p.type === 'fixed' ? `-${fmt(p.value)}` : `-${p.value}%${p.max_discount ? ` <span class="text-ink-400 text-xs">(max ${fmt(p.max_discount)})</span>` : ''}`);
+    const blank = { code: '', type: 'percent', value: 10, min_order: 0, max_discount: '', max_uses: '', starts_at: '', expires_at: '', active: 1, description: '' };
+    const editing = editId ? list.find((p) => String(p.id) === String(editId)) : null;
+    const p = editing || blank;
+    page.innerHTML = `
+      <div class="grid xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
+        ${card(`<div class="overflow-x-auto"><table class="w-full text-sm min-w-[720px]">
+          <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-4 py-3">CODE</th><th class="px-4 py-3">REMISE</th><th class="px-4 py-3">CONDITIONS</th><th class="px-4 py-3">UTILISATIONS</th><th class="px-4 py-3">STATUT</th><th class="px-4 py-3 text-right">ACTIONS</th></tr></thead>
+          <tbody class="divide-y divide-ink-100">${list.map((c) => `
+            <tr class="hover:bg-ink-50 ${editing && editing.id === c.id ? 'bg-cobalt-50' : ''}">
+              <td class="px-4 py-3"><span class="font-mono font-extrabold bg-bolt-50 border border-bolt-200 rounded px-2 py-1">${esc(c.code)}</span>${c.description ? `<div class="text-xs text-ink-500 mt-1.5 max-w-[240px]">${esc(c.description)}</div>` : ''}</td>
+              <td class="px-4 py-3 font-bold whitespace-nowrap">${remise(c)}</td>
+              <td class="px-4 py-3 text-xs text-ink-600">${c.min_order ? `Dès ${fmt(c.min_order)}<br>` : ''}${c.starts_at ? `Du ${c.starts_at} ` : ''}${c.expires_at ? `jusqu’au ${c.expires_at}` : c.starts_at ? '' : 'Sans date limite'}</td>
+              <td class="px-4 py-3"><b>${c.used_count}</b>${c.max_uses != null ? ` / ${c.max_uses}` : ''}<div class="text-[11px] text-ink-500">${fmt(c.total_discount)} offerts</div></td>
+              <td class="px-4 py-3">${pill(state(c))}</td>
+              <td class="px-4 py-3 text-right whitespace-nowrap">
+                <button data-toggle="${c.id}" class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1" title="${c.active ? 'Désactiver' : 'Activer'}">${c.active ? 'toggle_on' : 'toggle_off'}</button>
+                <a href="#promos/${c.id}" class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1" title="Modifier">edit</a>
+                <button data-del="${c.id}" class="material-symbols-outlined text-ink-400 hover:text-red-600 p-1" title="Supprimer">delete</button>
+              </td></tr>`).join('') || '<tr><td colspan="6" class="px-4 py-12 text-center text-ink-500">Aucun code promo. Créez le premier avec le formulaire.</td></tr>'}</tbody></table></div>`)}
+        ${card(`<form id="promo-form" class="p-5 space-y-4">
+          <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-bolt-700">confirmation_number</span>${editing ? `Modifier ${esc(editing.code)}` : 'Nouveau code promo'}</h2>
+          <div><label class="label">Code *</label><div class="flex gap-2"><input name="code" required value="${esc(p.code)}" class="field font-mono uppercase" placeholder="EX. TABASKI25"><button type="button" id="gen" class="shrink-0 border border-ink-200 rounded-md px-3 text-sm font-bold hover:border-cobalt" title="Générer">🎲</button></div></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="label">Type</label><select name="type" class="field"><option value="percent" ${p.type === 'percent' ? 'selected' : ''}>Pourcentage (%)</option><option value="fixed" ${p.type === 'fixed' ? 'selected' : ''}>Montant fixe (CFA)</option></select></div>
+            <div><label class="label">Valeur *</label><input name="value" type="number" min="1" required value="${esc(p.value)}" class="field"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="label">Achat minimum (CFA)</label><input name="min_order" type="number" min="0" value="${esc(p.min_order || '')}" class="field" placeholder="0"></div>
+            <div id="maxd"><label class="label">Remise max (CFA)</label><input name="max_discount" type="number" min="0" value="${esc(p.max_discount ?? '')}" class="field" placeholder="Illimitée"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="label">Début</label><input name="starts_at" type="date" value="${esc(p.starts_at || '')}" class="field"></div>
+            <div><label class="label">Fin</label><input name="expires_at" type="date" value="${esc(p.expires_at || '')}" class="field"></div>
+          </div>
+          <div><label class="label">Nombre max d'utilisations</label><input name="max_uses" type="number" min="1" value="${esc(p.max_uses ?? '')}" class="field" placeholder="Illimité"></div>
+          <div><label class="label">Description interne</label><input name="description" value="${esc(p.description || '')}" class="field" placeholder="Ex. Campagne Facebook novembre"></div>
+          <label class="flex items-center justify-between text-sm"><b>Actif</b><input type="checkbox" name="active" class="w-5 h-5 accent-cobalt" ${p.active ? 'checked' : ''}></label>
+          <div class="flex gap-2">
+            ${editing ? '<a href="#promos" class="px-4 h-11 rounded-md border border-ink-200 font-bold grid place-items-center">Annuler</a>' : ''}
+            <button class="flex-1 h-11 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold">${editing ? 'Enregistrer' : 'Créer le code'}</button>
+          </div>
+        </form>`)}
+      </div>`;
+    const form = $('#promo-form');
+    const syncType = () => $('#maxd').classList.toggle('opacity-40', form.elements.type.value === 'fixed');
+    form.elements.type.addEventListener('change', syncType); syncType();
+    $('#gen').addEventListener('click', () => {
+      const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      form.elements.code.value = 'FAB' + Array.from({ length: 5 }, () => a[Math.floor(Math.random() * a.length)]).join('');
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(form).entries());
+      body.active = form.elements.active.checked;
+      try {
+        if (editing) await call(`/api/admin/promos/${editing.id}`, { method: 'PUT', body });
+        else await call('/api/admin/promos', { method: 'POST', body });
+        toast(editing ? 'Code promo mis à jour ✓' : 'Code promo créé ✓');
+        if (editing) location.hash = 'promos'; else viewPromos();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+    page.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+      const c = list.find((x) => x.id == b.dataset.del);
+      if (!confirm(`Supprimer le code ${c.code} ?`)) return;
+      await call(`/api/admin/promos/${c.id}`, { method: 'DELETE' }); toast('Code supprimé'); location.hash === '#promos' ? viewPromos() : (location.hash = 'promos');
+    }));
+    page.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('click', async () => {
+      const c = list.find((x) => x.id == b.dataset.toggle);
+      await call(`/api/admin/promos/${c.id}`, { method: 'PUT', body: { ...c, active: !c.active } });
+      toast(c.active ? 'Code désactivé' : 'Code activé'); viewPromos(editId);
+    }));
+  }
+
   // ---------- Réglages ----------
   async function viewSettings() {
-    const s = await call('/api/admin/settings');
+    const [s, n] = await Promise.all([call('/api/admin/settings'), call('/api/admin/notifications')]);
     const f = (name, label, opts = {}) => `<div class="${opts.full ? 'sm:col-span-2' : ''}"><label class="label">${label}</label><input name="${name}" type="${opts.type || 'text'}" ${opts.type === 'number' ? 'min="0"' : ''} value="${esc(s[name] ?? '')}" class="field" placeholder="${esc(opts.ph || '')}">${opts.help ? `<p class="text-xs text-ink-500 mt-1">${opts.help}</p>` : ''}</div>`;
     page.innerHTML = `
+      <div class="max-w-4xl mb-6">${card(`<div class="p-5 md:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-[#22C55E]">notifications_active</span>Alertes WhatsApp des nouvelles commandes</h2>
+          ${n.configured ? pill([`Actif · ${n.provider === 'meta' ? 'WhatsApp Cloud API' : 'CallMeBot'}`, 'bg-emerald-100 text-emerald-700']) : pill(['Non configuré', 'bg-ink-100 text-ink-600'])}
+        </div>
+        ${n.configured
+          ? `<p class="text-sm text-ink-600 mt-2">Chaque nouvelle commande (et chaque acompte Wave déclaré) est envoyée sur WhatsApp à : <b>${n.recipients.map(esc).join(', ')}</b>.</p>
+             ${n.public_url ? '' : '<p class="text-xs text-bolt-700 mt-1">Astuce : définissez <code>PUBLIC_URL</code> pour inclure un lien direct vers la commande dans l’alerte.</p>'}
+             <button id="test-wa" type="button" class="mt-4 bg-[#22C55E] hover:brightness-95 text-white font-bold rounded-md px-4 h-10 flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">send</span>Envoyer un message de test</button>`
+          : `<p class="text-sm text-ink-600 mt-2">Pour recevoir chaque commande sur votre WhatsApp (gratuit avec CallMeBot) :</p>
+             <ol class="text-sm mt-2 space-y-1 list-decimal pl-5">
+               <li>Ajoutez le numéro <b>+34 644 51 95 23</b> à vos contacts WhatsApp (nom : CallMeBot).</li>
+               <li>Envoyez-lui le message : <code class="bg-ink-100 px-1 rounded">I allow callmebot to send me messages</code></li>
+               <li>Vous recevez une <b>apikey</b>. Ajoutez sur votre hébergeur les variables <code class="bg-ink-100 px-1 rounded">CALLMEBOT_PHONE</code> (ex. +2250788008600) et <code class="bg-ink-100 px-1 rounded">CALLMEBOT_APIKEY</code>, puis redémarrez.</li>
+             </ol>
+             <p class="text-xs text-ink-500 mt-2">Alternative officielle : WhatsApp Cloud API de Meta (voir le guide DEPLOIEMENT.md).</p>`}
+      </div>`)}</div>
       <form id="s-form" class="space-y-6 max-w-4xl">
         ${card(`<div class="p-5 md:p-6">
           <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined icon-fill text-[#1DC3F0]">water_drop</span>Paiement & acompte Wave</h2>
@@ -535,6 +647,13 @@
           </div></div>`)}
         <div class="flex justify-end"><button class="h-12 px-8 rounded-md bg-cobalt hover:bg-cobalt-700 text-white font-extrabold flex items-center gap-2"><span class="material-symbols-outlined">save</span>Enregistrer les réglages</button></div>
       </form>`;
+    const t = $('#test-wa');
+    if (t) t.addEventListener('click', async () => {
+      t.disabled = true;
+      try { await call('/api/admin/notifications/test', { method: 'POST' }); toast('Message de test envoyé ✓ Vérifiez votre WhatsApp.'); }
+      catch (e) { toast(e.message, 'err'); }
+      finally { t.disabled = false; }
+    });
     $('#s-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       await call('/api/admin/settings', { method: 'PUT', body: Object.fromEntries(new FormData(e.target).entries()) });

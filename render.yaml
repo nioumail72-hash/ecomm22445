@@ -1,0 +1,29 @@
+# Déploiement « Blueprint » sur Render : https://render.com
+services:
+  - type: web
+    name: fab-boutique
+    runtime: node
+    plan: starter            # le disque persistant nécessite un plan payant
+    region: frankfurt
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATA_DIR
+        value: /var/data
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ADMIN_PASSWORD
+        sync: false          # à saisir dans le tableau de bord Render
+      - key: PUBLIC_URL
+        sync: false
+      - key: CALLMEBOT_PHONE
+        sync: false
+      - key: CALLMEBOT_APIKEY
+        sync: false
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
