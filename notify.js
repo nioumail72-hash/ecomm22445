@@ -1,13 +1,36 @@
 /*
  * Alertes WhatsApp pour le propriétaire de la boutique.
  *
- * Deux fournisseurs possibles (configurés par variables d'environnement) :
- *  1. CallMeBot (gratuit, le plus simple)  → CALLMEBOT_PHONE + CALLMEBOT_APIKEY
+ * Fournisseurs possibles (configurés par variables d'environnement) :
+ *  1. Green-API (recommandé, fiable)     → GREENAPI_ID_INSTANCE + GREENAPI_API_TOKEN + GREENAPI_TO
+ *     (+ GREENAPI_URL si la console Green-API indique une adresse d'API spécifique)
+ *  2. CallMeBot (gratuit, simple)         → CALLMEBOT_PHONE + CALLMEBOT_APIKEY
  *     (ou plusieurs destinataires : CALLMEBOT_RECIPIENTS="2250700000000:clé1,2250500000000:clé2")
- *  2. WhatsApp Cloud API de Meta (officiel) → META_WA_TOKEN + META_WA_PHONE_ID + META_WA_TO
+ *  3. WhatsApp Cloud API de Meta (officiel) → META_WA_TOKEN + META_WA_PHONE_ID + META_WA_TO
  *     (+ META_WA_TEMPLATE / META_WA_LANG pour envoyer via un modèle approuvé)
+ * WHATSAPP_PROVIDER=greenapi|callmebot|meta|none permet de forcer le choix.
  */
-const TIMEOUT = 10000;
+const TIMEOUT = 15000;
+const LABELS = { greenapi: 'Green-API', callmebot: 'CallMeBot', meta: 'WhatsApp Cloud API' };
+
+// Normalise un numéro ivoirien/international : "07 88 00 86 00" → "2250788008600"
+function intl(phone) {
+  let d = String(phone || '').replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.length === 10 && d.startsWith('0')) d = '225' + d;
+  return d;
+}
+
+function greenConfig() {
+  const { GREENAPI_ID_INSTANCE, GREENAPI_API_TOKEN, GREENAPI_TO } = process.env;
+  if (!GREENAPI_ID_INSTANCE || !GREENAPI_API_TOKEN || !GREENAPI_TO) return null;
+  return {
+    id: GREENAPI_ID_INSTANCE.trim(),
+    token: GREENAPI_API_TOKEN.trim(),
+    to: GREENAPI_TO.split(',').map(intl).filter(Boolean),
+    url: (process.env.GREENAPI_URL || 'https://api.green-api.com').trim().replace(/\/$/, ''),
+  };
+}
 
 function callmebotRecipients() {
   const list = [];
@@ -20,7 +43,7 @@ function callmebotRecipients() {
   if (process.env.CALLMEBOT_PHONE && process.env.CALLMEBOT_APIKEY) {
     list.push({ phone: process.env.CALLMEBOT_PHONE.trim(), apikey: process.env.CALLMEBOT_APIKEY.trim() });
   }
-  return list;
+  return list.map((r) => ({ phone: '+' + intl(r.phone), apikey: r.apikey }));
 }
 
 function metaConfig() {
@@ -38,6 +61,7 @@ function metaConfig() {
 function provider() {
   const forced = (process.env.WHATSAPP_PROVIDER || '').toLowerCase();
   if (forced === 'none') return null;
+  if ((forced === 'greenapi' || !forced) && greenConfig()) return 'greenapi';
   if ((forced === 'callmebot' || !forced) && callmebotRecipients().length) return 'callmebot';
   if ((forced === 'meta' || !forced) && metaConfig()) return 'meta';
   return null;
@@ -47,13 +71,45 @@ async function sendCallMeBot(text) {
   const base = process.env.CALLMEBOT_URL || 'https://api.callmebot.com/whatsapp.php';
   const results = [];
   for (const r of callmebotRecipients()) {
-    const url = `${base}?phone=${encodeURIComponent(r.phone.replace(/[^\d+]/g, ''))}&text=${encodeURIComponent(text)}&apikey=${encodeURIComponent(r.apikey)}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT) });
-    const reply = (await res.text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    // CallMeBot peut répondre 200 même en cas d'erreur : on inspecte aussi le contenu
-    const ok = res.ok && !/error|invalid|not active|wrong|incorrect/i.test(reply);
-    if (!ok) throw new Error(`CallMeBot (${r.phone}) : ${reply.slice(0, 200) || res.status}`);
+    const url = `${base}?phone=${encodeURIComponent(r.phone)}&text=${encodeURIComponent(text)}&apikey=${encodeURIComponent(r.apikey)}`;
+    let res;
+    try { res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT) }); }
+    catch (e) { throw new Error(`CallMeBot injoignable (${e.name === 'TimeoutError' ? 'délai dépassé' : e.message}). Le service est peut-être saturé : réessayez ou utilisez Green-API.`); }
+    // On ne garde que le texte visible (sans scripts ni styles) de la page renvoyée
+    const reply = (await res.text())
+      .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+    // CallMeBot répond souvent 200 même en cas d'erreur : succès seulement si le message est « queued / sent »
+    const ok = res.ok && /queued|will receive|message sent|sent to/i.test(reply) && !/apikey is invalid|invalid api ?key|not (been )?activated/i.test(reply);
+    if (!ok) throw new Error(`CallMeBot (${r.phone}) a répondu : « ${reply.slice(0, 220) || 'HTTP ' + res.status} »`);
     results.push({ to: r.phone, ok, status: res.status });
+  }
+  return results;
+}
+
+async function sendGreen(text) {
+  const cfg = greenConfig();
+  const results = [];
+  for (const to of cfg.to) {
+    let res;
+    try {
+      res = await fetch(`${cfg.url}/waInstance${encodeURIComponent(cfg.id)}/sendMessage/${encodeURIComponent(cfg.token)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chatId: `${to}@c.us`, message: text.slice(0, 4000) }),
+        signal: AbortSignal.timeout(TIMEOUT),
+      });
+    } catch (e) { throw new Error(`Green-API injoignable : ${e.message}`); }
+    const raw = await res.text();
+    let body = {};
+    try { body = JSON.parse(raw); } catch { /* */ }
+    if (!res.ok || !body.idMessage) {
+      const hint = res.status === 401 || res.status === 403 ? ' — vérifiez idInstance / apiTokenInstance'
+        : res.status === 466 ? ' — limite du plan gratuit atteinte (contacts autorisés)'
+        : res.status === 404 ? ' — vérifiez GREENAPI_URL (adresse « apiUrl » de votre console)' : '';
+      throw new Error(`Green-API (HTTP ${res.status})${hint} : ${(body.message || raw || '').toString().slice(0, 200)}`);
+    }
+    results.push({ to, ok: true, id: body.idMessage });
   }
   return results;
 }
@@ -85,7 +141,7 @@ async function sendMeta(text) {
 async function sendWhatsApp(text) {
   const p = provider();
   if (!p) return { skipped: true, reason: 'Aucun fournisseur WhatsApp configuré' };
-  const results = p === 'callmebot' ? await sendCallMeBot(text) : await sendMeta(text);
+  const results = p === 'greenapi' ? await sendGreen(text) : p === 'callmebot' ? await sendCallMeBot(text) : await sendMeta(text);
   return { provider: p, results };
 }
 
@@ -93,8 +149,9 @@ function status() {
   const p = provider();
   return {
     provider: p,
+    label: p ? LABELS[p] : null,
     configured: !!p,
-    recipients: p === 'callmebot' ? callmebotRecipients().map((r) => r.phone) : p === 'meta' ? metaConfig().to : [],
+    recipients: p === 'greenapi' ? greenConfig().to.map((t) => '+' + t) : p === 'callmebot' ? callmebotRecipients().map((r) => r.phone) : p === 'meta' ? metaConfig().to : [],
     template: p === 'meta' ? metaConfig().template || null : null,
   };
 }

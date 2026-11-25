@@ -601,18 +601,26 @@
       <div class="max-w-4xl mb-6">${card(`<div class="p-5 md:p-6">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-[#22C55E]">notifications_active</span>Alertes WhatsApp des nouvelles commandes</h2>
-          ${n.configured ? pill([`Actif · ${n.provider === 'meta' ? 'WhatsApp Cloud API' : 'CallMeBot'}`, 'bg-emerald-100 text-emerald-700']) : pill(['Non configuré', 'bg-ink-100 text-ink-600'])}
+          ${n.configured ? pill([`Actif · ${esc(n.label || n.provider)}`, 'bg-emerald-100 text-emerald-700']) : pill(['Non configuré', 'bg-ink-100 text-ink-600'])}
         </div>
         ${n.configured
           ? `<p class="text-sm text-ink-600 mt-2">Chaque nouvelle commande (et chaque acompte Wave déclaré) est envoyée sur WhatsApp à : <b>${n.recipients.map(esc).join(', ')}</b>.</p>
              ${n.public_url ? '' : '<p class="text-xs text-bolt-700 mt-1">Astuce : définissez <code>PUBLIC_URL</code> pour inclure un lien direct vers la commande dans l’alerte.</p>'}
              <button id="test-wa" type="button" class="mt-4 bg-[#22C55E] hover:brightness-95 text-white font-bold rounded-md px-4 h-10 flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">send</span>Envoyer un message de test</button>`
-          : `<p class="text-sm text-ink-600 mt-2">Pour recevoir chaque commande sur votre WhatsApp (gratuit avec CallMeBot) :</p>
-             <ol class="text-sm mt-2 space-y-1 list-decimal pl-5">
-               <li>Ajoutez le numéro <b>+34 644 51 95 23</b> à vos contacts WhatsApp (nom : CallMeBot).</li>
-               <li>Envoyez-lui le message : <code class="bg-ink-100 px-1 rounded">I allow callmebot to send me messages</code></li>
-               <li>Vous recevez une <b>apikey</b>. Ajoutez sur votre hébergeur les variables <code class="bg-ink-100 px-1 rounded">CALLMEBOT_PHONE</code> (ex. +2250788008600) et <code class="bg-ink-100 px-1 rounded">CALLMEBOT_APIKEY</code>, puis redémarrez.</li>
-             </ol>
+          : `<p class="text-sm text-ink-600 mt-2">Pour recevoir chaque commande sur votre WhatsApp, configurez un des services ci-dessous (variables à ajouter chez l'hébergeur, puis redémarrer) :</p>
+             <div class="grid md:grid-cols-2 gap-3 mt-3 text-sm">
+               <div class="rounded-lg border-2 border-emerald-200 bg-emerald-50/50 p-4"><div class="font-extrabold flex items-center gap-2">Green-API ${pill(['Recommandé', 'bg-emerald-100 text-emerald-700'])}</div>
+                 <ol class="list-decimal pl-5 mt-2 space-y-1 text-[13px]">
+                   <li>Créez un compte sur <a class="text-cobalt underline" href="https://green-api.com/en" target="_blank" rel="noopener">green-api.com</a> et une instance (plan « Developer » gratuit).</li>
+                   <li>Scannez le QR code avec <b>un WhatsApp secondaire</b> (Appareils connectés) : c'est lui qui enverra les alertes.</li>
+                   <li>Ajoutez <code class="bg-white px-1 rounded">GREENAPI_ID_INSTANCE</code>, <code class="bg-white px-1 rounded">GREENAPI_API_TOKEN</code>, <code class="bg-white px-1 rounded">GREENAPI_TO</code> (votre numéro qui reçoit) et, si indiqué dans la console, <code class="bg-white px-1 rounded">GREENAPI_URL</code>.</li>
+                 </ol></div>
+               <div class="rounded-lg border border-ink-200 p-4"><div class="font-extrabold">CallMeBot <span class="text-xs font-normal text-ink-500">(gratuit, parfois instable)</span></div>
+                 <ol class="list-decimal pl-5 mt-2 space-y-1 text-[13px]">
+                   <li>Récupérez le numéro du bot sur <a class="text-cobalt underline" href="https://www.callmebot.com/blog/free-api-whatsapp-messages/" target="_blank" rel="noopener">callmebot.com</a> et envoyez-lui <code class="bg-ink-100 px-1 rounded">I allow callmebot to send me messages</code>.</li>
+                   <li>Ajoutez <code class="bg-ink-100 px-1 rounded">CALLMEBOT_PHONE</code> (le numéro qui a envoyé le message) et <code class="bg-ink-100 px-1 rounded">CALLMEBOT_APIKEY</code>.</li>
+                 </ol></div>
+             </div>
              <p class="text-xs text-ink-500 mt-2">Alternative officielle : WhatsApp Cloud API de Meta (voir le guide DEPLOIEMENT.md).</p>`}
       </div>`)}</div>
       <form id="s-form" class="space-y-6 max-w-4xl">

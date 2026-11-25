@@ -32,7 +32,7 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 
 **Alertes WhatsApp**
 - Un message WhatsApp est envoyé au propriétaire à chaque nouvelle commande (client, adresse, articles, total, code promo, acompte, lien vers la commande) et à chaque acompte Wave déclaré par un client
-- Envoi via CallMeBot (gratuit) ou l'API officielle WhatsApp Cloud de Meta ; configuration dans [DEPLOIEMENT.md](DEPLOIEMENT.md)
+- Envoi via Green-API (recommandé), CallMeBot (gratuit) ou l'API officielle WhatsApp Cloud de Meta ; configuration dans [DEPLOIEMENT.md](DEPLOIEMENT.md)
 - Bouton « Envoyer un message de test » dans les réglages, bouton « Renvoyer » sur chaque commande
 - Sur la page de confirmation, le client peut aussi envoyer sa commande sur le WhatsApp de la boutique en un clic
 
@@ -77,7 +77,7 @@ Le dépôt contient déjà la configuration nécessaire : `Dockerfile`, `railway
 
 ```
 server.js          API (publique + admin) et serveur de fichiers
-notify.js          Alertes WhatsApp (CallMeBot / WhatsApp Cloud API)
+notify.js          Alertes WhatsApp (Green-API / CallMeBot / WhatsApp Cloud API)
 db.js              Schéma SQLite, réglages par défaut, données de démo
 seed-data.js       Produits de démonstration
 public/

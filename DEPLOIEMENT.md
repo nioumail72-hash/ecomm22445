@@ -59,25 +59,44 @@ Placez ensuite Nginx devant (proxy vers le port 3000) et activez le HTTPS avec C
 
 ## Alertes WhatsApp à chaque commande
 
-### Avec CallMeBot (gratuit, 2 minutes)
-1. Enregistrez le numéro **+34 644 51 95 23** dans les contacts de **votre** téléphone. Vérifiez que ce numéro est toujours valable sur https://www.callmebot.com/blog/free-api-whatsapp-messages/.
-2. Envoyez-lui sur WhatsApp le message : `I allow callmebot to send me messages`
-3. Vous recevez en réponse une **apikey**, par exemple `123456`.
-4. Renseignez `CALLMEBOT_PHONE` (votre numéro avec `+225`) et `CALLMEBOT_APIKEY` chez l'hébergeur, puis redéployez.
-5. Dans l'admin, ouvrez **Réglages & paiement** et cliquez sur **Envoyer un message de test**.
+Vous recevez un message à chaque nouvelle commande (client, adresse, articles, code promo, total, acompte, lien vers la commande) et à chaque acompte Wave déclaré par un client.
+Si l'envoi échoue, la commande est tout de même enregistrée. Le bouton « Renvoyer » de la fiche commande permet de relancer l'alerte.
 
-Pour prévenir **plusieurs personnes**, chacune refait les étapes 1 à 3. Utilisez ensuite une seule variable :
-`CALLMEBOT_RECIPIENTS=2250788008600:123456,2250575407540:654321`
+Trois services sont possibles. Choisissez-en **un** et ajoutez ses variables chez l'hébergeur, puis redéployez. Ensuite, dans l'admin, ouvrez **Réglages & paiement** et cliquez sur **Envoyer un message de test**. En cas d'échec, le message d'erreur exact s'affiche.
 
-Vous recevrez :
-- à chaque nouvelle commande : client, adresse, articles, code promo, total, acompte Wave et lien direct vers la commande ;
-- à chaque acompte Wave déclaré par un client : la référence de transaction à vérifier.
+### Option 1 : Green-API (recommandé, fiable)
+Green-API envoie les messages depuis **un compte WhatsApp que vous reliez par QR code**, comme WhatsApp Web.
 
-Si une alerte échoue, la commande est tout de même enregistrée. Vous pourrez la renvoyer depuis la fiche commande (bouton « Renvoyer »).
+1. Créez un compte sur **https://green-api.com/en**, puis créez une **instance** (le plan « Developer » est gratuit).
+2. Dans la console de l'instance, scannez le QR code depuis WhatsApp : **Paramètres → Appareils connectés → Connecter un appareil**.
+   💡 Le mieux est d'utiliser **un numéro WhatsApp secondaire** (une 2e puce, ou WhatsApp Business sur un autre numéro) : ce numéro enverra les alertes à votre numéro principal.
+3. Copiez depuis la console **idInstance**, **apiTokenInstance** et, s'il est affiché, **apiUrl**.
+4. Variables à ajouter :
 
-### Avec l'API officielle WhatsApp Cloud de Meta (plus robuste, plus long à configurer)
-Il faut un compte Meta Business, un numéro dédié et, pour les messages envoyés en premier par l'entreprise, un **modèle de message approuvé** avec une variable `{{1}}`. Renseignez ensuite :
-`META_WA_TOKEN`, `META_WA_PHONE_ID`, `META_WA_TO` (vos numéros), `META_WA_TEMPLATE` (nom du modèle) et `META_WA_LANG` (`fr`).
+   | Variable | Exemple |
+   |---|---|
+   | `GREENAPI_ID_INSTANCE` | `7103123456` |
+   | `GREENAPI_API_TOKEN` | `d75b3a66374942c5b3c019c698abc2067e151558acbd412345` |
+   | `GREENAPI_TO` | `0788008600` (numéro qui **reçoit** les alertes ; plusieurs séparés par des virgules) |
+   | `GREENAPI_URL` | l'**apiUrl** de la console, ex. `https://7103.api.greenapi.com` (sinon `https://api.green-api.com` par défaut) |
+
+Le plan gratuit limite le nombre de contacts auxquels on peut écrire, ce qui suffit pour quelques numéros d'alerte. Vérifiez les conditions à jour sur leur site.
+
+### Option 2 : CallMeBot (gratuit, mais parfois instable)
+1. Sur **https://www.callmebot.com/blog/free-api-whatsapp-messages/**, récupérez le **numéro actuel du bot** (il change de temps en temps) et enregistrez-le dans vos contacts.
+2. Depuis **votre** WhatsApp, envoyez-lui : `I allow callmebot to send me messages`
+3. Attendez la réponse contenant votre **apikey**. Elle peut prendre quelques minutes ; si rien n'arrive, réessayez plus tard ou passez à Green-API.
+4. Variables : `CALLMEBOT_PHONE` = **le numéro qui a envoyé le message** (ex. `+2250788008600` ; le format `07 88 00 86 00` est aussi accepté) et `CALLMEBOT_APIKEY` = la clé reçue.
+
+Problèmes fréquents avec CallMeBot :
+- **« APIKey is invalid »** : la clé ne correspond pas au numéro. Utilisez exactement le numéro qui a envoyé le message d'activation.
+- **Le bot ne répond pas** : le service est saturé ou le numéro du bot a changé. Vérifiez le numéro sur leur page, ou utilisez Green-API.
+- **« injoignable / délai dépassé »** : le service est momentanément indisponible.
+
+### Option 3 : API officielle WhatsApp Cloud de Meta
+Il faut un compte Meta Business, un numéro dédié et un **modèle de message approuvé** avec une variable `{{1}}`. Variables : `META_WA_TOKEN`, `META_WA_PHONE_ID`, `META_WA_TO`, `META_WA_TEMPLATE`, `META_WA_LANG` (`fr`).
+
+Si plusieurs services sont configurés, l'ordre de priorité est Green-API, puis CallMeBot, puis Meta. `WHATSAPP_PROVIDER=greenapi|callmebot|meta` permet de forcer le choix.
 
 ---
 
