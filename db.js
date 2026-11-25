@@ -150,7 +150,7 @@ const DEFAULT_SETTINGS = {
   pickup_address: 'Angré 8ème tranche ou Treichville VGE',
   enable_retrait: '0', // « Retrait en agence » désactivé par défaut
   enable_interieur: '0', // « Intérieur du pays » désactivé par défaut
-  banner_image: require('./seed-data').banner,
+  banner_image: '/assets/products/xiaomi-17-pro-1.webp',
 };
 
 const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
@@ -232,4 +232,42 @@ function migrateCatalogV2() {
   return report;
 }
 
-module.exports = { db, getSettings, slugify, uniqueSlug, seedIfEmpty, migrateCatalogV2, DATA_DIR };
+/*
+ * Migration « catalogue v3 » (une seule fois) : import du catalogue Xiaomi fourni à la boutique
+ * (catalog/xiaomi.json, prix déjà majorés de 5 000 FCFA, photos dans public/assets/products).
+ * Les produits dont la référence existe déjà ne sont pas touchés.
+ */
+function migrateCatalogV3() {
+  const done = db.prepare("SELECT value FROM settings WHERE key = 'catalog_version'").get();
+  if (!done || Number(done.value) >= 3) return null;
+  const file = path.join(__dirname, 'catalog', 'xiaomi.json');
+  if (!fs.existsSync(file)) return null;
+  const items = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const seed = require('./seed-data');
+  const report = { added: 0, skipped: 0 };
+  db.transaction(() => {
+    seed.categories.forEach((c, i) => {
+      const ex = db.prepare('SELECT id FROM categories WHERE slug = ?').get(c.slug);
+      if (!ex) db.prepare('INSERT INTO categories (name, slug, icon, position) VALUES (?, ?, ?, ?)').run(c.name, c.slug, c.icon, i);
+    });
+    const catId = (slug) => (db.prepare('SELECT id FROM categories WHERE slug = ?').get(slug) || {}).id || null;
+    const exists = db.prepare('SELECT 1 FROM products WHERE sku = ?');
+    const ins = db.prepare(`INSERT INTO products (name, slug, sku, brand, category_id, price, old_price, stock, description, specs, images, featured, is_new, active, rating)
+      VALUES (@name, @slug, @sku, @brand, @category_id, @price, @old_price, @stock, @description, @specs, @images, @featured, @is_new, @active, @rating)`);
+    for (const p of items) {
+      if (exists.get(p.sku)) { report.skipped++; continue; }
+      ins.run({
+        name: p.name, slug: uniqueSlug('products', p.name), sku: p.sku, brand: p.brand, category_id: catId(p.category),
+        price: p.price, old_price: p.old_price || null, stock: p.stock, description: p.description, specs: p.specs,
+        images: JSON.stringify(p.images || []), featured: p.featured ? 1 : 0, is_new: p.is_new ? 1 : 0, active: p.active ? 1 : 0, rating: p.rating || 5,
+      });
+      report.added++;
+    }
+    // Bannière : remplace l'ancienne image de démonstration (ordinateur) par un smartphone du catalogue
+    db.prepare("UPDATE settings SET value = '/assets/products/xiaomi-17-pro-1.webp' WHERE key = 'banner_image' AND value = ?").run(seed.banner);
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('catalog_version', '3')").run();
+  })();
+  return report;
+}
+
+module.exports = { db, getSettings, slugify, uniqueSlug, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, DATA_DIR };

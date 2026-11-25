@@ -9,6 +9,7 @@ module.exports = {
     { name: 'Caméras connectées', slug: 'cameras-connectees', icon: 'videocam' },
     { name: 'Accessoires', slug: 'accessoires', icon: 'cable' },
     { name: 'Maison intelligente', slug: 'maison-intelligente', icon: 'home_iot_device' },
+    { name: 'Style de vie', slug: 'style-de-vie', icon: 'electric_scooter' },
   ],
   // Anciennes données de démonstration (supprimées automatiquement par la migration du catalogue)
   legacyDemoSkus: ["FC27_PS5","OLA_SWITCH","M15_STICK","REPETEUR_N300","PS5_SLIM_STD","SMART_CAMERA_C3","NITRAM_AVR_1050","CMF_BUDS_PRO2","GTA6_XBOX","REMARKABLE_PRO","LG_DUALCOOL_2CV","OSMO_POCKET3","DJI_MIC2","OSMO_MOBILE8","BRODU_BT5","YESIDO_220W","BOSE_SL_MICRO","TV_4K_55","WATCH_AMOLED","FAN_RECH","FRIGO_2P","LAPTOP_14"],

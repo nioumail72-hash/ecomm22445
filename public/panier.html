@@ -207,22 +207,22 @@
     document.getElementById('modes').addEventListener('change', (e) => { if (e.target.name === 'delivery_mode') { mode = e.target.value; renderModes(); refresh(); } });
 
     const renderLines = () => {
-      const items = cart.read();
+      const items = cart.normalize(cart.read());
       document.getElementById('lines').innerHTML = items.map((i) => `
         <div class="flex gap-3 md:gap-4 border border-ink-200 rounded-lg p-3">
           <a href="/produit?slug=${encodeURIComponent(i.slug)}" class="w-20 h-20 md:w-24 md:h-24 shrink-0 bg-white border border-ink-100 rounded-md p-1.5">${FAB.img(i.image, i.name, 'w-full h-full object-contain')}</a>
           <div class="flex-1 min-w-0">
             <div class="flex justify-between gap-3">
-              <a href="/produit?slug=${encodeURIComponent(i.slug)}" class="font-semibold text-sm md:text-[15px] leading-snug line-clamp-2 hover:text-cobalt">${esc(i.name)}</a>
+              <a href="/produit?slug=${encodeURIComponent(i.slug)}" class="font-semibold text-sm md:text-[15px] leading-snug line-clamp-2 hover:text-cobalt">${esc(i.name)}${i.variant ? `<span class="block text-xs font-bold text-cobalt mt-0.5">${esc(i.variant)}</span>` : ''}</a>
               <div class="text-right shrink-0"><div class="font-extrabold">${fmt(i.price * i.qty)}</div>${i.qty > 1 ? `<div class="text-[11px] text-ink-500">${fmt(i.price)} / unité</div>` : ''}</div>
             </div>
             <div class="flex items-center justify-between mt-3">
               <div class="flex items-center border border-ink-200 rounded-md h-9">
-                <button type="button" data-dec="${i.id}" class="w-9 h-full font-bold hover:bg-ink-50" aria-label="Moins">−</button>
-                <input data-qty="${i.id}" type="number" min="1" value="${i.qty}" class="w-12 text-center font-bold text-sm outline-none" aria-label="Quantité">
-                <button type="button" data-inc="${i.id}" class="w-9 h-full font-bold hover:bg-ink-50" aria-label="Plus">+</button>
+                <button type="button" data-dec="${esc(i.key)}" class="w-9 h-full font-bold hover:bg-ink-50" aria-label="Moins">−</button>
+                <input data-qty="${esc(i.key)}" type="number" min="1" value="${i.qty}" class="w-12 text-center font-bold text-sm outline-none" aria-label="Quantité">
+                <button type="button" data-inc="${esc(i.key)}" class="w-9 h-full font-bold hover:bg-ink-50" aria-label="Plus">+</button>
               </div>
-              <button type="button" data-del="${i.id}" class="text-ink-400 hover:text-red-600 flex items-center gap-1 text-xs font-semibold"><span class="material-symbols-outlined text-lg">delete</span><span class="hidden sm:inline">Retirer</span></button>
+              <button type="button" data-del="${esc(i.key)}" class="text-ink-400 hover:text-red-600 flex items-center gap-1 text-xs font-semibold"><span class="material-symbols-outlined text-lg">delete</span><span class="hidden sm:inline">Retirer</span></button>
             </div>
           </div>
         </div>`).join('');
@@ -230,15 +230,15 @@
 
     document.getElementById('lines').addEventListener('click', (e) => {
       const t = e.target.closest('button'); if (!t) return;
-      const items = cart.read();
-      const id = Number(t.dataset.dec || t.dataset.inc || t.dataset.del);
-      const line = items.find((i) => i.id === id); if (!line) return;
-      if (t.dataset.del) cart.remove(id);
-      else if (t.dataset.dec) { if (line.qty > 1) cart.setQty(id, line.qty - 1); }
-      else cart.setQty(id, line.qty + 1);
+      const items = cart.normalize(cart.read());
+      const key = t.dataset.dec || t.dataset.inc || t.dataset.del;
+      const line = items.find((i) => i.key === key); if (!line) return;
+      if (t.dataset.del) cart.remove(key);
+      else if (t.dataset.dec) { if (line.qty > 1) cart.setQty(key, line.qty - 1); }
+      else cart.setQty(key, line.qty + 1);
     });
     document.getElementById('lines').addEventListener('change', (e) => {
-      if (e.target.dataset.qty) cart.setQty(Number(e.target.dataset.qty), parseInt(e.target.value, 10) || 1);
+      if (e.target.dataset.qty) cart.setQty(e.target.dataset.qty, parseInt(e.target.value, 10) || 1);
     });
 
     let seq = 0;
@@ -257,7 +257,7 @@
       const my = ++seq;
       const errBox = document.getElementById('error');
       try {
-        const q = await api('/api/cart/quote', { method: 'POST', body: { items: items.map((i) => ({ id: i.id, qty: i.qty })), delivery_mode: mode, promo_code: promoCode } });
+        const q = await api('/api/cart/quote', { method: 'POST', body: { items: cart.payload(), delivery_mode: mode, promo_code: promoCode } });
         if (my !== seq) return;
         quote = q;
         errBox.classList.add('hidden');
@@ -318,7 +318,7 @@
       const btn = document.getElementById('submit');
       btn.disabled = true;
       try {
-        const res = await api('/api/orders', { method: 'POST', body: { ...data, delivery_mode: mode, promo_code: quote && quote.promo ? quote.promo.code : '', items: cart.read().map((i) => ({ id: i.id, qty: i.qty })) } });
+        const res = await api('/api/orders', { method: 'POST', body: { ...data, delivery_mode: mode, promo_code: quote && quote.promo ? quote.promo.code : '', items: cart.payload() } });
         try {
           localStorage.setItem('fab_customer', JSON.stringify({ customer_name: data.customer_name, phone: data.phone, city: data.city, address: data.address, delivery_mode: mode }));
           const hist = JSON.parse(localStorage.getItem('fab_orders') || '[]');

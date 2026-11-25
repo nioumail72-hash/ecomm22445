@@ -57,22 +57,27 @@
       try { localStorage.setItem(CART_KEY, JSON.stringify(items)); } catch { /* stockage indisponible */ }
       document.dispatchEvent(new CustomEvent('cart:change'));
     },
-    add(p, qty = 1) {
-      const items = Cart.read();
-      const line = items.find((i) => i.id === p.id);
+    // Une ligne = un produit + une variante (ex. couleur) ; « key » identifie la ligne
+    keyOf: (id, variant) => `${id}|${variant || ''}`,
+    normalize(items) { return items.map((i) => ({ ...i, key: i.key || Cart.keyOf(i.id, i.variant) })); },
+    add(p, qty = 1, variant = '') {
+      const items = Cart.normalize(Cart.read());
+      const key = Cart.keyOf(p.id, variant);
+      const line = items.find((i) => i.key === key);
       const max = Number.isFinite(p.stock) ? p.stock : 999;
       if (line) line.qty = Math.min(line.qty + qty, max);
-      else items.push({ id: p.id, slug: p.slug, name: p.name, price: p.price, old_price: p.old_price, image: (p.images && p.images[0]) || p.image || '', qty: Math.min(qty, max), stock: p.stock });
+      else items.push({ key, id: p.id, variant: variant || '', slug: p.slug, name: p.name, price: p.price, old_price: p.old_price, image: (p.images && p.images[0]) || p.image || '', qty: Math.min(qty, max), stock: p.stock });
       Cart.write(items);
     },
-    setQty(id, qty) {
-      const items = Cart.read();
-      const line = items.find((i) => i.id === id);
+    setQty(key, qty) {
+      const items = Cart.normalize(Cart.read());
+      const line = items.find((i) => i.key === key);
       if (!line) return;
       line.qty = Math.max(1, Math.min(qty, line.stock ?? 999));
       Cart.write(items);
     },
-    remove(id) { Cart.write(Cart.read().filter((i) => i.id !== id)); },
+    remove(key) { Cart.write(Cart.normalize(Cart.read()).filter((i) => i.key !== key)); },
+    payload() { return Cart.read().map((i) => ({ id: i.id, qty: i.qty, variant: i.variant || '' })); },
     clear() { Cart.write([]); },
     count() { return Cart.read().reduce((s, i) => s + i.qty, 0); },
     total() { return Cart.read().reduce((s, i) => s + i.qty * i.price, 0); },

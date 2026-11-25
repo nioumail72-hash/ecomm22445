@@ -50,6 +50,11 @@
     const d = FAB.discount(p);
     const images = p.images.length ? p.images : [FAB.placeholder];
     const out = p.stock <= 0;
+    // Variantes : couleurs (même prix, au choix) et capacités (prix affiché = première capacité)
+    const specLine = (label) => { const m = new RegExp(`^${label}\\s*:\\s*(.+)$`, 'im').exec(p.specs || ''); return m ? m[1].split(',').map((x) => x.trim()).filter(Boolean) : []; };
+    const colors = specLine('Couleurs disponibles');
+    const capacities = specLine('Capacités disponibles');
+    let color = colors[0] || '';
     const threshold = s.deposit_threshold ?? 10;
     root.innerHTML = `
       <div>
@@ -71,6 +76,11 @@
           <div class="mt-3 text-sm font-semibold flex items-center gap-1.5 ${out ? 'text-red-600' : p.stock <= 3 ? 'text-bolt-700' : 'text-emerald-600'}">
             <span class="material-symbols-outlined text-lg">${out ? 'cancel' : 'check_circle'}</span>${out ? 'Rupture de stock' : p.stock <= 3 ? `Plus que ${p.stock} en stock — commandez vite !` : 'En stock, expédié sous 24h'}
           </div>
+          ${capacities.length ? `<div class="mt-5"><div class="text-xs font-bold text-ink-500 mb-2">CAPACITÉ</div>
+            <div class="flex flex-wrap gap-2">${capacities.map((c, i) => `<span class="px-3 py-2 rounded-md border-2 text-sm font-bold ${i ? 'border-ink-200 text-ink-400' : 'border-cobalt text-cobalt bg-cobalt-50'}">${esc(c)}</span>`).join('')}</div>
+            ${capacities.length > 1 ? `<p class="text-xs text-ink-500 mt-2">Prix affiché pour la version <b>${esc(capacities[0])}</b>. Autre capacité : <a class="text-cobalt font-bold underline" target="_blank" rel="noopener" href="https://wa.me/${String(s.whatsapp || '').replace(/\D/g, '')}?text=${encodeURIComponent(`Bonjour, quel est le prix du ${p.name} en ${capacities.slice(1).join(' / ')} ?`)}">demandez le prix sur WhatsApp</a>.</p>` : ''}</div>` : ''}
+          ${colors.length ? `<div class="mt-5"><div class="text-xs font-bold text-ink-500 mb-2">COULEUR : <span id="color-label" class="text-ink">${esc(color)}</span></div>
+            <div id="colors" class="flex flex-wrap gap-2">${colors.map((c, i) => `<button type="button" data-color="${esc(c)}" class="px-3 py-2 rounded-md border-2 text-sm font-bold ${i ? 'border-ink-200 hover:border-ink-400' : 'border-cobalt text-cobalt bg-cobalt-50'}">${esc(c)}</button>`).join('')}</div></div>` : ''}
           <div class="mt-5 flex flex-wrap gap-3">
             <div class="flex items-center border border-ink-200 rounded-md h-12">
               <button id="minus" class="w-11 h-full text-xl font-bold hover:bg-ink-50" aria-label="Moins">−</button>
@@ -90,22 +100,38 @@
         </div>
       </div>`;
 
-    const specs = (p.specs || '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const i = l.indexOf(':'); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : ['', l]; });
+    const specs = (p.specs || '').split('\n').map((l) => l.trim()).filter((l) => l && !/^(Couleurs|Capacités) disponibles\s*:/i.test(l)).map((l) => { const i = l.indexOf(':'); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : ['', l]; });
     document.getElementById('details').innerHTML = `
-      <div class="grid lg:grid-cols-[1fr_380px] gap-6">
+      <div class="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)] gap-6 items-start">
         <div class="bg-white border border-ink-200 rounded-xl p-5 md:p-6"><h2 class="font-extrabold text-lg mb-3">Description</h2><div class="text-[15px] leading-relaxed text-ink-700 whitespace-pre-line">${esc(p.description || 'Aucune description.')}</div></div>
         <div class="bg-white border border-ink-200 rounded-xl p-5 md:p-6"><h2 class="font-extrabold text-lg mb-3">Caractéristiques</h2>
-          ${specs.length ? `<dl class="text-sm divide-y divide-ink-100">${specs.map(([k, v]) => `<div class="flex justify-between gap-4 py-2"><dt class="text-ink-500">${esc(k)}</dt><dd class="font-semibold text-right">${esc(v)}</dd></div>`).join('')}</dl>` : '<p class="text-sm text-ink-500">Non renseignées.</p>'}
+          ${specs.length ? `<dl id="spec-list" class="text-sm divide-y divide-ink-100">${specs.map(([k, v], i) => `<div class="${i >= 14 ? 'spec-more hidden ' : ''}flex justify-between gap-4 py-2 min-w-0"><dt class="text-ink-500 shrink-0 max-w-[45%]">${esc(k)}</dt><dd class="font-semibold text-right min-w-0 [overflow-wrap:anywhere]">${esc(v)}</dd></div>`).join('')}</dl>
+            ${specs.length > 14 ? `<button id="spec-toggle" type="button" class="mt-3 w-full h-10 rounded-md border border-ink-200 hover:border-cobalt hover:text-cobalt text-sm font-bold flex items-center justify-center gap-1"><span>Voir toute la fiche technique (${specs.length})</span><span class="material-symbols-outlined text-lg">expand_more</span></button>` : ''}` : '<p class="text-sm text-ink-500">Non renseignées.</p>'}
         </div>
       </div>`;
 
+    const specToggle = document.getElementById('spec-toggle');
+    if (specToggle) specToggle.addEventListener('click', () => {
+      const open = specToggle.dataset.open === '1';
+      document.querySelectorAll('.spec-more').forEach((el) => el.classList.toggle('hidden', open));
+      specToggle.dataset.open = open ? '0' : '1';
+      specToggle.querySelector('span').textContent = open ? `Voir toute la fiche technique (${specs.length})` : 'Réduire la fiche technique';
+      specToggle.querySelector('.material-symbols-outlined').textContent = open ? 'expand_more' : 'expand_less';
+    });
     const qty = document.getElementById('qty');
     const clamp = () => { qty.value = Math.max(1, Math.min(parseInt(qty.value, 10) || 1, p.stock || 1)); };
     document.getElementById('minus').onclick = () => { qty.value = +qty.value - 1; clamp(); };
     document.getElementById('plus').onclick = () => { qty.value = +qty.value + 1; clamp(); };
     qty.onchange = clamp;
-    document.getElementById('add').onclick = () => { clamp(); FAB.cart.add(p, +qty.value); FAB.toast('Produit ajouté au panier'); };
-    document.getElementById('buy').onclick = () => { clamp(); FAB.cart.add(p, +qty.value); location.href = '/panier'; };
+    document.getElementById('add').onclick = () => { clamp(); FAB.cart.add(p, +qty.value, color); FAB.toast(color ? `Ajouté au panier (${color})` : 'Produit ajouté au panier'); };
+    document.getElementById('buy').onclick = () => { clamp(); FAB.cart.add(p, +qty.value, color); location.href = '/panier'; };
+    const colorBox = document.getElementById('colors');
+    if (colorBox) colorBox.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-color]'); if (!b) return;
+      color = b.dataset.color;
+      document.getElementById('color-label').textContent = color;
+      colorBox.querySelectorAll('button').forEach((x) => { const on = x === b; x.classList.toggle('border-cobalt', on); x.classList.toggle('text-cobalt', on); x.classList.toggle('bg-cobalt-50', on); x.classList.toggle('border-ink-200', !on); });
+    });
     const thumbs = document.getElementById('thumbs');
     if (thumbs) thumbs.addEventListener('click', (e) => {
       const b = e.target.closest('[data-i]'); if (!b) return;

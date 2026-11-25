@@ -23,6 +23,11 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 - Le seuil (10), le pourcentage (30 %), le numéro Wave et le lien de paiement Wave se modifient dans **Admin › Réglages & paiement**.
 - Le serveur recalcule toujours les prix, vérifie le stock et décrémente le stock à la commande. L'annulation d'une commande remet les articles en stock.
 
+**Catalogue Xiaomi**
+- 103 produits (smartphones Xiaomi / Redmi / POCO, tablettes, objets connectés, TV & Box TV, caméras, accessoires, maison, style de vie) issus du catalogue fourni par Xiaomi à la boutique : `catalog/xiaomi.json` (prix déjà majorés de 5 000 FCFA) et photos optimisées en WebP dans `public/assets/products/`
+- Importé automatiquement une seule fois au démarrage (les produits déjà présents ne sont pas touchés)
+- Fiche produit : choix de la couleur (même prix, indiquée sur la commande, le reçu et le PDF), capacités affichées avec le prix de la version de base, fiche technique repliable
+
 **Codes promo**
 - Remise en pourcentage (avec plafond éventuel) ou en montant fixe
 - Conditions : achat minimum, dates de début et de fin, nombre maximum d'utilisations

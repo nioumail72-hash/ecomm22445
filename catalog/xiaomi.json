@@ -1,0 +1,1963 @@
+[
+ {
+  "sku": "XB-MI-PORTABLE-AIR-PUMP-1S",
+  "name": "Mi Portable Air Pump 1S",
+  "brand": "Xiaomi",
+  "category": "style-de-vie",
+  "price": 45000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Mi Portable Air Pump 1S : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: À l'extérieur",
+  "images": [
+   "/assets/products/mi-portable-air-pump-1s-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-MI-PORTABLE-BLUETOOTH-SPEAKER",
+  "name": "Mi Portable Bluetooth Speaker",
+  "brand": "Xiaomi",
+  "category": "objets-connectes",
+  "price": 30000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Mi Portable Bluetooth Speaker : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Haut-parleurs",
+  "images": [
+   "/assets/products/mi-portable-bluetooth-speaker-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-MI-POWER-BANK-BOOST-PRO-30000MAH-18W",
+  "name": "Mi Power Bank Boost Pro 30000mAh (18W)",
+  "brand": "Xiaomi",
+  "category": "accessoires",
+  "price": 41000,
+  "old_price": null,
+  "stock": 0,
+  "description": "Mi Power Bank Boost Pro 30000mAh (18W) : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Chargeurs & batteries",
+  "images": [
+   "/assets/products/mi-power-bank-boost-pro-30000mah-18w-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-MI-SMART-PROJECTOR-2",
+  "name": "Mi Smart Projector 2",
+  "brand": "Xiaomi",
+  "category": "tv",
+  "price": 405000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Mi Smart Projector 2 : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Téléviseurs & Box TV",
+  "images": [
+   "/assets/products/mi-smart-projector-2-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-MI-SMART-STANDING-FAN-2",
+  "name": "Mi Smart Standing Fan 2",
+  "brand": "Xiaomi",
+  "category": "maison-intelligente",
+  "price": 60000,
+  "old_price": null,
+  "stock": 0,
+  "description": "Mi Smart Standing Fan 2 : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Traitement de l'air",
+  "images": [
+   "/assets/products/mi-smart-standing-fan-2-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-MI-SMART-STANDING-FAN-2-LITE",
+  "name": "Mi Smart Standing Fan 2 Lite",
+  "brand": "Xiaomi",
+  "category": "maison-intelligente",
+  "price": 50000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Mi Smart Standing Fan 2 Lite : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Traitement de l'air",
+  "images": [
+   "/assets/products/mi-smart-standing-fan-2-lite-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-MI-STICK-4K",
+  "name": "Mi Stick 4K",
+  "brand": "Xiaomi",
+  "category": "tv",
+  "price": 46000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Mi Stick 4K : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Téléviseurs & Box TV",
+  "images": [
+   "/assets/products/mi-stick-4k-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 4.0,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-POCO-C85",
+  "name": "POCO C85",
+  "brand": "POCO",
+  "category": "smartphones",
+  "price": 166000,
+  "old_price": null,
+  "stock": 10,
+  "description": "POCO C85 : produit POCO neuf, authentique et garanti.",
+  "specs": "Marque: POCO\nGamme: POCO",
+  "images": [
+   "/assets/products/poco-c85-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-POCO-F8-PRO",
+  "name": "POCO F8 Pro",
+  "brand": "POCO",
+  "category": "smartphones",
+  "price": 376000,
+  "old_price": null,
+  "stock": 10,
+  "description": "POCO F8 Pro : produit POCO neuf, authentique et garanti.",
+  "specs": "Marque: POCO\nGamme: POCO",
+  "images": [
+   "/assets/products/poco-f8-pro-1.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-POCO-M8-PRO-5G",
+  "name": "POCO M8 Pro 5G",
+  "brand": "POCO",
+  "category": "smartphones",
+  "price": 216000,
+  "old_price": null,
+  "stock": 10,
+  "description": "POCO M8 Pro 5G : produit POCO neuf, authentique et garanti.",
+  "specs": "Marque: POCO\nGamme: POCO",
+  "images": [
+   "/assets/products/poco-m8-pro-5g-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-POCO-X7-PRO-5G",
+  "name": "POCO X7 Pro 5G",
+  "brand": "POCO",
+  "category": "smartphones",
+  "price": 266000,
+  "old_price": null,
+  "stock": 10,
+  "description": "POCO X7 Pro 5G : produit POCO neuf, authentique et garanti.",
+  "specs": "Marque: POCO\nGamme: POCO",
+  "images": [
+   "/assets/products/poco-x7-pro-5g-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-POCO-X8-PRO",
+  "name": "POCO X8 Pro",
+  "brand": "POCO",
+  "category": "smartphones",
+  "price": 296000,
+  "old_price": null,
+  "stock": 10,
+  "description": "POCO X8 Pro : produit POCO neuf, authentique et garanti.",
+  "specs": "Marque: POCO\nGamme: POCO",
+  "images": [
+   "/assets/products/poco-x8-pro-1.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-POCO-X8-PRO-MAX",
+  "name": "POCO X8 Pro Max",
+  "brand": "POCO",
+  "category": "smartphones",
+  "price": 356000,
+  "old_price": 385000,
+  "stock": 10,
+  "description": "POCO X8 Pro Max : produit POCO neuf, authentique et garanti.",
+  "specs": "Marque: POCO\nGamme: POCO",
+  "images": [
+   "/assets/products/poco-x8-pro-max-1.webp"
+  ],
+  "is_new": true,
+  "featured": true,
+  "rating": 4.0,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-REDMI-14C",
+  "name": "Redmi 14C",
+  "brand": "Redmi",
+  "category": "smartphones",
+  "price": 75000,
+  "old_price": 91000,
+  "stock": 0,
+  "description": "Redmi 14C : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Série REDMI 14",
+  "images": [
+   "/assets/products/redmi-14c-1.webp"
+  ],
+  "is_new": false,
+  "featured": true,
+  "rating": 4.4,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-15",
+  "name": "REDMI 15",
+  "brand": "Redmi",
+  "category": "smartphones",
+  "price": 101000,
+  "old_price": null,
+  "stock": 0,
+  "description": "REDMI 15 : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Série REDMI 15",
+  "images": [
+   "/assets/products/redmi-15-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 4.5,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-REDMI-15C",
+  "name": "REDMI 15C",
+  "brand": "Redmi",
+  "category": "smartphones",
+  "price": 94000,
+  "old_price": null,
+  "stock": 10,
+  "description": "REDMI 15C : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Série REDMI 15",
+  "images": [
+   "/assets/products/redmi-15c-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 4.6,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-REDMI-17",
+  "name": "REDMI 17",
+  "brand": "Redmi",
+  "category": "smartphones",
+  "price": 114000,
+  "old_price": null,
+  "stock": 10,
+  "description": "REDMI 17 : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Série REDMI 17",
+  "images": [
+   "/assets/products/redmi-17-1.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 4.6,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-REDMI-A5",
+  "name": "REDMI A5",
+  "brand": "Redmi",
+  "category": "smartphones",
+  "price": 60000,
+  "old_price": null,
+  "stock": 0,
+  "description": "REDMI A5 : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Série REDMI A",
+  "images": [
+   "/assets/products/redmi-a5-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 4.6,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-REDMI-A7",
+  "name": "REDMI A7",
+  "brand": "Redmi",
+  "category": "smartphones",
+  "price": 78000,
+  "old_price": null,
+  "stock": 10,
+  "description": "REDMI A7 : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Série REDMI A",
+  "images": [
+   "/assets/products/redmi-a7-1.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 5.0,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-A7-PRO",
+  "name": "REDMI A7 Pro",
+  "brand": "Redmi",
+  "category": "smartphones",
+  "price": 88000,
+  "old_price": null,
+  "stock": 10,
+  "description": "REDMI A7 Pro : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Série REDMI A",
+  "images": [
+   "/assets/products/redmi-a7-pro-1.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 4.4,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-REDMI-BUDS-5",
+  "name": "REDMI Buds 5",
+  "brand": "Redmi",
+  "category": "objets-connectes",
+  "price": 31000,
+  "old_price": null,
+  "stock": 10,
+  "description": "REDMI Buds 5 : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Écouteurs sans fil (TWS)",
+  "images": [
+   "/assets/products/redmi-buds-5-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-BUDS-6-PLAY",
+  "name": "Redmi Buds 6 Play",
+  "brand": "Redmi",
+  "category": "objets-connectes",
+  "price": 21000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Redmi Buds 6 Play : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Écouteurs sans fil (TWS)",
+  "images": [
+   "/assets/products/redmi-buds-6-play-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-BUDS-6-PRO",
+  "name": "Redmi Buds 6 Pro",
+  "brand": "Redmi",
+  "category": "objets-connectes",
+  "price": 51000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Redmi Buds 6 Pro : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Écouteurs sans fil (TWS)",
+  "images": [
+   "/assets/products/redmi-buds-6-pro-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5.0,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-BUDS-8-ACTIVE",
+  "name": "Redmi Buds 8 Active",
+  "brand": "Redmi",
+  "category": "objets-connectes",
+  "price": 31000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Redmi Buds 8 Active : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Écouteurs sans fil (TWS)",
+  "images": [
+   "/assets/products/redmi-buds-8-active-1.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-BUDS-8-LITE",
+  "name": "Redmi Buds 8 Lite",
+  "brand": "Redmi",
+  "category": "objets-connectes",
+  "price": 34000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Réduction active du bruit jusqu'à 42 dB sur une large plage de fréquences, Deux micros avec réduction du bruit par IA pour des appels clairs, Transducteur avec diaphragme en titane de 12,4 mm pour un son riche en détails\n\nPoints forts :\n• Réduction active du bruit jusqu’à 42 dB\n• Codecs audio SBC et AAC\n• Basses profondes et aigus cristallins",
+  "specs": "Marque: Redmi\nGamme: Écouteurs sans fil (TWS)\nCouleurs disponibles: Blanc, Bleu, Noir\nModèle: M2539E1\nCouleurs: Bleu · Noir · Blanc\nPlage de réponse en fréquence: 20 Hz – 20 kHz\nPoids de chaque écouteur: 4,5 g (±0,2 g)\nDimensions de chaque écouteur: 31,02 mm × 21,45 mm × 6,51 mm\nPoids de l’étui de charge: 35,2 g (±2 g)\nDimensions de l’étui de charge: 56,43 mm × 55,99 mm × 26,24 mm\nPoids total: 45,3 g (±2 g)\nÉcouteurs: 45 mAh\nÉtui de charge: 475 mAh\nPort de charge: Type-C\nParamètres d’entrée des écouteurs: 5 V ⎓ 150 mA\nParamètres d’entrée de l’étui de charge: 5 V ⎓ 800 mA\nParamètres de sortie de l’étui de charge: 5 V ⎓ 300 mA\nAutonomie avec une seule charge: 8 heures\nAutonomie avec l’étui de charge: 36 heures\nConnexion sans fil: Bluetooth® 5.4\nProtocoles Bluetooth: Bluetooth® basse consommation / HFP / A2DP / AVRCP\nPortée de la communication: 10 m (espace ouvert et sans obstacle)\nImpédance du haut-parleur: 32 Ω",
+  "images": [
+   "/assets/products/redmi-buds-8-lite-1.webp",
+   "/assets/products/redmi-buds-8-lite-2.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-BUDS-8-PRO",
+  "name": "Redmi Buds 8 Pro",
+  "brand": "Redmi",
+  "category": "objets-connectes",
+  "price": 60000,
+  "old_price": 62000,
+  "stock": 10,
+  "description": "Redmi Buds 8 Pro : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Écouteurs sans fil (TWS)",
+  "images": [
+   "/assets/products/redmi-buds-8-pro-1.webp"
+  ],
+  "is_new": true,
+  "featured": true,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-HEADPHONES-NEO",
+  "name": "REDMI Headphones Neo",
+  "brand": "Redmi",
+  "category": "objets-connectes",
+  "price": 65000,
+  "old_price": null,
+  "stock": 10,
+  "description": "REDMI Headphones Neo : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Écouteurs sans fil (TWS)",
+  "images": [
+   "/assets/products/redmi-headphones-neo-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-NOTE-14",
+  "name": "Redmi Note 14",
+  "brand": "Redmi",
+  "category": "smartphones",
+  "price": 100000,
+  "old_price": null,
+  "stock": 0,
+  "description": "Redmi Note 14 : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Série REDMI 14",
+  "images": [
+   "/assets/products/redmi-note-14-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 4.7,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-REDMI-NOTE-14-PRO",
+  "name": "Redmi Note 14 Pro",
+  "brand": "Redmi",
+  "category": "smartphones",
+  "price": 147000,
+  "old_price": 152000,
+  "stock": 0,
+  "description": "Redmi Note 14 Pro : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Série REDMI 14",
+  "images": [
+   "/assets/products/redmi-note-14-pro-1.webp"
+  ],
+  "is_new": false,
+  "featured": true,
+  "rating": 4.6,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-REDMI-NOTE-14-PRO-5G",
+  "name": "Redmi Note 14 Pro 5G",
+  "brand": "Redmi",
+  "category": "smartphones",
+  "price": 195000,
+  "old_price": null,
+  "stock": 0,
+  "description": "Redmi Note 14 Pro 5G : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Série REDMI 14",
+  "images": [
+   "/assets/products/redmi-note-14-pro-5g-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-NOTE-14-PRO-PLUS-5G",
+  "name": "Redmi Note 14 Pro+ 5G",
+  "brand": "Redmi",
+  "category": "smartphones",
+  "price": 205000,
+  "old_price": 210000,
+  "stock": 0,
+  "description": "Redmi Note 14 Pro+ 5G : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Série REDMI 14",
+  "images": [
+   "/assets/products/redmi-note-14-pro-plus-5g-1.webp"
+  ],
+  "is_new": false,
+  "featured": true,
+  "rating": 4.6,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-REDMI-NOTE-15",
+  "name": "REDMI Note 15",
+  "brand": "Redmi",
+  "category": "smartphones",
+  "price": 130000,
+  "old_price": null,
+  "stock": 0,
+  "description": "REDMI Note 15 : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Série REDMI 15",
+  "images": [
+   "/assets/products/redmi-note-15-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 4.7,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-REDMI-NOTE-15-PRO",
+  "name": "REDMI Note 15 Pro",
+  "brand": "Redmi",
+  "category": "smartphones",
+  "price": 184000,
+  "old_price": null,
+  "stock": 10,
+  "description": "REDMI Note 15 Pro : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Série REDMI 15",
+  "images": [
+   "/assets/products/redmi-note-15-pro-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 4.5,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-REDMI-NOTE-15-PRO-PLUS-5G",
+  "name": "REDMI Note 15 Pro+ 5G",
+  "brand": "Redmi",
+  "category": "smartphones",
+  "price": 246000,
+  "old_price": null,
+  "stock": 10,
+  "description": "REDMI Note 15 Pro+ 5G : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Série REDMI 15",
+  "images": [
+   "/assets/products/redmi-note-15-pro-plus-5g-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 4.4,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-REDMI-NOTE-17",
+  "name": "REDMI Note 17",
+  "brand": "Redmi",
+  "category": "smartphones",
+  "price": 149000,
+  "old_price": null,
+  "stock": 10,
+  "description": "REDMI Note 17 : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Série REDMI 17",
+  "images": [
+   "/assets/products/redmi-note-17-1.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 4.5,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-REDMI-NOTE-17-PRO-5G",
+  "name": "REDMI Note 17 Pro 5G",
+  "brand": "Redmi",
+  "category": "smartphones",
+  "price": 211000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Batterie 8340 mAh, HyperCharge 67 W, autonomie de plus de deux jours, résistance IP69K et protection Gorilla Glass Victus 2.\n\nPoints forts :\n• Batterie 8 340 mAh, charge 67 W\n• Écran AMOLED 6,83 pouces, 120 Hz\n• Caméra 50 MP avec stabilisation OIS",
+  "specs": "Marque: Redmi\nGamme: Série REDMI 17\nCapacités disponibles: 8Go + 256Go, 8Go + 512Go\nCouleurs disponibles: Bleu, Noir, Violet\nHauteur: 163,45 mm\nLargeur: 78,27 mm\nÉpaisseur: 8,6 mm\nPoids: 223 g\nType d’écran: Écran AMOLED de 6,83 pouces\nRésolution: 1,5K (2 772 × 1 280)\nTaux de rafraîchissement: Jusqu’à 120 Hz\nTaux d’échantillonnage tactile: 240 Hz, 3 200 Hz instantané\nLuminosité: 3 500 nits (UHBM), 1 060 nits (typique)\nProfondeur des couleurs: 12 bits\nRapport de contraste: 8 000 000:1\nGamme de couleurs: Étendue DCI-P3\nDensité de pixels: 447 PPI\nProtection de l’écran: Corning® Gorilla® Glass Victus® 2\nGradation: Gradation DC | gradation PWM 3 840 Hz\nTechnologie tactile: Wet Touch 2.0\nRéglage automatique de la luminosité: 16 000 niveaux\nCertification: TÜV Rheinland Low Blue Light (solution matérielle) | TÜV Rheinland Circadian Friendly | TÜV Rheinland Flicker Free\nCodage vidéo: Codage vidéo à haute efficacité (HEVC)\nHaut-parleurs: Double haut-parleur\nAugmentation du volume: 300 %*\nAudio haute résolution: Hi-Res\nCaméra principale: 50 MP\nStabilisation optique de l’image: OIS\nTaille des pixels: 0,64 μm\nOuverture: f/1.8\nObjectif: 5P\nCaméra ultra grand-angle: 8 MP\nTaille des pixels: 1,12 μm\nOuverture: f/2.2\nFonctions photo de la caméra arrière: Instantané en direct · HDR · Mode portrait · Mode sous-marin*\nMode Ultra HD: Panorama · Documents · Mode Pro\nFormats d’image capturés: JPEG\nEnregistrement vidéo avec la caméra arrière: 1 080p à 30 ips · 720p à 30 ips\nCaméra avant: 16 MP\nTaille des pixels: 1 μm\nOuverture: f/2.4\nObjectif: 5P\nEnregistrement vidéo avec la caméra avant: 1 080p à 30 ips · 720p à 30 ips\nBatterie: Batterie au silicium-carbone de 8 340 mAh (typ.)\nHyperCharge: 67 W\nCharge inversée filaire: 22,5 W*\nCompatibilité de charge: PD 3.0 / PD 2.0\nPort de charge: USB-C\nPlateforme mobile: Snapdragon® 6s Gen 4\nTechnologie de fabrication: 4 nm\nCPU: Processeur octa-core, jusqu’à 2,4 GHz\nGPU: Adreno\nConfigurations: 6 Go + 256 Go | 8 Go + 512 Go\nType de RAM: LPDDR4X\nType de stockage: UFS 3.1 (256 Go/512 Go) / UFS 2.2 (128 Go)\nSIM: Double SIM (nano-SIM + nano-SIM ou nano-SIM + eSIM)\nBandes de réseau: Prise en charge de la 5G / 4G / 3G / 2G\n2G: GSM : B2/B3/B5/B8\n3G: WCDMA : B1/B2/B4/B5/B8\n4G: LTE FDD : B1/B2/B3/B4/B5/B7/B8/B12/B17/B18/B19/B20/B26/B28/B32/B66\n4G: LTE TDD : B38/B40/B41/B42/B48\n5G: n1/2/3/5/7/8/20/28/38/40/41/66/77/78/12/26/48\nProtocole Wi-Fi: 802.11a/b/g/n/ac\nBandes Wi-Fi: Wi-Fi 2,4 GHz | Wi-Fi 5 GHz\nWi-Fi Direct: Pris en charge\nBluetooth: 5.1\nNFC: Oui\nCapteur d’empreintes digitales: Intégré à l’écran\nDéverrouillage par reconnaissance faciale: Via l’IA\nGPS: L1\nGLONASS: G1\nBDS: B1I + B1C\nGalileo: E1\nQZSS: L1\nPositionnement complémentaire: A-GPS\nIndice de protection: IP66/IP68",
+  "images": [
+   "/assets/products/redmi-note-17-pro-5g-1.webp",
+   "/assets/products/redmi-note-17-pro-5g-2.webp",
+   "/assets/products/redmi-note-17-pro-5g-3.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 4.8,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-REDMI-NOTE-17-PRO-MAX-5G",
+  "name": "REDMI Note 17 Pro Max 5G",
+  "brand": "Redmi",
+  "category": "smartphones",
+  "price": 271000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Avec le REDMI Note 17 Pro Max 5G, profitez d’une batterie 10 000 mAh, charge HyperCharge 100 W, résistance IP69K et protection Gorilla Glass Victus 2.\n\nPoints forts :\n• Batterie 10 000 mAh, charge 100 W\n• Écran AMOLED 6,83 pouces, 120 Hz\n• Caméra 50 MP avec stabilisation optique OIS",
+  "specs": "Marque: Redmi\nGamme: Série REDMI 17\nCapacités disponibles: 8Go + 256Go, 8Go + 512Go\nCouleurs disponibles: Blush Nuageux, Noir, Vert, Violet\nHauteur: 163,44 mm\nLargeur: 78,27 mm\nÉpaisseur: 8,65 mm (Vert, Noir) / 8,57 mm (Blanc photochromique)\nPoids: 225,1 g\nType d’écran: Écran AMOLED de 6,83 pouces\nRésolution: 1,5K (2 772 × 1 280)\nTaux de rafraîchissement: Jusqu’à 120 Hz\nTaux d’échantillonnage tactile: Jusqu’à 240 Hz, 3 200 Hz instantané\nLuminosité: 3 500 nits (UHBM), 2 000 nits (HBM), 1 060 nits (typique)\nProfondeur des couleurs: 12 bits\nRapport de contraste: 8 000 000:1\nGamme de couleurs: Étendue DCI-P3\nDensité de pixels: 447 PPI\nProtection de l’écran: Corning® Gorilla® Glass Victus® 2\nGradation: Gradation DC | gradation PWM à 3 840 Hz\nTechnologie d’affichage: Wet Touch 2.0 | HDR10+ | Dolby Vision®\nRéglage automatique de la luminosité: 16 000 niveaux\nCertification: TÜV Rheinland Low Blue Light (solution matérielle) | TÜV Rheinland Circadian Friendly | TÜV Rheinland Flicker Free\nCodage vidéo: Codage vidéo à haute efficacité (HEVC)\nHaut-parleurs: Double haut-parleur\nAmplification du volume: 400 %*\nTechnologies audio: Dolby Atmos® | Hi-Res\nCaméra principale: 50 MP\nStabilisation optique de l’image: OIS\nTaille des pixels: 0,8 μm\nOuverture: f/1.5\nObjectif: 6 éléments\nCaméra ultra grand-angle: 8 MP\nTaille des pixels: 1,12 μm\nOuverture: f/2.2\nFonctionnalités photo de la caméra arrière: Live Moment · HDR · Mode Portrait · Mode sous-marin* · Mode Ultra HD · Panorama · Documents · Mode Pro\nFormats d’image capturés: HEIF, JPEG\nEnregistrement vidéo avec la caméra arrière: 4K à 30 fps · 1080p à 30/60 fps · 720p à 30 fps\nCaméra avant: 32 MP\nTaille des pixels: 0,61 μm\nOuverture: f/2.2\nObjectif: 4 éléments\nEnregistrement vidéo avec la caméra avant: 4K à 30 fps · 1080p à 30/60 fps · 720p à 30 fps\nBatterie: Batterie silicium-carbone de 10 000 mAh (typ.)\nHyperCharge: 100 W*\nCharge inversée filaire: 27 W*\nCompatibilité de charge: PD 3.0 / PD 2.0\nPort de charge: USB-C\nPlateforme mobile: Snapdragon® 6 Gen 5\nTechnologie de gravure: 4 nm\nCPU: Processeur octa-core, jusqu’à 2,6 GHz\nGPU: Adreno\nConfigurations: 8 Go + 256 Go | 8 Go + 512 Go\nMémoire: RAM LPDDR5X, jusqu’à 6 400 Mbps\nStockage: UFS 4.1 (256 Go / 512 Go) · UFS 2.2 (128 Go)\nVitesses de lecture/écriture séquentielles: UFS 4.1 : jusqu’à 2 100 MB/s · UFS 2.2 : jusqu’à 1 000 MB/s\nSIM: Double SIM (nano-SIM + nano-SIM ou nano-SIM + eSIM ou eSIM + eSIM)\nBandes de réseau: Prend en charge la 5G / 4G / 3G / 2G\n2G: GSM : B2/B3/B5/B8\n3G: WCDMA : B1/B2/B4/B5/B8\n4G: LTE FDD : B1/B2/B3/B4/B5/B7/B8/B12/B13/B17/B18/B19/B20/B26/B28/B32/B66\n4G: LTE TDD : B38/B40/B41/B42/B48\n5G: n1/2/3/5/7/8/12/20/26/28/38/40/41/48/66/77/78\nProtocole Wi-Fi: Wi-Fi 6, Wi-Fi 5, Wi-Fi 4, 802.11a/b/g\nBandes Wi-Fi: Wi-Fi 2,4 GHz | Wi-Fi 5 GHz\nWi-Fi Direct: Pris en charge\nBluetooth: 6.0\nNFC: Oui\nCapteur d’empreintes digitales: Intégré à l’écran\nDéverrouillage par reconnaissance faciale: Via l’IA\nGPS: L1\nGLONASS: G1\nBDS: B1I + B1C\nGalileo: E1\nQZSS: L1\nPositionnement complémentaire: A-GPS\nIndice de protection: IP66/IP68",
+  "images": [
+   "/assets/products/redmi-note-17-pro-max-5g-1.webp",
+   "/assets/products/redmi-note-17-pro-max-5g-2.webp",
+   "/assets/products/redmi-note-17-pro-max-5g-3.webp",
+   "/assets/products/redmi-note-17-pro-max-5g-4.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 4.7,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-REDMI-PAD-2",
+  "name": "Redmi Pad 2",
+  "brand": "Redmi",
+  "category": "tablettes",
+  "price": 146000,
+  "old_price": null,
+  "stock": 10,
+  "description": "La Redmi Pad 2 offre un écran 2,5K de 11 pouces et une puissante batterie de 9000 mAh pour une autonomie prolongée.\n\nPoints forts :\n• Processeur Helio G100-Ultra\n• Charge rapide 18 W\n• Design fin de 7,36 mm",
+  "specs": "Marque: Redmi\nGamme: Tablettes\nCapacités disponibles: 4Go + 128Go, 8Go + 256Go\nCouleurs disponibles: Noir, Vert\nHauteur : 254,58 mm: Largeur : 166,04 mm · Épaisseur : 7,36 mm · Poids : 510 g\n*Données testées par les laboratoires internes de Xiaomi, les résultats réels peuvent varier.: *Kit mains libres recommandées – DAS: Corps : 0,950 W/kg (5 mm de distance); Membres : 0,950 W/kg (0 mm de distance).Le débit d’absorption spécifique (DAS) local quantifie l’exposition de l’utilisateur aux ondes électromagnétiques de l’équipement concerné. Le DAS maximal autorisé est de 2 W/kg pour la tête et le tronc et de 4 W/kg pour les membres.\nProcesseur MediaTek Helio G100-Ultra: Processus de fabrication 6 nm · CPU : A76 + A55, 2 x A76 à 2,2 GHz + 6 x A55 à 2,0 GHz · GPU : Mali-G57 MC2\n4 Go + 128 Go,8 Go + 256 Go: LPDDR4X + UFS 2.2 · Prend en charge l’extension de stockage : jusqu’à 2 To\n* Le stockage et la RAM disponibles sont inférieurs à la mémoire totale en raison du stockage du système d’exploitation et des logiciels préinstallés sur l’appareil.: * Carte d’extension de stockage vendue séparément.\nTaille : 11″, format de l’image 16:10: Résolution : 2560 x 1600, 274 ppp · Taux de rafraîchissement : jusqu’à 90 Hz · Taux d’échantillonnage tactile : jusqu’à 360 Hz · 240 Hz (avec stylet) · Luminosité : 500 nits (type), 600 nits (mode Extérieur) · Certification Low Blue Light (solution logicielle) de TÜV Rheinland · Certification Flicker Free de TÜV Rheinland · Certification Circadian Friendly de TÜV Rheinland · 1,07 milliard de couleurs | Mode lecture | Technologie de résistance à l’humidité | Super résolution 10x\n* La taille de l’écran de la Redmi Pad 2 est d’environ 11″ en diagonale. La surface d’affichage est plus petite en raison des coins incurvés. Les mesures peuvent varier d’un produit à l’autre.: * Le taux de rafraîchissement peut être réglé jusqu’à 90 Hz pour les applications et les jeux compatibles. Veuillez vous référer à l’expérience réelle.\nCaméra arrière :: 8 MP, 1/4″, taille de pixel 1,12 μm · f/2.0 · Vidéo 1080p à 30 ips · Vidéo 720p à 30 ips · Photo | Vidéo | Document | Téléprompteur | HDR\nCaméra avant :: 5 MP, 1/5″, taille de pixel 1,12 μm · f/2.2 · Vidéo 1080p à 30 ips · Vidéo 720p à 30 ips\n9 000 mAh (type): Charge rapide 18 W · USB Type-CPD2.0/ QC2.0\n* La fonctionnalité Wi-Fi 5 peut varier en fonction de la disponibilité régionale et de la prise en charge du réseau local.: * La connectivité Wi-Fi (y compris les bandes de fréquence Wi-Fi, les normes Wi-Fi et les autres fonctionnalités telles que définies dans la norme IEEE 802.11) peut varier en fonction de la disponibilité régionale et de la prise en charge du réseau local. La fonction peut être ajoutée via OTA, le cas échéant.\nSBC, AAC, LDAC: Bluetooth 5.3 · IPv6",
+  "images": [
+   "/assets/products/redmi-pad-2-1.webp",
+   "/assets/products/redmi-pad-2-2.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 4.7,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-REDMI-PAD-2-9-7-4G",
+  "name": "Redmi Pad 2 9.7 4G",
+  "brand": "Redmi",
+  "category": "tablettes",
+  "price": 129000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Redmi Pad 2 9.7 4G : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Tablettes",
+  "images": [
+   "/assets/products/redmi-pad-2-9-7-4g-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-PAD-2-PRO-5G",
+  "name": "REDMI Pad 2 Pro 5G",
+  "brand": "Redmi",
+  "category": "tablettes",
+  "price": 236000,
+  "old_price": null,
+  "stock": 10,
+  "description": "REDMI Pad 2 Pro 5G : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Tablettes",
+  "images": [
+   "/assets/products/redmi-pad-2-pro-5g-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-PAD-PRO",
+  "name": "Redmi Pad Pro",
+  "brand": "Redmi",
+  "category": "tablettes",
+  "price": 206000,
+  "old_price": null,
+  "stock": 0,
+  "description": "Redmi Pad Pro : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Tablettes",
+  "images": [
+   "/assets/products/redmi-pad-pro-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-PAD-PRO-5G",
+  "name": "Redmi Pad Pro 5G",
+  "brand": "Redmi",
+  "category": "tablettes",
+  "price": 201000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Avec une résolution WQHD+ 2,5K ultra-nette et 249 ppp, cet écran offre des performances de niveau professionnel avec des détails d'une clarté exceptionnelle.\n\nPoints forts :\n• Double SIM 5G\n• Certification Hi-Res Audio\n• Snapdragon 7s Gen 2",
+  "specs": "Marque: Redmi\nGamme: Tablettes\nCapacités disponibles: 6Go + 128Go, 8Go + 256Go\nCouleurs disponibles: Gris, Vert Menthe\nHauteur : 280,0 mm: Largeur : 181,85 mm · Épaisseur : 7,52 mm · Poids : 566 g\nPlateforme mobile Snapdragon® 7s Gen 2: Jusqu’à 2,4 GHz · Processus 4 nm\n6 Go + 128 Go / 8 Go + 128 Go / 8 Go + 256 Go: RAM LPDDR4X + stockage UFS 2.2 · Prend en charge le stockage extensible : jusqu’à 1,5 To\n* Les configurations disponibles peuvent varier selon les régions. Le stockage et la mémoire RAM disponibles sont inférieurs à la mémoire totale en raison du stockage du système d’exploitation et des logiciels préinstallés sur l’appareil.: * Carte microSD vendue séparément. La prise en charge et la compatibilité réelles des cartes mémoire peuvent varier d’un fabricant à l’autre. La mémoire externe peut être utilisée pour stocker des fichiers multimédias (photos, vidéos et fichiers musicaux), mais pas des applications.\nDimensions : 12,1″, format de l’image 16:10: Résolution : 2 560 x 1 600, 249 ppp · Matériau : LCD · Taux de rafraîchissement : 120 Hz AdaptiveSync (30/48/50/60/90/120 Hz) · Luminosité : 500 nits (type) ; 600 nits (HBM)\nTaux d’échantillonnage tactile : jusqu’à 240 Hz: * La fréquence de 240 Hz est basée sur l’utilisation du Redmi Smart Pen\nRatio taille-écran : 83,6 %: Rapport de contraste : 1 500:1 · Profondeur des couleurs : 12 bits, 68,7 milliards de couleurs · Atténuation de la luminosité : réglage de la luminosité à 4 096 niveaux, gradation CC · Dolby Vision® · Couleurs adaptatives · Mode de lecture adaptative · Certification Low Blue Light (solution matérielle) du TÜV Rheinland · Certification Flicker Free du TÜV Rheinland · Certification Circadian Friendly du TÜV RheinlandCorning® Gorilla® Glass 3\n4 haut-parleurs: 2 micros · Prise en charge des technologies Dolby Atmos® et Hi-Res Audio · Prise casque 3,5 mm\nCaméra arrière :: 8 MP · 1/4″, f/2, 1,12 μm · 1080p 1 920 x 1 080 30 fps · 720p 1 280 x 720 30 fps\nCaméra avant :: 8 MP · 1/4″, f/2,28, 1,12 μm · 1080p 1 920 x 1 080 30 fps · 720p 1 280 x 720 30 fps\n10 000 mAh (type), 9 800 mAh (min.): Charge rapide 33 W · USB Type-C · * La charge filaire 33 W signifie que la puissance de sortie de l’adaptateur est de 33 W. La puissance de sortie réelle peut varier en fonction de l’environnement.\nDouble carte SIM Double 5G*: Carte SIM 1 + hybride* (SIM ou microSD)\nBandes réseau :: 5G SA : n1/3/5/7/8/20/28/38/40/41/66/77/78 · 5G NSA : n1/3/5/7/8/20/28/38/40/41/66/77/78 · 4G FDD : B1/2/3/4/5/7/8/12/13/17/18/19/20/26/28/66 · 4G TDD : B38/40/41 · 3G WCDMA : 1/2/4/5/8/6/19 · 2G GSM : 2/3/5/8\nRéseaux sans fi: lWi-Fi 6E，Wi-Fi 6，Wi-Fi 5，Wi-Fi 4 et 802.11a/b/g · Wi-Fi 2,4 GHz | Wi-Fi 5 GHz | Wi-Fi 6 GHz · Prend en charge les technologies MIMO 2×2, Wi-Fi Direct, Miracast et MU-MIMO · Bluetooth 5.2 · Compatible AAC/LDAC/SBC/aptX/aptX-HD/aptX-adaptive · IPv6\n* La connectivité 5G peut varier en fonction de la disponibilité régionale et de la prise en charge de l’opérateur local.: * Le logement hybride peut être utilisé pour une deuxième carte SIM ou une carte MicroSD (extensible jusqu’à 1,5 To). · * La connectivité Wi-Fi 6E peut varier en fonction de la disponibilité régionale et de la prise en charge du réseau local. La fonction peut être ajoutée via OTA, le cas échéant. · * La connectivité et les bandes réseau peuvent varier en fonction de la disponibilité régionale et de la prise en charge du réseau local.",
+  "images": [
+   "/assets/products/redmi-pad-pro-5g-1.webp",
+   "/assets/products/redmi-pad-pro-5g-2.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-REDMI-PAD-SE",
+  "name": "Redmi Pad SE",
+  "brand": "Redmi",
+  "category": "tablettes",
+  "price": 166000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Redmi Pad SE offre un écran Eye Care FHD+ 11 pouces, 90 Hz, batterie 8000 mAh, idéale pour une utilisation prolongée.\n\nPoints forts :\n• Protection visuelle TÜV Rheinland\n• Jusqu’à 8 Go de RAM\n• Quatre haut-parleurs Dolby Atmos",
+  "specs": "Marque: Redmi\nGamme: Tablettes\nCapacités disponibles: 8Go + 256Go\nCouleurs disponibles: Gris, Lavande, Vert Menthe\nSnapdragon® 680 Mobile Platform: Technologie de traitement 6 nm · CPU : 8 cœurs, jusqu’à 2,4 GHz · GPU : Qualcomm® Adreno™\nLPDDR4X + eMMC 5.1: RAM et ROM : 4 Go + 128 Go / 6 Go + 128 Go / 8 Go + 128 Go · Prend en charge le stockage extensible : Jusqu’à 1 To\n255,53 mm x 167,08 mm x 7,36 mm: Design monocoque en alliage d’aluminium\n*Données issues des laboratoires internes de Xiaomi. Les méthodes de mesure de l’industrie peuvent varier, les résultats réels peuvent donc être différents.: *Données sur les dimensions et le poids testées dans les laboratoires internes de Xiaomi, les résultats réels peuvent varier.\nÉcran FHD+ 11″: Résolution : 1920 x 1200, 207 ppp · Taux de rafraîchissement : jusqu’à 90 Hz · Luminosité : 400 nits (type) · Certification Low Blue Light du TÜV Rheinland (Software Solution) · Certification Flicker Free du TÜV Rheinland · Taux d’échantillonnage tactile : jusqu’à 180 Hz · Ratio taille-écran : 84,4 % · Rapport de contraste : 1500:1 · Gamme de couleurs : 70 % NTSC · Profondeur des couleurs : 8 bits, 16,7 millions de couleurs\nCaméra arrière 8 MP: Ouverture de f/2.0, taille de pixel de 1,12 μm\n1080p 1920 x 1080 30 fps: 720p 1280 x 720 30 fps\nCaméra avant 5 MP: Ouverture de f/2.2, taille de pixel de 1,12 μm\n1080p 1920 x 1080 30 fps: 720p 1280 x 720 30 fps\n8 000 mAh (type): Charge 10 W · USB Type-C\nWi-Fi : 2,4 GHz | 5 GHz: Bluetooth 5.0\nQuatre haut-parleurs: Prise en charge de Dolby Atmos® · Hi-Res Audio · Prise casque 3,5 mm",
+  "images": [
+   "/assets/products/redmi-pad-se-1.webp",
+   "/assets/products/redmi-pad-se-2.webp",
+   "/assets/products/redmi-pad-se-3.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5.0,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-PAD-SE-8-7",
+  "name": "Redmi Pad SE 8.7",
+  "brand": "Redmi",
+  "category": "tablettes",
+  "price": 131000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Redmi Pad SE 8.7 : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Tablettes",
+  "images": [
+   "/assets/products/redmi-pad-se-8-7-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-POWER-BANK-10000-MAH",
+  "name": "Redmi Power Bank 10000 mAh",
+  "brand": "Redmi",
+  "category": "accessoires",
+  "price": 21000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Redmi Power Bank 10000 mAh : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Chargeurs & batteries",
+  "images": [
+   "/assets/products/redmi-power-bank-10000-mah-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-SMART-PEN",
+  "name": "Redmi Smart Pen",
+  "brand": "Redmi",
+  "category": "tablettes",
+  "price": 60000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Redmi Smart Pen : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Tablettes",
+  "images": [
+   "/assets/products/redmi-smart-pen-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-WATCH-5",
+  "name": "Redmi Watch 5",
+  "brand": "Redmi",
+  "category": "objets-connectes",
+  "price": 76000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Redmi Watch 5 : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Montres connectées",
+  "images": [
+   "/assets/products/redmi-watch-5-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 4.7,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-WATCH-5-ACTIVE",
+  "name": "Redmi Watch 5 Active",
+  "brand": "Redmi",
+  "category": "objets-connectes",
+  "price": 41000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Redmi Watch 5 Active : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Montres connectées",
+  "images": [
+   "/assets/products/redmi-watch-5-active-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 4.0,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-WATCH-6",
+  "name": "Redmi Watch 6",
+  "brand": "Redmi",
+  "category": "objets-connectes",
+  "price": 91000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Redmi Watch 6 : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Montres connectées",
+  "images": [
+   "/assets/products/redmi-watch-6-1.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-WATCH-6-ACTIVE",
+  "name": "REDMI Watch 6 Active",
+  "brand": "Redmi",
+  "category": "objets-connectes",
+  "price": 51000,
+  "old_price": null,
+  "stock": 10,
+  "description": "REDMI Watch 6 Active : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Montres connectées",
+  "images": [
+   "/assets/products/redmi-watch-6-active-1.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-REDMI-WATCH-TPU-STRAP",
+  "name": "Redmi Watch TPU Strap",
+  "brand": "Redmi",
+  "category": "objets-connectes",
+  "price": 11000,
+  "old_price": null,
+  "stock": 0,
+  "description": "Redmi Watch TPU Strap : produit Redmi neuf, authentique et garanti.",
+  "specs": "Marque: Redmi\nGamme: Bracelets de montre",
+  "images": [],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-120W-HYPERCHARGE-COMBO-TYPE-A",
+  "name": "Xiaomi 120W HyperCharge Combo (Type-A)",
+  "brand": "Xiaomi",
+  "category": "accessoires",
+  "price": 31000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi 120W HyperCharge Combo (Type-A) : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Chargeurs & batteries",
+  "images": [
+   "/assets/products/xiaomi-120w-hypercharge-combo-type-a-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-14",
+  "name": "Xiaomi 14",
+  "brand": "Xiaomi",
+  "category": "smartphones",
+  "price": 340000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi 14 : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Série Xiaomi 14",
+  "images": [
+   "/assets/products/xiaomi-14-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-14-PRO",
+  "name": "Xiaomi 14 Pro",
+  "brand": "Xiaomi",
+  "category": "smartphones",
+  "price": 400000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi 14 Pro : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Série Xiaomi 14",
+  "images": [
+   "/assets/products/xiaomi-14-pro-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-14-ULTRA",
+  "name": "Xiaomi 14 Ultra",
+  "brand": "Xiaomi",
+  "category": "smartphones",
+  "price": 415000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi 14 Ultra : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Série Xiaomi 14",
+  "images": [
+   "/assets/products/xiaomi-14-ultra-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-15T",
+  "name": "Xiaomi 15T",
+  "brand": "Xiaomi",
+  "category": "smartphones",
+  "price": 330000,
+  "old_price": null,
+  "stock": 0,
+  "description": "Xiaomi 15T : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Série Xiaomi 15",
+  "images": [
+   "/assets/products/xiaomi-15t-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5.0,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-15T-PRO",
+  "name": "Xiaomi 15T Pro",
+  "brand": "Xiaomi",
+  "category": "smartphones",
+  "price": 425000,
+  "old_price": null,
+  "stock": 0,
+  "description": "Xiaomi 15T Pro : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Série Xiaomi 15",
+  "images": [
+   "/assets/products/xiaomi-15t-pro-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5.0,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-XIAOMI-17",
+  "name": "Xiaomi 17",
+  "brand": "Xiaomi",
+  "category": "smartphones",
+  "price": 440000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Profitez d’un objectif Leica Summilux, d’une maîtrise exceptionnelle de la lumière et du capteur haute dynamique Light Fusion 950 pour des clichés sublimes.\n\nPoints forts :\n• Snapdragon 8 Elite Gen 5 performant\n• Triple caméra Leica 50 MP\n• Vidéo 8K et selfies 50 MP",
+  "specs": "Marque: Xiaomi\nGamme: Série Xiaomi 17\nCapacités disponibles: 12Go + 256Go\nCouleurs disponibles: Bleu, Noir, Vert\nProcédé de fabrication: En 3 nm\nCPU :: 2 cœurs Prime, jusqu’à 4,6 GHz · 6 cœurs Performance, jusqu’à 3,62 GHz\nGPU :: GPU Adreno™\nIA :: Moteur IA Qualcomm\nRAM : LPDDR5X: Stockage : UFS 4.1\nHauteur : 151,1 mm: Largeur : 71,8 mm · Épaisseur : 8,06 mm · Poids : 191 g\nÉcran OLED CrystalRes de 6,3 pouces: Xiaomi Shield Glass · Résolution : 2 656 x 1 220, 460 ppi · Taux de rafraîchissement : 1-120 Hz · Taux d’échantillonnage tactile : Jusqu’à 300 Hz · Gamme de couleurs : DCI-P3 · Profondeur des couleurs : 12 bits · Luminosité : 3 500 nits de luminosité de pointe multi-scénario · Atténuation DC pour le soin des yeux · Couleur d’origine Pro | HDR Pro | Technologie tactile en milieu humide · HDR10+, Dolby Vision® · Certifié TÜV Rheinland Low Blue Light (Hardware Solution) · Certifié TÜV Rheinland Flicker Free · Certifié TÜV Rheinland Circadian Friendly\n50 MP: Capteur d’image Light Fusion 950 · Taille du capteur : 1/1,31 · Super Pixel 4-en-1 de 2,4 μm · ƒ/1,67 · OIS · Distance focale équivalente de 23 mm\n50 MP: Capteur d’image Samsung JN5 · Taille du capteur : 1/2,75 · ƒ/2,0 · OIS · Distance focale équivalente de 60 mm\n50 MP: Capteur d’image OV50M · Taille de pixel 4-en-1 de 1,22 μm · ƒ/2,4 · Distance focale équivalente de 17 mm · Champ de vision de 102°\nDeux styles photographiques Leica (Leica Authentic look, Leica Vibrant Look): Filtres Leica | son d’obturateur Leica classique | filigrane Leica · Xiaomi ProFocus (mise au point de suivi des mouvements, mise au point de suivi des yeux et capture des mouvements) · Zoom numérique jusqu’à 60x · Rafale éclair · HDR · Prise de vue dynamique · Mode portrait · Système Master-lens (23 mm, 28 mm, 35 mm, 60 mm, 75 mm) · Super macro · Panorama · Pose longue · Mode documents · Mode Fastshot · Super Lune (Auto) · Mode Pro · Formats d’image pris en charge : JPG, HEIF · Mode RAW\nEnregistrement vidéo 8K (7 680 x 4 320) à 30 fps: Enregistrement vidéo 4K (3 840 x 2 160) Dolby Vision® à 30 fps, 60 fps · Enregistrement vidéo 1080p (1 920 x 1 080) Dolby Vision® à 30 fps, 60 fps · Enregistrement vidéo 720p (1 280 x 720) à 30 fps · Enregistrement vidéo Log jusqu’en 4K à 60 fps · Enregistrement vidéo au ralenti jusqu’en 720p à 120 fps, 240 fps, 480 fps, 960 fps, 1 920 fps · Enregistrement vidéo au ralenti jusqu’en 1080p à 120 fps, 240 fps, 960 fps · Enregistrement vidéo ShootSteady jusqu’à 2,8K à 30 fps · Enregistrement vidéo de nuit jusqu’en 4K à 24 fps · Enregistrement de vidéo time-lapse jusqu’en 4K à 30 fps · Mode Pro · Système à 4 microphones\n50 MP: Capteur d’image OV50M · ƒ/2,2 · Distance focale équivalente de 21 mm · Champ de vision de 90°\nPrise de vue dynamique: HDR · Mode portrait · Obturateur par la paume · Obturateur vocal · Minuteur de selfie · Selfie au ralenti · Selfie time-lapse\nEnregistrement vidéo Dolby Vision®: Téléprompteur vidéo\nEnregistrement vidéo 4K (3 840 x 2 160) à 30 fps, 60 fps: Enregistrement vidéo HD 1080p (1 920 x 1 080) à 30 fps, 60 fps · Enregistrement vidéo HD 720p (1 280 x 720) à 30 fps\nBatterie Xiaomi Surge de 6 330 mAh (typ): HyperCharge filaire 100 W · HyperCharge sans fil 50 W · Prise en charge du QC3+, QC3.0, QC2.0, PD3.0, PD2.0\nRédaction IA: Reconnaissance vocale IA · IA Interprète · Recherche IA · Fonds d’écran dynamiques IA · Assistant Créativité IA · Et bien plus encore.\nCercle pour rechercher avec Google: Google Gemini\nCapteur d’empreintes digitales à ultrasons sous l’écran: Déverrouillage par reconnaissance faciale via l’IA\n5G: n1/2/3/5/7/8/12/20/25/26/28/38/40/41/48/66/71/75/77/78: 4G: FDD-LTE: B1/2/3/4/5/7/8/12/13/17/18/19/20/25/26/28/32/66/71 · 4G: TDD-LTE: B38/39/40/41/42/48 · 3G: WCDMA: B1/2/4/5/6/8/19 · 2G: GSM: B2/3/5/8 · Prend en charge le 4×4 MIMO\nMulti-Link Operation: Prend en charge le 2×2 MIMO, le 8×8 Sounding pour MU-MIMO, le Wi-Fi Direct, Miracast, la double bande simultanée\nBluetooth 6.0, Dual-Bluetooth: Prend en charge SBC/AAC/AptX/AptX HD/AptX Adaptive/LDAC/LHDC 5.0/LC3/MIHC\nGPS: L1+L5: Galileo: E1+E5a | GLONASS: G1 | Beidou | QZSS: L1 + L5 | NavIC: L5 · Positionnement A-GPS complémentaire | Boussole électronique | Réseau sans fil | Réseau de données | SAP\nHaut-parleurs stéréo: Système à 4 microphones · Certification Hi-Res et Hi-Res Audio Wireless, Dolby Atmos® · Prend en charge les formats audio : MP3, FLAC, APE, AAC, OGG, WAV, AMR, AWB · Prend en charge les formats vidéo : MP4, MKV, WEBM, 3GP, TS · Prend en charge l’Écran HDR lors de la lecture de contenu vidéo HDR10/HDR10+, Dolby Vision®, HDR Vivid",
+  "images": [
+   "/assets/products/xiaomi-17-1.webp",
+   "/assets/products/xiaomi-17-2.webp",
+   "/assets/products/xiaomi-17-3.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-17-PRO",
+  "name": "Xiaomi 17 Pro",
+  "brand": "Xiaomi",
+  "category": "smartphones",
+  "price": 565000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi 17 Pro : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Série Xiaomi 17",
+  "images": [
+   "/assets/products/xiaomi-17-pro-1.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 5.0,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-XIAOMI-17T",
+  "name": "Xiaomi 17T",
+  "brand": "Xiaomi",
+  "category": "smartphones",
+  "price": 366000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi 17T : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Série Xiaomi 17",
+  "images": [
+   "/assets/products/xiaomi-17t-1.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-XIAOMI-17T-PRO",
+  "name": "Xiaomi 17T Pro",
+  "brand": "Xiaomi",
+  "category": "smartphones",
+  "price": 446000,
+  "old_price": null,
+  "stock": 0,
+  "description": "Xiaomi 17T Pro : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Série Xiaomi 17",
+  "images": [
+   "/assets/products/xiaomi-17t-pro-1.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 5.0,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-XIAOMI-18-PRO",
+  "name": "Xiaomi 18 Pro",
+  "brand": "Xiaomi",
+  "category": "smartphones",
+  "price": 0,
+  "old_price": null,
+  "stock": 0,
+  "description": "Le Xiaomi 18 Pro se distingue par son nouvel écran arrière, son capteur principal Leica de 200 MP, son téléobjectif Leica de 200 MP et son écran de confidentialité Xiaomi de 6,4 pouces.\n\nPoints forts :\n• Processeur Snapdragon 8 Elite Gen 6\n• Double caméra Leica 200 MP\n• Écran arrière AMOLED 120 Hz",
+  "specs": "Marque: Xiaomi\nGamme: Série Xiaomi 18\nCapacités disponibles: 12Go + 256Go, 12Go + 512Go\nCouleurs disponibles: Blanc, Bleu Cosmos, Bordeaux, Noir\nColoris Bordeaux / Noir / Blanc: Longueur : 151,8 mm · Largeur : 72 mm · Profondeur : 8,46 mm · Masse : 198 g\nColoris Bleu Cosmos: Longueur : 151,8 mm · Largeur : 72 mm · Profondeur : 8,56 mm · Masse : 203 g\nPuce Snapdragon® 8 Elite Gen 6: Gravure en 2 nm\nCPU: 2 cœurs Prime, cadencés jusqu’à 5 GHz · 6 cœurs Performance\nGPU: Adreno™\nIA: Moteur IA Qualcomm\nÉcran Xiaomi Privacy Display de 6,4 pouces: Xiaomi Shield Glass 3.0 · 2436 x 1120, Xiaomi HyperRGB 2.0 · Fréquence d’affichage LTPO de 1 à 120 Hz · Fréquence d’échantillonnage tactile jusqu’à 300 Hz · Gamme de couleurs : BT.2020 · Profondeur de couleur : 12 bits · Luminosité : pic de 4 000 nits selon les scénarios · Gradation : DC Dimming · Xiaomi Privacy Display | Couleur originale PRO | Pro HDR | Technologie tactile compatible avec les doigts mouillés · HDR10+, Dolby Vision® · Certification TÜV Rheinland de protection efficace de la confidentialité de l’écran · Certification TÜV Rheinland Low Blue Light (solution matérielle) · Certification TÜV Rheinland Flicker Free · Certification TÜV Rheinland Circadian Friendly\nAMOLED de 2,7 pouces: Verre Corning® Gorilla® Glass Victus 2 · 912 x 596, 400 PPI · Fréquence de 1 à 120 Hz · Gamme de couleurs : BT.2020 · Luminosité : pic de 4 000 nits selon les scénarios\nAccumulateur de 6 000 mAh (typique): Recharge filaire HyperCharge 90 W · Recharge sans fil HyperCharge 50 W · Compatible QC3+ / QC3.0 / QC2.0 / PD3.0 / PD2.0\nCapteur de 200 Mpx: Capteur d’image Light Fusion 960 · Format 1/1,28 pouce · Super Pixel 16 en 1 de 2,44 μm · Ouverture f/1,67 · OIS · Focale équivalente de 23 mm\nCapteur de 200 Mpx: Capteur d’image Samsung HP5 · Format 1/1,56 pouce · Pixel 16 en 1 de 2 μm · Ouverture f/2,4 · OIS · Focale équivalente de 75 mm\nCapteur de 50 Mpx: OV51D · Format 1/2,87 pouce · Pixel 4 en 1 de 1,22 μm · Ouverture f/2,4 · Champ de vision de 102°\nDeux styles photo Leica (Leica Authentic Look, Leica Vibrant Look): Un style photo supplémentaire (Original) · Filtres Leica | Bruit d’obturateur Leica classique | Filigrane Leica · Photos en 200 Mpx (grand-angle/téléobjectif) · Xiaomi ProFocus (suivi de mise au point sur les mouvements, suivi des yeux et capture de mouvements) · Rafale chronométrée · Zoom numérique jusqu’à 120x · HDR · Live Moment · Mode portrait | Éclairage d’appoint pour portrait · Super macro · Xiaomi ProCut · Pose longue · Mode Documents · Mode Fastshot · Super Lune (Auto) · Formats d’image : JPG, HEIF · Mode RAW · BT.2020 · Aperçu sur l’écran arrière\nVidéo 8K (7680 x 4320) à 30 images/s: Vidéo 4K (3840 x 2160) Dolby Vision® à 30 / 60 / 120 images/s · Vidéo 1080p (1920 x 1080) Dolby Vision® à 30 / 60 images/s · Vidéo 720p (1280 x 720) Dolby Vision® à 30 images/s · Vidéo Log jusqu’en 4K à 30 / 60 / 120 images/s · Ralenti jusqu’en 720p à 120 / 240 / 480 / 960 / 1920 images/s · Ralenti jusqu’en 1080p à 120 / 240 / 960 images/s · Vidéo ShootSteady jusqu’en 2,8K à 60 images/s · Vidéo de nuit jusqu’en 4K à 24 images/s · Vidéo time-lapse jusqu’en 4K à 30 images/s · Système de 4 microphones\nShootSteady: Super macro · Téléprompteur · Ralenti · Configuration multicaméra · Vidéo de nuit · Mode vidéo Pro\nCapteur de 50 Mpx: OV51D · Format 1/2,87 pouce · Pixel binning 4 en 1 de 1,22 μm · Ouverture f/2,2 · Focale équivalente de 21 mm · Champ de vision de 90°\nLive Moment: HDR · Mode portrait · Déclencheur par geste de la paume · Déclencheur vocal · Rafale chronométrée · Retardateur selfie\nVidéo Dolby Vision®: Téléprompteur vidéo · Selfie au ralenti · Selfie time-lapse\nVidéo 4K (3840 x 2160) Dolby Vision® à 30 / 60 images/s: Vidéo 1080p (1920 x 1080) Dolby Vision® à 30 / 60 images/s · Vidéo 720p (1280 x 720) Dolby Vision® à 30 images/s\nRédaction IA: Dictée vocale IA · Traducteur IA · Recherche IA · Fonds d’écran animés IA · Assistant de création IA · Et bien d’autres fonctions.\nEncercler pour rechercher avec Google: Google Gemini\nLecteur d’empreintes à ultrasons placé sous l’écran: Déverrouillage du visage par l’IA\n5G : n1/2/3/5/7/8/12/20/25/26/28/38/40/41/48/66/71/75/77/78/79/80/81/83/84/89: 4G : FDD-LTE : B1/2/3/4/5/7/8/12/13/17/18/19/20/25/26/28/32/66/71 · 4G : TDD-LTE : B34/38/39/40/41/42/48 · 3G : WCDMA : B1/2/4/5/6/8/19 · 2G : GSM : B2/3/5/8 · Compatible MIMO 4×4\nFonctionnement multi-liaison: Compatible MIMO 2×2, Sounding 8×8 pour MU-MIMO, Wi-Fi Direct, Miracast et double bande simultanée\nBluetooth 6.0, double Bluetooth: Codecs compatibles : SBC/AAC/AptX/AptX HD/AptX Adaptive/LDAC/LHDC 5.0/LC3/MIHC\nHaut-parleurs stéréo: Système à 4 microphones · Certification Hi-Res et Hi-Res Audio Wireless, Dolby Atmos®\nFormats audio compatibles :: MP3, FLAC, APE, AAC, OGG, WAV, AMR, AWB\nFormats vidéo compatibles :: MP4, MKV, WEBM, 3GP, TS",
+  "images": [
+   "/assets/products/xiaomi-18-pro-1.webp",
+   "/assets/products/xiaomi-18-pro-2.webp",
+   "/assets/products/xiaomi-18-pro-3.webp",
+   "/assets/products/xiaomi-18-pro-4.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 5,
+  "active": false,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-20W-POWER-STRIP",
+  "name": "Xiaomi 20W Power Strip",
+  "brand": "Xiaomi",
+  "category": "accessoires",
+  "price": 31000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi 20W Power Strip : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Chargeurs & batteries",
+  "images": [],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-33W-POWER-BANK-10000MAH-POCKET-EDITION-PRO",
+  "name": "Xiaomi 33W Power Bank 10000mAh Pocket Edition Pro",
+  "brand": "Xiaomi",
+  "category": "accessoires",
+  "price": 44000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi 33W Power Bank 10000mAh Pocket Edition Pro : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Chargeurs & batteries",
+  "images": [
+   "/assets/products/xiaomi-33w-power-bank-10000mah-pocket-edition-pro-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-67W-HYPERCHARGE-COMBO-TYPE-A",
+  "name": "Xiaomi 67W Hypercharge Combo (Type-A)",
+  "brand": "Xiaomi",
+  "category": "accessoires",
+  "price": 26000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi 67W Hypercharge Combo (Type-A) : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Chargeurs & batteries",
+  "images": [
+   "/assets/products/xiaomi-67w-hypercharge-combo-type-a-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-BODY-COMPOSITION-SCALE-S400",
+  "name": "Xiaomi Body Composition Scale S400",
+  "brand": "Xiaomi",
+  "category": "style-de-vie",
+  "price": 36000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Body Composition Scale S400 : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Santé et bien-être",
+  "images": [],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-BUDS-5",
+  "name": "Xiaomi Buds 5",
+  "brand": "Xiaomi",
+  "category": "objets-connectes",
+  "price": 73000,
+  "old_price": null,
+  "stock": 0,
+  "description": "Xiaomi Buds 5 : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Écouteurs sans fil (TWS)",
+  "images": [
+   "/assets/products/xiaomi-buds-5-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-BUDS-6",
+  "name": "Xiaomi Buds 6",
+  "brand": "Xiaomi",
+  "category": "objets-connectes",
+  "price": 84000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Buds 6 : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Écouteurs sans fil (TWS)",
+  "images": [
+   "/assets/products/xiaomi-buds-6-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-ELECTRIC-SCOOTER-4-LITE-2ND-GEN",
+  "name": "Xiaomi Electric Scooter 4 Lite 2nd Gen",
+  "brand": "Xiaomi",
+  "category": "style-de-vie",
+  "price": 305000,
+  "old_price": null,
+  "stock": 0,
+  "description": "Xiaomi Electric Scooter 4 Lite 2nd Gen : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: À l'extérieur",
+  "images": [
+   "/assets/products/xiaomi-electric-scooter-4-lite-2nd-gen-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-FOCUS-PEN-PRO",
+  "name": "Xiaomi Focus Pen Pro",
+  "brand": "Xiaomi",
+  "category": "tablettes",
+  "price": 65000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Focus Pen Pro, le boîtier élégant et sans boutons, doté d’un style épuré et minimaliste et d’un équilibre doré, assure une prise en main confortable.",
+  "specs": "Marque: Xiaomi\nGamme: Tablettes\nCouleurs disponibles: Blanc\nModèles compatibles: Xiaomi Pad 6S Pro 12.4, Xiaomi Pad 7 Series, Xiaomi Pad 8 Series\nLongueur du stylet: 160 × 8,8 mm\nPoids: 17,5 g\nSensibilité à la pression: 16 384 niveaux\nTaux d’échantillonnage tactile: 240 Hz\nXiaomi Focus Pen Pro: Embout de stylet · Guide de démarrage rapide · Carte de garantie",
+  "images": [
+   "/assets/products/xiaomi-focus-pen-pro-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-GROOMING-KIT-PRO",
+  "name": "Xiaomi Grooming Kit Pro",
+  "brand": "Xiaomi",
+  "category": "style-de-vie",
+  "price": 41000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Grooming Kit Pro : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Soins personnels",
+  "images": [
+   "/assets/products/xiaomi-grooming-kit-pro-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-HANDHELD-GARMENT-STEAMER",
+  "name": "Xiaomi Handheld Garment Steamer",
+  "brand": "Xiaomi",
+  "category": "style-de-vie",
+  "price": 35000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Handheld Garment Steamer : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Santé et bien-être",
+  "images": [
+   "/assets/products/xiaomi-handheld-garment-steamer-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-OSCILLATION-ELECTRIC-TOOTHBRUSH",
+  "name": "Xiaomi Oscillation Electric Toothbrush",
+  "brand": "Xiaomi",
+  "category": "style-de-vie",
+  "price": 25000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Oscillation Electric Toothbrush : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Soins personnels",
+  "images": [
+   "/assets/products/xiaomi-oscillation-electric-toothbrush-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-PAD-7",
+  "name": "Xiaomi Pad 7",
+  "brand": "Xiaomi",
+  "category": "tablettes",
+  "price": 263000,
+  "old_price": 265000,
+  "stock": 10,
+  "description": "Xiaomi Pad 7 : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Tablettes",
+  "images": [
+   "/assets/products/xiaomi-pad-7-1.webp"
+  ],
+  "is_new": false,
+  "featured": true,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-PAD-7-PRO",
+  "name": "Xiaomi Pad 7 Pro",
+  "brand": "Xiaomi",
+  "category": "tablettes",
+  "price": 366000,
+  "old_price": null,
+  "stock": 0,
+  "description": "Xiaomi Pad 7 Pro : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Tablettes",
+  "images": [
+   "/assets/products/xiaomi-pad-7-pro-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-PAD-8",
+  "name": "Xiaomi Pad 8",
+  "brand": "Xiaomi",
+  "category": "tablettes",
+  "price": 366000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Pad 8 équipée du Snapdragon® 8s Gen 4 gravé en 4 nm, offrant performances ultra-fluides et productivité digne d’un ordinateur.\n\nPoints forts :\n• Snapdragon 8s Gen 4 puissant\n• Batterie 9 200 mAh haute capacité\n• Poids léger de 485 g",
+  "specs": "Marque: Xiaomi\nGamme: Tablettes\nCapacités disponibles: 8Go + 256Go\nCouleurs disponibles: Noir\nHauteur : 251,22 mm: Largeur : 173,42 mm · Épaisseur : 5,75 mm · Poids : 485 g\nÉcran cristallin 3,2K à 144 Hz: 11,2 pouces · 3:2 · 3200 x 2136, 345 ppi · Jusqu’à 144 Hz · Jusqu’à 360 Hz · 240 Hz (avec le stylet) · Luminosité maximale de 800 nits\nCertifié TÜV Rheinland Low Blue Light (solution matérielle): Certifié TÜV Rheinland Flicker Free · Certifié TÜV Rheinland Circadian Friendly\nSnapdragon® 8s Gen 4 Plateforme mobile: Processus de fabrication en 4 nm\nCaméra arrière :: 13 MP (1/3,06 pouce, 1,12 μm par pixel) · f/2.2, PDAF\nVidéo 4K à 30 fps: Vidéo 1080P à 30 fps, 60 fps · Vidéo 720P à 30 fps\nCaméra avant :: 8 MP (1/4 pouce, 1,12 μm par pixel) · f/2.28\nVidéo 1080P à 30 fps: Vidéo 720P à 30 fps\n9200 mAh (typ): Charge turbo de 45 W · USB Type-C\nUSB 3.2 Gen 1: Jusqu’à 5 Gbps\n2×2 MIMO, 8×8 Sounding pour MU-MIMO, Wi-Fi Direct, Miracast: AAC / LDAC / LHDC 5.0 · IPv6\nHaut-parleurs quadruples immersifs: Prend en charge les formats audio : MP3, FLAC, APE, AAC, OGG, WAV, AMR, AWB · Hi-Res et Audio sans fil Hi-Res | Dolby Atmos® | Amplification du volume à 200 %\nPrend en charge les formats vidéo : MP4, MKV, WEBM, 3GP: Netflix HDR10 | Dolby Vision®",
+  "images": [
+   "/assets/products/xiaomi-pad-8-1.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-SMART-BAND-10",
+  "name": "Xiaomi Smart Band 10",
+  "brand": "Xiaomi",
+  "category": "objets-connectes",
+  "price": 46000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Smart Band 10 : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Montres connectées",
+  "images": [
+   "/assets/products/xiaomi-smart-band-10-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5.0,
+  "active": true,
+  "from_price": true
+ },
+ {
+  "sku": "XB-XIAOMI-SMART-BAND-10-PRO",
+  "name": "Xiaomi Smart Band 10 Pro",
+  "brand": "Xiaomi",
+  "category": "objets-connectes",
+  "price": 76000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Smart Band 10 Pro : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Montres connectées",
+  "images": [
+   "/assets/products/xiaomi-smart-band-10-pro-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-SMART-BAND-11",
+  "name": "Xiaomi Smart Band 11",
+  "brand": "Xiaomi",
+  "category": "objets-connectes",
+  "price": 56000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Profitez de cadres multicolores en matériaux variés, d’un écran AMOLED de 1,72 pouce et de 21 jours d’autonomie.\n\nPoints forts :\n• Écran AMOLED 1,72 pouces\n• Étanche jusqu’à 5 ATM\n• Luminosité éclatante 1 500 nits",
+  "specs": "Marque: Xiaomi\nGamme: Montres connectées\nCouleurs disponibles: Argent, Noir, Rose\nBand 11 : 47,44 × 23,66 × 9,99 mm (sans le capteur de fréquence cardiaque): Poids du Band 11 : 15,58 g (sans bracelet)\nBand 11 Edition Céramique : 47,76 × 23,89 × 9,99 mm (sans le capteur de fréquence cardiaque): Poids : 21,45 g (sans bracelet)\nÉcran tactile AMOLED de 1,72 pouce: Résolution de l’écran : 212 x 520 pixels · Luminosité de l’écran : HBM 1 500 nits avec réglage automatique de la luminosité\nAccéléromètre: Gyroscope · Boussole électronique · Capteur optique de fréquence cardiaque et oxymètre de pouls · Capteur de lumière ambiante\nBatterie Li-Po, 233 mAh: Type de charge : Charge magnétique · Temps de charge : Env. 90 min\nBand 11: Cadre en alliage d’aluminium · Bracelet : TPU\nBand 11 Edition Céramique: Cadre en céramique · Bracelet : caoutchouc fluoré\nCouronne × 1: Bracelet × 1 · Câble de chargement × 1 · Manuel d’utilisation × 1",
+  "images": [
+   "/assets/products/xiaomi-smart-band-11-1.webp",
+   "/assets/products/xiaomi-smart-band-11-2.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-SMART-BAND-11-ACTIVE",
+  "name": "Xiaomi Smart Band 11 Active",
+  "brand": "Xiaomi",
+  "category": "objets-connectes",
+  "price": 41000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Smart Band 11 Active : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Montres connectées",
+  "images": [
+   "/assets/products/xiaomi-smart-band-11-active-1.webp"
+  ],
+  "is_new": true,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-SMART-BAND-8",
+  "name": "Xiaomi Smart Band 8",
+  "brand": "Xiaomi",
+  "category": "objets-connectes",
+  "price": 31000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Smart Band 8 : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Montres connectées",
+  "images": [
+   "/assets/products/xiaomi-smart-band-8-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-SMART-BAND-9-ACTIVE",
+  "name": "Xiaomi Smart Band 9 Active",
+  "brand": "Xiaomi",
+  "category": "objets-connectes",
+  "price": 31000,
+  "old_price": 35000,
+  "stock": 10,
+  "description": "Xiaomi Smart Band 9 Active : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Montres connectées",
+  "images": [
+   "/assets/products/xiaomi-smart-band-9-active-1.webp"
+  ],
+  "is_new": false,
+  "featured": true,
+  "rating": 1.0,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-SMART-CAMERA-C201",
+  "name": "Xiaomi Smart Camera C201",
+  "brand": "Xiaomi",
+  "category": "cameras-connectees",
+  "price": 35000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Smart Camera C201 : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Sécurité domestique",
+  "images": [
+   "/assets/products/xiaomi-smart-camera-c201-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-SMART-CAMERA-C301",
+  "name": "Xiaomi Smart Camera C301",
+  "brand": "Xiaomi",
+  "category": "cameras-connectees",
+  "price": 41000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Smart Camera C301 : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Sécurité domestique",
+  "images": [
+   "/assets/products/xiaomi-smart-camera-c301-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 4.0,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-SMART-CAMERA-C400",
+  "name": "Xiaomi Smart Camera C400",
+  "brand": "Xiaomi",
+  "category": "cameras-connectees",
+  "price": 46000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Smart Camera C400 : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Sécurité domestique",
+  "images": [
+   "/assets/products/xiaomi-smart-camera-c400-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5.0,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-SMART-CAMERA-C701",
+  "name": "Xiaomi Smart Camera C701",
+  "brand": "Xiaomi",
+  "category": "cameras-connectees",
+  "price": 51000,
+  "old_price": null,
+  "stock": 0,
+  "description": "Xiaomi Smart Camera C701 : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Sécurité domestique",
+  "images": [
+   "/assets/products/xiaomi-smart-camera-c701-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5.0,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-SMART-SPEAKER-LITE",
+  "name": "Xiaomi Smart Speaker Lite",
+  "brand": "Xiaomi",
+  "category": "objets-connectes",
+  "price": 40000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Smart Speaker Lite : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Haut-parleurs",
+  "images": [],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-SOUND-OUTDOOR",
+  "name": "Xiaomi Sound Outdoor",
+  "brand": "Xiaomi",
+  "category": "objets-connectes",
+  "price": 50000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Sound Outdoor : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Haut-parleurs",
+  "images": [
+   "/assets/products/xiaomi-sound-outdoor-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5.0,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-SOUND-PARTY",
+  "name": "Xiaomi Sound Party",
+  "brand": "Xiaomi",
+  "category": "objets-connectes",
+  "price": 77000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Sound Party : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Haut-parleurs",
+  "images": [
+   "/assets/products/xiaomi-sound-party-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-SOUND-POCKET",
+  "name": "Xiaomi Sound Pocket",
+  "brand": "Xiaomi",
+  "category": "objets-connectes",
+  "price": 30000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Sound Pocket : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Haut-parleurs",
+  "images": [
+   "/assets/products/xiaomi-sound-pocket-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-SOUNDBAR-2-0CH",
+  "name": "Xiaomi Soundbar 2.0CH",
+  "brand": "Xiaomi",
+  "category": "tv",
+  "price": 45000,
+  "old_price": 60000,
+  "stock": 0,
+  "description": "Xiaomi Soundbar 2.0CH : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Téléviseurs & Box TV",
+  "images": [],
+  "is_new": false,
+  "featured": true,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-TAG",
+  "name": "Xiaomi Tag",
+  "brand": "Xiaomi",
+  "category": "objets-connectes",
+  "price": 26000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Tag : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Dispositifs de suivi",
+  "images": [
+   "/assets/products/xiaomi-tag-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-TV-65-POUCES",
+  "name": "Xiaomi TV 65 Pouces",
+  "brand": "Xiaomi",
+  "category": "tv",
+  "price": 385000,
+  "old_price": 425000,
+  "stock": 10,
+  "description": "Xiaomi TV 65 Pouces : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Téléviseurs & Box TV",
+  "images": [
+   "/assets/products/xiaomi-tv-65-pouces-1.webp"
+  ],
+  "is_new": false,
+  "featured": true,
+  "rating": 4.0,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-TV-A-32-POUCES",
+  "name": "Xiaomi TV A 32 Pouces",
+  "brand": "Xiaomi",
+  "category": "tv",
+  "price": 95000,
+  "old_price": 100000,
+  "stock": 10,
+  "description": "Xiaomi TV A 32 Pouces : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Téléviseurs & Box TV",
+  "images": [
+   "/assets/products/xiaomi-tv-a-32-pouces-1.webp"
+  ],
+  "is_new": false,
+  "featured": true,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-TV-A-43-POUCES",
+  "name": "Xiaomi TV A 43 Pouces",
+  "brand": "Xiaomi",
+  "category": "tv",
+  "price": 185000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi TV A 43 Pouces : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Téléviseurs & Box TV",
+  "images": [
+   "/assets/products/xiaomi-tv-a-43-pouces-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 4.0,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-TV-A-50-POUCES",
+  "name": "Xiaomi TV A 50 Pouces",
+  "brand": "Xiaomi",
+  "category": "tv",
+  "price": 225000,
+  "old_price": 245000,
+  "stock": 10,
+  "description": "Xiaomi TV A 50 Pouces : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Téléviseurs & Box TV",
+  "images": [
+   "/assets/products/xiaomi-tv-a-50-pouces-1.webp"
+  ],
+  "is_new": false,
+  "featured": true,
+  "rating": 4.5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-TV-A-55-POUCES",
+  "name": "Xiaomi TV A 55 Pouces",
+  "brand": "Xiaomi",
+  "category": "tv",
+  "price": 255000,
+  "old_price": 275000,
+  "stock": 10,
+  "description": "Xiaomi TV A 55 Pouces : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Téléviseurs & Box TV",
+  "images": [
+   "/assets/products/xiaomi-tv-a-55-pouces-1.webp"
+  ],
+  "is_new": false,
+  "featured": true,
+  "rating": 5.0,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-TV-A-PRO-55-POUCES",
+  "name": "Xiaomi TV A Pro 55 Pouces",
+  "brand": "Xiaomi",
+  "category": "tv",
+  "price": 275000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi TV A Pro 55 Pouces : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Téléviseurs & Box TV",
+  "images": [
+   "/assets/products/xiaomi-tv-a-pro-55-pouces-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-TV-BOX-S-2EME-GENERATION",
+  "name": "Xiaomi TV Box S 2ème Génération",
+  "brand": "Xiaomi",
+  "category": "tv",
+  "price": 47000,
+  "old_price": null,
+  "stock": 0,
+  "description": "Xiaomi TV Box S 2ème Génération : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Téléviseurs & Box TV",
+  "images": [
+   "/assets/products/xiaomi-tv-box-s-2eme-generation-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-TV-BOX-S-3EME-GENERATION",
+  "name": "Xiaomi TV Box S 3ème Génération",
+  "brand": "Xiaomi",
+  "category": "tv",
+  "price": 54000,
+  "old_price": 57000,
+  "stock": 10,
+  "description": "Xiaomi TV Box S 3ème Génération : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Téléviseurs & Box TV",
+  "images": [
+   "/assets/products/xiaomi-tv-box-s-3eme-generation-1.webp"
+  ],
+  "is_new": false,
+  "featured": true,
+  "rating": 4.8,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-ULTRATHIN-MAGNETIC-POWER-BANK-5000-15W",
+  "name": "Xiaomi UltraThin Magnetic Power Bank 5000 15W",
+  "brand": "Xiaomi",
+  "category": "accessoires",
+  "price": 65000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi UltraThin Magnetic Power Bank 5000 15W : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Chargeurs & batteries",
+  "images": [],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-WATCH-S4",
+  "name": "Xiaomi Watch S4",
+  "brand": "Xiaomi",
+  "category": "objets-connectes",
+  "price": 126000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Watch S4 : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Montres connectées",
+  "images": [
+   "/assets/products/xiaomi-watch-s4-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ },
+ {
+  "sku": "XB-XIAOMI-WATCH-S5",
+  "name": "Xiaomi Watch S5",
+  "brand": "Xiaomi",
+  "category": "objets-connectes",
+  "price": 156000,
+  "old_price": null,
+  "stock": 10,
+  "description": "Xiaomi Watch S5 : produit Xiaomi neuf, authentique et garanti.",
+  "specs": "Marque: Xiaomi\nGamme: Montres connectées",
+  "images": [
+   "/assets/products/xiaomi-watch-s5-1.webp"
+  ],
+  "is_new": false,
+  "featured": false,
+  "rating": 5,
+  "active": true,
+  "from_price": false
+ }
+]

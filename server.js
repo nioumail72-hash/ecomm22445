@@ -4,7 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
-const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, migrateCatalogV2, DATA_DIR } = require('./db');
+const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, DATA_DIR } = require('./db');
 const notify = require('./notify');
 const { buildOrderPdf } = require('./pdf');
 
@@ -29,6 +29,8 @@ if (!process.env.ADMIN_PASSWORD) {
 }
 if (seedIfEmpty()) console.log('✓ Base initialisée (catégories de la boutique)');
 const migrated = migrateCatalogV2();
+const v3 = migrateCatalogV3();
+if (v3) console.log(`✓ Catalogue Xiaomi importé : ${v3.added} produit(s) ajouté(s), ${v3.skipped} déjà présent(s)`);
 if (migrated) console.log(`✓ Catalogue v2 : ${migrated.products_removed} produit(s) de démo retiré(s), ${migrated.categories_removed} ancienne(s) catégorie(s) supprimée(s), ${migrated.categories_added} ajoutée(s)`);
 
 const app = express();
@@ -246,7 +248,8 @@ app.get('/api/products', (req, res) => {
     discount: '(CAST(COALESCE(p.old_price, p.price) - p.price AS REAL) / COALESCE(p.old_price, p.price)) DESC',
     name: 'p.name ASC',
   };
-  const order = sorts[req.query.sort] || 'p.featured DESC, p.id DESC';
+  // Les produits disponibles passent toujours avant les ruptures de stock
+  const order = `(p.stock > 0) DESC, ${sorts[req.query.sort] || 'p.featured DESC, p.is_new DESC, p.id DESC'}`;
   const limit = Math.min(Math.max(toInt(req.query.limit, 60), 1), 200);
   const rows = db.prepare(`SELECT p.*, c.name AS category_name, c.slug AS category_slug
     FROM products p LEFT JOIN categories c ON c.id = p.category_id
@@ -266,19 +269,32 @@ app.get('/api/products/:idOrSlug', (req, res) => {
 });
 
 // Validation d'un panier (prix réels côté serveur)
+// Couleurs proposées pour un produit (ligne « Couleurs disponibles: a, b » des caractéristiques)
+function colorsOf(p) {
+  const m = /^Couleurs disponibles\s*:\s*(.+)$/im.exec(p.specs || '');
+  return m ? m[1].split(',').map((x) => x.trim()).filter(Boolean) : [];
+}
+
 function priceCart(items) {
   if (!Array.isArray(items) || items.length === 0) throw new Error('Votre panier est vide.');
   if (items.length > 100) throw new Error('Panier trop volumineux.');
   const get = db.prepare('SELECT * FROM products WHERE id = ? AND active = 1');
   const lines = [];
+  const perProduct = new Map(); // quantité totale par produit (toutes couleurs confondues)
   for (const it of items) {
     const qty = toInt(it.qty);
     if (qty < 1 || qty > 999) throw new Error('Quantité invalide.');
     const p = get.get(toInt(it.id));
     if (!p) throw new Error('Un produit de votre panier n\'est plus disponible.');
-    if (p.stock < qty) throw new Error(`Stock insuffisant pour « ${p.name} » (reste ${p.stock}).`);
+    const colors = colorsOf(p);
+    let variant = str(it.variant, 80);
+    if (variant && !colors.some((c) => c.toLowerCase() === variant.toLowerCase())) throw new Error(`Couleur « ${variant} » indisponible pour « ${p.name} ».`);
+    if (variant) variant = colors.find((c) => c.toLowerCase() === variant.toLowerCase());
+    const total = (perProduct.get(p.id) || 0) + qty;
+    perProduct.set(p.id, total);
+    if (p.stock < total) throw new Error(`Stock insuffisant pour « ${p.name} » (reste ${p.stock}).`);
     const images = JSON.parse(p.images || '[]');
-    lines.push({ product_id: p.id, name: p.name, sku: p.sku, image: images[0] || null, price: p.price, qty });
+    lines.push({ product_id: p.id, variant: variant || '', name: variant ? `${p.name} — ${variant}` : p.name, sku: p.sku, image: images[0] || null, price: p.price, qty });
   }
   const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
   const itemsCount = lines.reduce((s, l) => s + l.qty, 0);
@@ -442,7 +458,7 @@ function productFromBody(b, existingId) {
   if (price < 0) throw new Error('Prix invalide.');
   const oldPrice = b.old_price === '' || b.old_price == null ? null : toInt(b.old_price, 0) || null;
   let images = Array.isArray(b.images) ? b.images : [];
-  images = images.map((u) => str(u, 1000)).filter((u) => /^(\/uploads\/|https?:\/\/)/.test(u)).slice(0, 10);
+  images = images.map((u) => str(u, 1000)).filter((u) => /^(\/uploads\/|\/assets\/|https?:\/\/)/.test(u)).slice(0, 10);
   const categoryId = b.category_id ? toInt(b.category_id) : null;
   if (categoryId && !db.prepare('SELECT 1 FROM categories WHERE id = ?').get(categoryId)) throw new Error('Catégorie invalide.');
   return {
@@ -522,7 +538,7 @@ admin.post('/import', (req, res) => {
             if (found) categoryId = found.id;
             else { categoryId = insCat.run(catName, uniqueSlug('categories', catName), str(r.category_icon, 40) || 'category').lastInsertRowid; report.categories_created++; }
           }
-          const images = String(r.images || '').split(/[|\n]/).map((u) => u.trim()).filter((u) => /^(https?:\/\/|\/uploads\/)/.test(u)).slice(0, 10);
+          const images = String(r.images || '').split(/[|\n]/).map((u) => u.trim()).filter((u) => /^(https?:\/\/|\/uploads\/|\/assets\/)/.test(u)).slice(0, 10);
           const price = base + markup;
           const oldPrice = oldBase != null && oldBase > 0 ? oldBase + markup : null;
           const sku = str(r.sku, 80) || null;
