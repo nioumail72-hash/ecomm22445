@@ -26,6 +26,7 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 **Catalogue Xiaomi**
 - 103 produits (smartphones Xiaomi / Redmi / POCO, tablettes, objets connectés, TV & Box TV, caméras, accessoires, maison, style de vie) issus du catalogue fourni par Xiaomi à la boutique : `catalog/xiaomi.json` (prix déjà majorés de 5 000 FCFA) et photos optimisées en WebP dans `public/assets/products/`
 - Importé automatiquement une seule fois au démarrage (les produits déjà présents ne sont pas touchés)
+- Catégorie « iPhone & Apple » : 12 produits (AirPods, Apple Watch, iPhone 17 / Air / 17 Pro) dans `catalog/apple.json`, prix +5 000 FCFA, importés **masqués** : ajoutez une photo puis cochez « En ligne » dans l'admin
 - Fiche produit : choix de la couleur (même prix, indiquée sur la commande, le reçu et le PDF), capacités affichées avec le prix de la version de base, fiche technique repliable
 
 **Codes promo**

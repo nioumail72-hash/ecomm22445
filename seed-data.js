@@ -3,6 +3,7 @@
 module.exports = {
   categories: [
     { name: 'Smartphones', slug: 'smartphones', icon: 'smartphone' },
+    { name: 'iPhone & Apple', slug: 'apple', icon: 'phone_iphone' },
     { name: 'Tablettes', slug: 'tablettes', icon: 'tablet_android' },
     { name: 'Objets connectés', slug: 'objets-connectes', icon: 'watch' },
     { name: 'TV & Box TV', slug: 'tv', icon: 'tv' },

@@ -4,7 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
-const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, DATA_DIR } = require('./db');
+const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, DATA_DIR } = require('./db');
 const notify = require('./notify');
 const { buildOrderPdf } = require('./pdf');
 
@@ -31,6 +31,8 @@ if (seedIfEmpty()) console.log('✓ Base initialisée (catégories de la boutiqu
 const migrated = migrateCatalogV2();
 const v3 = migrateCatalogV3();
 if (v3) console.log(`✓ Catalogue Xiaomi importé : ${v3.added} produit(s) ajouté(s), ${v3.skipped} déjà présent(s)`);
+const v4 = migrateCatalogV4();
+if (v4) console.log(`✓ Produits Apple importés (masqués, photos à ajouter) : ${v4.added} ajouté(s), ${v4.skipped} déjà présent(s)`);
 if (migrated) console.log(`✓ Catalogue v2 : ${migrated.products_removed} produit(s) de démo retiré(s), ${migrated.categories_removed} ancienne(s) catégorie(s) supprimée(s), ${migrated.categories_added} ajoutée(s)`);
 
 const app = express();
