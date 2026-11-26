@@ -175,4 +175,106 @@ function buildOrderPdf(o, settings = {}, variant = 'bon') {
   });
 }
 
-module.exports = { buildOrderPdf };
+const DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const frDay = (iso) => { const d = new Date(`${iso}T00:00:00Z`); return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+const REPAIR_STATUS = { nouvelle: 'Rendez-vous enregistré', confirmee: 'Rendez-vous confirmé', en_diagnostic: 'En diagnostic', en_reparation: 'En réparation', prete: 'Prêt à récupérer', recuperee: 'Récupéré', annulee: 'Annulé' };
+
+// Bon de réservation réparation : 'recu' (client) ou 'bon' (fiche atelier avec zones de contrôle)
+function buildRepairPdf(r, settings = {}, variant = 'recu') {
+  const isReceipt = variant === 'recu';
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: `Réparation ${r.ref}`, Author: clean(settings.store_name || "Frarance's All Biz") } });
+    const chunks = [];
+    doc.on('data', (c) => chunks.push(c));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+    const W = doc.page.width, L = 40, R = W - 40;
+
+    doc.rect(0, 0, W, 96).fill(INK);
+    doc.roundedRect(L, 18, 70, 60, 6).fill('#FFFFFF');
+    drawLogo(doc, L + 9, 24, 48);
+    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(15).text("FRARANCE'S ALL BIZ", L + 84, 26);
+    doc.fillColor(BOLT).font('Helvetica-Bold').fontSize(8).text('ATELIER RÉPARATION SMARTPHONES', L + 84, 45, { characterSpacing: 1 });
+    doc.fillColor('#C4C4CC').font('Helvetica').fontSize(8).text(clean(settings.phone || ''), L + 84, 60, { width: 300 });
+    doc.fillColor('#FFFFFF').font('Helvetica').fontSize(9).text(isReceipt ? 'BON DE RÉSERVATION' : 'FICHE ATELIER', R - 200, 26, { width: 200, align: 'right' });
+    doc.fillColor(BOLT).font('Helvetica-Bold').fontSize(18).text(r.ref, R - 200, 40, { width: 200, align: 'right' });
+    doc.fillColor('#C4C4CC').font('Helvetica').fontSize(8).text(clean(`Créé le ${date(r.created_at)}`), R - 200, 64, { width: 200, align: 'right' });
+
+    // Rendez-vous (bloc mis en avant)
+    let y = 116;
+    doc.roundedRect(L, y, R - L, 74, 8).fill(BOLT);
+    doc.fillColor(INK).font('Helvetica-Bold').fontSize(9).text('VOTRE RENDEZ-VOUS', L + 16, y + 12, { characterSpacing: 1 });
+    doc.font('Helvetica-Bold').fontSize(17).text(clean(`${frDay(r.appointment_date)} à ${r.appointment_time.replace(':', 'h')}`), L + 16, y + 26, { width: R - L - 32 });
+    doc.font('Helvetica').fontSize(10).text(clean(`${r.agency}${r.agency_address ? ' — ' + r.agency_address : ''}`), L + 16, y + 50, { width: R - L - 32 });
+    y += 90;
+
+    // Statut
+    doc.roundedRect(L, y, R - L, 26, 4).fill('#EFF4FF');
+    doc.fillColor(COBALT).font('Helvetica-Bold').fontSize(10).text(clean(`Statut : ${REPAIR_STATUS[r.status] || r.status}`), L + 12, y + 8);
+    if (r.quote_amount) doc.fillColor(INK).text(clean(`Devis : ${fmt(r.quote_amount)}`), L + 200, y + 8, { width: R - L - 212, align: 'right' });
+    y += 42;
+
+    // Appareil & client
+    const colW = (R - L - 16) / 2;
+    const box = (x, title, lines) => {
+      doc.roundedRect(x, y, colW, 84, 6).lineWidth(0.8).stroke('#E4E4E9');
+      doc.fillColor(GREY).font('Helvetica-Bold').fontSize(8).text(title, x + 12, y + 10, { characterSpacing: 0.8 });
+      let yy = y + 26;
+      lines.forEach(([t, bold]) => { doc.fillColor(INK).font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(bold ? 12 : 9.5).text(clean(t), x + 12, yy, { width: colW - 24 }); yy = doc.y + 3; });
+    };
+    box(L, 'APPAREIL', [[`${r.brand} ${r.model}`, true]]);
+    box(L + colW + 16, 'CLIENT', [[r.customer_name, true], [`Tél. / WhatsApp : ${r.phone}`]]);
+    y += 100;
+
+    // Problèmes signalés
+    doc.fillColor(GREY).font('Helvetica-Bold').fontSize(8).text('PROBLÈME(S) SIGNALÉ(S)', L, y, { characterSpacing: 0.8 });
+    y += 16;
+    (r.issue_labels || []).forEach((label) => {
+      doc.circle(L + 5, y + 5, 3).fill(BOLT);
+      doc.fillColor(INK).font('Helvetica').fontSize(10.5).text(clean(label), L + 16, y);
+      y = doc.y + 5;
+    });
+    if (r.description) {
+      y += 4;
+      const h = doc.font('Helvetica').fontSize(9.5).heightOfString(clean(r.description), { width: R - L - 24 }) + 28;
+      doc.roundedRect(L, y, R - L, h, 6).fill('#F8F8FA');
+      doc.fillColor(GREY).font('Helvetica-Bold').fontSize(8).text('DESCRIPTION DU CLIENT', L + 12, y + 9);
+      doc.fillColor(INK).font('Helvetica').fontSize(9.5).text(clean(r.description), L + 12, y + 21, { width: R - L - 24 });
+      y += h;
+    }
+    y += 16;
+
+    if (isReceipt) {
+      doc.roundedRect(L, y, R - L, 96, 6).fill('#EFF4FF');
+      doc.fillColor(COBALT).font('Helvetica-Bold').fontSize(11).text('Le jour du rendez-vous', L + 14, y + 12);
+      doc.fillColor(INK).font('Helvetica').fontSize(9).text(clean(
+        `• Présentez ce bon (ou la référence ${r.ref}) à l'accueil de l'atelier.\n`
+        + '• Apportez votre téléphone avec son chargeur si possible, et sauvegardez vos données.\n'
+        + '• Pensez au code de déverrouillage : il peut être nécessaire pour tester l’appareil.\n'
+        + '• Diagnostic gratuit : le devis vous est communiqué avant toute réparation.\n'
+        + `• Un empêchement ? Prévenez-nous au ${settings.phone || ''}.`), L + 14, y + 30, { width: R - L - 28, lineGap: 2 });
+    } else {
+      // Fiche atelier : cases à remplir
+      const fields = ['Code / schéma de déverrouillage', 'État à la réception (rayures, chocs)', 'Diagnostic du technicien', 'Pièce(s) remplacée(s)', 'Montant facturé'];
+      fields.forEach((f) => {
+        if (y > doc.page.height - 170) return;
+        doc.fillColor(GREY).font('Helvetica-Bold').fontSize(8).text(clean(f.toUpperCase()), L, y);
+        doc.moveTo(L, y + 26).lineTo(R, y + 26).lineWidth(0.6).dash(2, { space: 3 }).stroke('#C4C4CC').undash();
+        y += 36;
+      });
+      const sy = doc.page.height - 140;
+      ['Signature du technicien', 'Signature du client (dépôt / retrait)'].forEach((t, i) => {
+        const x = L + i * (colW + 16);
+        doc.roundedRect(x, sy, colW, 60, 6).lineWidth(0.8).dash(3, { space: 3 }).stroke('#C4C4CC').undash();
+        doc.fillColor(GREY).font('Helvetica').fontSize(8).text(clean(t), x + 10, sy + 8);
+      });
+    }
+    doc.fillColor(GREY).font('Helvetica').fontSize(7.5).text(
+      clean(`${settings.store_name || "Frarance's All Biz"}  •  Réparation toutes marques (hors Tecno, itel, Infinix)  •  ${settings.email || ''}`),
+      L, doc.page.height - 60, { width: R - L, align: 'center', lineBreak: false });
+    doc.end();
+  });
+}
+
+module.exports = { buildOrderPdf, buildRepairPdf };

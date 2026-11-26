@@ -29,6 +29,14 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 - Catégorie « iPhone & Apple » : 12 produits (AirPods, Apple Watch, iPhone 17 / Air / 17 Pro) dans `catalog/apple.json`, prix +5 000 FCFA, importés **masqués** : ajoutez une photo puis cochez « En ligne » dans l'admin
 - Fiche produit : choix de la couleur (même prix, indiquée sur la commande, le reçu et le PDF), capacités affichées avec le prix de la version de base, fiche technique repliable
 
+**Réparation de smartphones (`/reparation`)**
+- Parcours en 4 étapes : téléphone (14 marques, environ 190 modèles + « autre ») → panne (14 problèmes types + description libre) → animation « éclair » de vérification → rendez-vous (atelier, date, créneau) → confirmation
+- Vue 3D du téléphone : vraie photo animée pour les modèles du catalogue (Xiaomi / Redmi / POCO), sinon maquette 3D tournante avec le bloc photo propre à la marque
+- Tecno, itel et Infinix non pris en charge (SAV officiel des marques) : refus clair côté client et côté serveur
+- Créneaux calculés selon les horaires, les jours d'ouverture et la capacité par créneau (réglables dans l'admin), sans double réservation
+- Reçu PDF de réservation pour le client (télécharger, partager, WhatsApp, ajout à l'agenda .ics) ; fiche atelier PDF et alerte WhatsApp pour la boutique
+- Admin › Réparations : rendez-vous à venir / du jour, statuts (diagnostic, réparation, prêt…), devis, déplacement du RDV, notes
+
 **Codes promo**
 - Remise en pourcentage (avec plafond éventuel) ou en montant fixe
 - Conditions : achat minimum, dates de début et de fin, nombre maximum d'utilisations

@@ -6,7 +6,7 @@ const express = require('express');
 const multer = require('multer');
 const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, DATA_DIR } = require('./db');
 const notify = require('./notify');
-const { buildOrderPdf } = require('./pdf');
+const { buildOrderPdf, buildRepairPdf } = require('./pdf');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
@@ -203,9 +203,10 @@ function notifyAsync(kind, ref, base) {
 
 // Lien signé (envoyé dans l'alerte WhatsApp) : ouvre le PDF sans connexion admin
 app.get('/r/:file', async (req, res, next) => {
-  const m = /^(FAB-[A-Z0-9]{6})\.pdf$/i.exec(req.params.file);
+  const m = /^((?:FAB|REP)-[A-Z0-9]{6})\.pdf$/i.exec(req.params.file);
   if (!m) return next();
   const ref = m[1].toUpperCase();
+  if (ref.startsWith('REP-')) return sendRepairPdf(req, res, ref);
   const k = String(req.query.k || '');
   const expected = pdfToken(ref);
   if (k.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(k), Buffer.from(expected))) return res.status(403).send('Lien invalide');
@@ -218,6 +219,160 @@ app.get('/r/:file', async (req, res, next) => {
   res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${name}"`);
   res.setHeader('Cache-Control', 'private, no-store');
   res.send(pdf);
+});
+
+// ---------- Réparations ----------
+const REPAIR_STATUSES = ['nouvelle', 'confirmee', 'en_diagnostic', 'en_reparation', 'prete', 'recuperee', 'annulee'];
+// Marques non prises en charge : elles ont leur propre SAV officiel à Abidjan
+const REPAIR_EXCLUDED = ['tecno', 'itel', 'infinix'];
+const REPAIR_ISSUES = {
+  ecran: 'Écran cassé / tactile défaillant',
+  batterie: 'Batterie (se décharge vite, gonflée)',
+  charge: 'Ne charge plus (connecteur)',
+  allumage: 'Ne s’allume plus',
+  camera: 'Caméra (floue, ne marche plus)',
+  son: 'Haut-parleur / écouteur interne',
+  micro: 'Micro (on ne m’entend pas)',
+  boutons: 'Boutons (volume, marche)',
+  eau: 'Tombé dans l’eau / oxydation',
+  biometrie: 'Face ID / empreinte digitale',
+  vitre_arriere: 'Vitre arrière cassée',
+  reseau: 'Réseau / Wi-Fi / Bluetooth',
+  logiciel: 'Logiciel (bloqué, lent, mise à jour)',
+  autre: 'Autre problème',
+};
+function repairSettings() {
+  const s = getSettings();
+  const agencies = String(s.repair_agencies || '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const [name, address] = l.split('|').map((x) => (x || '').trim());
+    return { name, address: address || '' };
+  });
+  return {
+    agencies,
+    days: String(s.repair_days || '1,2,3,4,5,6').split(',').map((d) => toInt(d, -1)).filter((d) => d >= 0 && d <= 6),
+    open: /^\d{2}:\d{2}$/.test(s.repair_open) ? s.repair_open : '09:00',
+    close: /^\d{2}:\d{2}$/.test(s.repair_close) ? s.repair_close : '18:00',
+    slotMinutes: Math.min(Math.max(toInt(s.repair_slot_minutes, 60), 15), 240),
+    capacity: Math.max(toInt(s.repair_slot_capacity, 2), 1),
+    daysAhead: Math.min(Math.max(toInt(s.repair_days_ahead, 14), 1), 60),
+  };
+}
+const toMin = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+const toHHMM = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+// Abidjan est à UTC+0 toute l'année : la date/heure UTC est l'heure locale
+const todayAbj = () => new Date().toISOString().slice(0, 10);
+function repairDateAllowed(date, cfg) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const d = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return false;
+  const diff = Math.round((d - new Date(`${todayAbj()}T00:00:00Z`)) / 86400000);
+  return diff >= 0 && diff <= cfg.daysAhead && cfg.days.includes(d.getUTCDay());
+}
+function repairSlots(agency, date, cfg) {
+  const taken = db.prepare(`SELECT appointment_time AS t, COUNT(*) AS n FROM repairs
+    WHERE agency = ? AND appointment_date = ? AND status != 'annulee' GROUP BY appointment_time`).all(agency, date);
+  const used = Object.fromEntries(taken.map((r) => [r.t, r.n]));
+  const now = new Date();
+  const nowMin = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const out = [];
+  for (let m = toMin(cfg.open); m + cfg.slotMinutes <= toMin(cfg.close); m += cfg.slotMinutes) {
+    const t = toHHMM(m);
+    const past = date === todayAbj() && m <= nowMin + 30; // au moins 30 min à l'avance
+    out.push({ time: t, available: !past && (used[t] || 0) < cfg.capacity });
+  }
+  return out;
+}
+function loadRepair(ref) {
+  const r = db.prepare('SELECT * FROM repairs WHERE ref = ?').get(ref);
+  if (!r) return null;
+  try { r.issues = JSON.parse(r.issues || '[]'); } catch { r.issues = []; }
+  r.issue_labels = r.issues.map((k) => REPAIR_ISSUES[k] || k);
+  const ag = repairSettings().agencies.find((x) => x.name === r.agency);
+  r.agency_address = ag ? ag.address : '';
+  return r;
+}
+const repairReceiptPath = (ref) => `/r/${encodeURIComponent(ref)}.pdf?k=${pdfToken(ref)}&type=recu`;
+async function sendRepairPdf(req, res, ref) {
+  const k = String(req.query.k || '');
+  const expected = pdfToken(ref);
+  if (k.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(k), Buffer.from(expected))) return res.status(403).send('Lien invalide');
+  const r = loadRepair(ref);
+  if (!r) return res.status(404).send('Réservation introuvable');
+  const pdf = await buildRepairPdf(r, getSettings(), req.query.type === 'recu' ? 'recu' : 'bon');
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="Reparation-${ref}.pdf"`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(pdf);
+}
+async function repairAlert(r, base) {
+  const pdfUrl = base ? `${base}/r/${encodeURIComponent(r.ref)}.pdf?k=${pdfToken(r.ref)}` : null;
+  let file = null;
+  try {
+    const buffer = await buildRepairPdf(r, getSettings(), 'bon');
+    file = { buffer, filename: `Reparation-${r.ref}.pdf`, url: pdfUrl && /^https:/.test(pdfUrl) ? pdfUrl : null, caption: `Réparation ${r.ref}` };
+  } catch (e) { console.error('✗ PDF réparation :', e.message); }
+  return notify.sendWhatsApp(notify.repairMessage(r, base, pdfUrl), file);
+}
+
+app.get('/api/repair/config', (req, res) => {
+  const cfg = repairSettings();
+  res.json({ excluded: REPAIR_EXCLUDED, issues: REPAIR_ISSUES, agencies: cfg.agencies, days: cfg.days, days_ahead: cfg.daysAhead, open: cfg.open, close: cfg.close, today: todayAbj() });
+});
+app.get('/api/repair/slots', (req, res) => {
+  const cfg = repairSettings();
+  const agency = str(req.query.agency, 120);
+  const date = str(req.query.date, 10);
+  if (!cfg.agencies.some((a) => a.name === agency)) return res.status(400).json({ error: 'Atelier inconnu.' });
+  if (!repairDateAllowed(date, cfg)) return res.json({ date, closed: true, slots: [] });
+  res.json({ date, slots: repairSlots(agency, date, cfg) });
+});
+app.post('/api/repairs', (req, res) => {
+  try {
+    const b = req.body || {};
+    const cfg = repairSettings();
+    const brand = str(b.brand, 60);
+    const model = str(b.model, 80);
+    if (!brand || !model) throw new Error('Indiquez la marque et le modèle du téléphone.');
+    if (REPAIR_EXCLUDED.some((x) => brand.toLowerCase().includes(x))) {
+      throw new Error(`Les téléphones ${brand} sont pris en charge par le service après-vente officiel de la marque.`);
+    }
+    const issues = (Array.isArray(b.issues) ? b.issues : []).filter((k) => REPAIR_ISSUES[k]).slice(0, 14);
+    const description = str(b.description, 1500);
+    if (!issues.length && !description) throw new Error('Sélectionnez au moins un problème ou décrivez la panne.');
+    if (issues.includes('autre') && !description) throw new Error('Décrivez le problème dans le champ « Autre ».');
+    const name = str(b.customer_name, 120);
+    const phone = str(b.phone, 40);
+    if (!name || phone.replace(/\D/g, '').length < 8) throw new Error('Indiquez votre nom et un numéro de téléphone valide.');
+    const agency = str(b.agency, 120);
+    if (!cfg.agencies.some((a) => a.name === agency)) throw new Error('Choisissez un atelier.');
+    const date = str(b.date, 10);
+    const time = str(b.time, 5);
+    if (!repairDateAllowed(date, cfg)) throw new Error('Date de rendez-vous indisponible.');
+    const ref = db.transaction(() => {
+      const slot = repairSlots(agency, date, cfg).find((x) => x.time === time);
+      if (!slot || !slot.available) throw new Error('Ce créneau vient d’être réservé : choisissez-en un autre.');
+      let r;
+      do { r = makeRef().replace('FAB-', 'REP-'); } while (db.prepare('SELECT 1 FROM repairs WHERE ref = ?').get(r));
+      db.prepare(`INSERT INTO repairs (ref, brand, model, issues, description, customer_name, phone, agency, appointment_date, appointment_time)
+        VALUES (?,?,?,?,?,?,?,?,?,?)`).run(r, brand, model, JSON.stringify(issues), description, name, phone, agency, date, time);
+      return r;
+    })();
+    const base = baseUrlOf(req);
+    setImmediate(async () => {
+      try {
+        const r = loadRepair(ref);
+        const out = await repairAlert(r, base);
+        if (!out.skipped) { db.prepare('UPDATE repairs SET notified = 1 WHERE ref = ?').run(ref); console.log(`✓ Alerte WhatsApp réparation ${ref}${out.fileSent ? ' + PDF' : ''}`); }
+      } catch (e) { console.error(`✗ Alerte réparation ${ref} :`, e.message); }
+    });
+    res.status(201).json({ ref, receipt_url: repairReceiptPath(ref) });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.get('/api/repairs/:ref', (req, res) => {
+  const r = loadRepair(str(req.params.ref, 20).toUpperCase());
+  if (!r || digits(r.phone) !== digits(req.query.phone)) return res.status(404).json({ error: 'Réservation introuvable. Vérifiez la référence et le numéro.' });
+  const { admin_note, notified, ...pub } = r;
+  res.json({ ...pub, receipt_url: repairReceiptPath(r.ref) });
 });
 
 // ---------- API publique ----------
@@ -437,6 +592,8 @@ admin.get('/stats', (req, res) => {
   const one = (sql) => db.prepare(sql).get();
   res.json({
     products: one('SELECT COUNT(*) AS n FROM products').n,
+    repairs_pending: one(`SELECT COUNT(*) AS n FROM repairs WHERE status IN ('nouvelle','confirmee','en_diagnostic','en_reparation','prete')`).n,
+    repairs_today: db.prepare(`SELECT COUNT(*) AS n FROM repairs WHERE appointment_date = ? AND status != 'annulee'`).get(todayAbj()).n,
     low_stock: one('SELECT COUNT(*) AS n FROM products WHERE stock <= 3 AND active = 1').n,
     orders: one('SELECT COUNT(*) AS n FROM orders').n,
     pending: one(`SELECT COUNT(*) AS n FROM orders WHERE status IN ('nouvelle','en_attente_acompte','confirmee','en_livraison')`).n,
@@ -739,16 +896,68 @@ admin.post('/orders/:ref/notify', async (req, res) => {
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
 
+// Réparations (admin)
+admin.get('/repairs', (req, res) => {
+  const where = []; const params = {};
+  if (REPAIR_STATUSES.includes(req.query.status)) { where.push('status = @status'); params.status = req.query.status; }
+  if (req.query.when === 'today') { where.push('appointment_date = @today'); params.today = todayAbj(); }
+  if (req.query.when === 'upcoming') { where.push("appointment_date >= @today AND status NOT IN ('recuperee','annulee')"); params.today = todayAbj(); }
+  if (req.query.q) { where.push('(ref LIKE @q OR customer_name LIKE @q OR phone LIKE @q OR model LIKE @q OR brand LIKE @q)'); params.q = `%${str(req.query.q, 80)}%`; }
+  const order = req.query.when ? 'appointment_date ASC, appointment_time ASC' : 'id DESC';
+  const rows = db.prepare(`SELECT * FROM repairs ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${order} LIMIT 500`).all(params);
+  res.json(rows.map((r) => { let issues = []; try { issues = JSON.parse(r.issues); } catch { /* */ } return { ...r, issues, issue_labels: issues.map((k) => REPAIR_ISSUES[k] || k) }; }));
+});
+admin.get('/repairs/:ref/pdf', async (req, res) => {
+  const r = loadRepair(str(req.params.ref, 20));
+  if (!r) return res.status(404).json({ error: 'Réservation introuvable' });
+  const pdf = await buildRepairPdf(r, getSettings(), 'bon');
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="Reparation-${r.ref}.pdf"`);
+  res.send(pdf);
+});
+admin.get('/repairs/:ref', (req, res) => {
+  const r = loadRepair(str(req.params.ref, 20));
+  if (!r) return res.status(404).json({ error: 'Réservation introuvable' });
+  res.json({ ...r, receipt_url: repairReceiptPath(r.ref) });
+});
+admin.put('/repairs/:ref', (req, res) => {
+  const r = loadRepair(str(req.params.ref, 20));
+  if (!r) return res.status(404).json({ error: 'Réservation introuvable' });
+  const b = req.body || {};
+  const status = REPAIR_STATUSES.includes(b.status) ? b.status : r.status;
+  const quote = b.quote_amount === '' || b.quote_amount === null ? null : b.quote_amount !== undefined ? Math.max(0, toInt(b.quote_amount, 0)) : r.quote_amount;
+  const note = b.admin_note !== undefined ? str(b.admin_note, 2000) : r.admin_note;
+  let date = r.appointment_date, time = r.appointment_time;
+  if (b.appointment_date && b.appointment_time && (b.appointment_date !== r.appointment_date || b.appointment_time !== r.appointment_time)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(b.appointment_date) || !/^\d{2}:\d{2}$/.test(b.appointment_time)) return res.status(400).json({ error: 'Date ou heure invalide.' });
+    date = b.appointment_date; time = b.appointment_time; // l'atelier peut déplacer un RDV librement
+  }
+  db.prepare(`UPDATE repairs SET status = ?, quote_amount = ?, admin_note = ?, appointment_date = ?, appointment_time = ?, updated_at = datetime('now') WHERE id = ?`)
+    .run(status, quote, note, date, time, r.id);
+  res.json({ ok: true });
+});
+admin.post('/repairs/:ref/notify', async (req, res) => {
+  const r = loadRepair(str(req.params.ref, 20));
+  if (!r) return res.status(404).json({ error: 'Réservation introuvable' });
+  try {
+    const out = await repairAlert(r, baseUrlOf(req));
+    if (out.skipped) return res.status(400).json({ error: out.reason });
+    db.prepare('UPDATE repairs SET notified = 1 WHERE id = ?').run(r.id);
+    res.json({ ok: true, fileSent: out.fileSent, fileError: out.fileError });
+  } catch (e) { res.status(502).json({ error: e.message }); }
+});
+
 admin.get('/settings', (req, res) => {
   const { secret_key, ...s } = getSettings();
   res.json(s);
 });
 admin.put('/settings', (req, res) => {
   const allowed = ['store_name', 'announcement', 'phone', 'whatsapp', 'email', 'address', 'deposit_threshold', 'deposit_percent',
-    'wave_number', 'wave_link', 'wave_name', 'fee_abidjan', 'fee_interieur', 'fee_retrait', 'pickup_address', 'banner_image', 'enable_retrait', 'enable_interieur'];
+    'wave_number', 'wave_link', 'wave_name', 'fee_abidjan', 'fee_interieur', 'fee_retrait', 'pickup_address', 'banner_image', 'enable_retrait', 'enable_interieur',
+    'repair_agencies', 'repair_days', 'repair_open', 'repair_close', 'repair_slot_minutes', 'repair_slot_capacity', 'repair_days_ahead'];
   const up = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
   db.transaction(() => {
-    for (const k of allowed) if (req.body[k] !== undefined) up.run(k, str(req.body[k], 500));
+    for (const k of allowed) if (req.body[k] !== undefined) up.run(k, str(req.body[k], k === 'repair_agencies' ? 2000 : 500));
   })();
   res.json({ ok: true });
 });

@@ -133,6 +133,7 @@
 
   // ---------- En-tête ----------
   const NAV = [
+    { href: '/reparation', label: 'Réparation', icon: 'build', key: 'repair' },
     { href: '/boutique?featured=1', label: 'Deals du Jour', icon: 'bolt', key: 'deals' },
     { href: '/boutique?is_new=1', label: 'Nouveautés', key: 'new' },
   ];
@@ -154,6 +155,7 @@
           <span class="hidden lg:inline text-bolt font-bold">Service client : ${FAB.esc(s.phone || '')}</span>
         </div>
         <div class="flex items-center gap-5 shrink-0">
+          <a href="/reparation" class="hidden md:flex items-center gap-1 hover:text-bolt"><span class="material-symbols-outlined text-base">build</span>Réparation</a>
           <a href="/commande" class="hidden md:flex items-center gap-1 hover:text-bolt"><span class="material-symbols-outlined text-base">package_2</span>Suivre ma commande</a>
           <a href="${wa}" target="_blank" rel="noopener" class="flex items-center gap-1.5 text-bolt font-bold hover:underline"><span class="material-symbols-outlined text-base">chat</span><span class="hidden sm:inline">Commandez sur WhatsApp</span></a>
           <span class="hidden md:inline text-ink-400 text-[11px] font-bold tracking-wider">XOF (FCFA) • FR</span>
@@ -244,6 +246,7 @@
         </div>
         <div><h4 class="text-white font-extrabold uppercase tracking-wide border-l-4 border-bolt pl-3 mb-4">Service client</h4>
           <ul class="space-y-2.5">
+            <li><a class="hover:text-bolt" href="/reparation">Réparation de smartphones</a></li>
             <li><a class="hover:text-bolt" href="/commande">Suivi de commande</a></li>
             <li><a class="hover:text-bolt" href="/aide#livraison">Livraison & délais</a></li>
             <li><a class="hover:text-bolt" href="/aide#paiement">Paiement à la livraison</a></li>
@@ -276,7 +279,7 @@
     <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-ink-200 grid grid-cols-5 text-[10px] font-bold text-ink-600">
       <a href="/" class="flex flex-col items-center py-2"><span class="material-symbols-outlined">home</span>Accueil</a>
       <a href="/boutique" class="flex flex-col items-center py-2"><span class="material-symbols-outlined">grid_view</span>Boutique</a>
-      <a href="/boutique?promo=1" class="flex flex-col items-center py-2 text-bolt-700"><span class="material-symbols-outlined icon-fill">bolt</span>Promos</a>
+      <a href="/reparation" class="flex flex-col items-center py-2 text-bolt-700"><span class="material-symbols-outlined icon-fill">build</span>Réparer</a>
       <a href="/panier" class="flex flex-col items-center py-2 relative"><span class="material-symbols-outlined">shopping_cart</span>Panier<span data-cart-count class="absolute top-1 left-1/2 ml-1.5 bg-bolt text-ink text-[9px] rounded-full min-w-[16px] h-4 px-1 grid place-items-center">0</span></a>
       <a href="/commande" class="flex flex-col items-center py-2"><span class="material-symbols-outlined">package_2</span>Suivi</a>
     </nav>`;

@@ -105,6 +105,27 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT
 );
 
+CREATE TABLE IF NOT EXISTS repairs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ref TEXT NOT NULL UNIQUE,
+  brand TEXT NOT NULL,
+  model TEXT NOT NULL,
+  issues TEXT NOT NULL DEFAULT '[]',
+  description TEXT,
+  customer_name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  agency TEXT NOT NULL,
+  appointment_date TEXT NOT NULL, -- AAAA-MM-JJ
+  appointment_time TEXT NOT NULL, -- HH:MM
+  status TEXT NOT NULL DEFAULT 'nouvelle',
+  quote_amount INTEGER,
+  admin_note TEXT,
+  notified INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS repairs_slot ON repairs (agency, appointment_date, appointment_time);
+
 CREATE TABLE IF NOT EXISTS promo_codes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   code TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -148,6 +169,14 @@ const DEFAULT_SETTINGS = {
   fee_interieur: '3500',
   fee_retrait: '0',
   pickup_address: 'Angré 8ème tranche ou Treichville VGE',
+  // Réparation : ateliers (une ligne « Nom | adresse »), jours (0 = dimanche … 6 = samedi), horaires, capacité par créneau
+  repair_agencies: 'Abidjan – Treichville VGE | Gare de Bassam, immeuble Redmi\nBouaké – Quartier Commerce | Quartier Commerce, Bouaké',
+  repair_days: '1,2,3,4,5,6',
+  repair_open: '09:00',
+  repair_close: '18:00',
+  repair_slot_minutes: '60',
+  repair_slot_capacity: '2',
+  repair_days_ahead: '14',
   enable_retrait: '0', // « Retrait en agence » désactivé par défaut
   enable_interieur: '0', // « Intérieur du pays » désactivé par défaut
   banner_image: '/assets/products/xiaomi-17-pro-1.webp',

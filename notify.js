@@ -224,4 +224,25 @@ function depositMessage(o, publicUrl) {
   ].filter(Boolean).join('\n');
 }
 
-module.exports = { sendWhatsApp, status, orderMessage, depositMessage };
+const DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+function frDate(iso) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+}
+
+function repairMessage(r, publicUrl, pdfUrl) {
+  return [
+    `🔧 *Nouvelle réparation ${r.ref}*`,
+    `📱 ${r.brand} ${r.model}`,
+    r.issue_labels && r.issue_labels.length ? `⚠️ ${r.issue_labels.join(', ')}` : null,
+    r.description ? `📝 ${r.description}` : null,
+    `👤 ${r.customer_name} — ${r.phone}`,
+    `📅 RDV : ${frDate(r.appointment_date)} à ${r.appointment_time.replace(':', 'h')}`,
+    `📍 ${r.agency}`,
+    pdfUrl ? `\n📄 Bon PDF : ${pdfUrl}` : null,
+    publicUrl ? `${pdfUrl ? '' : '\n'}🔗 Admin : ${publicUrl.replace(/\/$/, '')}/admin/#reparation/${r.ref}` : null,
+  ].filter(Boolean).join('\n');
+}
+
+module.exports = { sendWhatsApp, status, orderMessage, depositMessage, repairMessage, frDate };

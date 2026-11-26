@@ -74,6 +74,8 @@
       const n = s.pending;
       const b = $('#badge-orders');
       b.textContent = n; b.classList.toggle('hidden', !n);
+      const br = $('#badge-repairs');
+      br.textContent = s.repairs_pending; br.classList.toggle('hidden', !s.repairs_pending);
     } catch { /* */ }
   }
 
@@ -86,6 +88,8 @@
     commande: ['Commande', viewOrder],
     categories: ['Catégories', viewCategories],
     promos: ['Codes promo', viewPromos],
+    reparations: ['Réparations', viewRepairs],
+    reparation: ['Réparation', viewRepair],
     import: ['Importer des produits', viewImport],
     reglages: ['Réglages & paiement', viewSettings],
   };
@@ -94,7 +98,7 @@
     const r = routes[key] || routes.dashboard;
     $('#page-title').textContent = r[0];
     document.querySelectorAll('[data-nav]').forEach((a) => {
-      const on = a.dataset.nav === key || (key === 'commande' && a.dataset.nav === 'commandes') || (key === 'produit' && arg !== 'new' && a.dataset.nav === 'produits');
+      const on = a.dataset.nav === key || (key === 'commande' && a.dataset.nav === 'commandes') || (key === 'reparation' && a.dataset.nav === 'reparations') || (key === 'produit' && arg !== 'new' && a.dataset.nav === 'produits');
       const isNewLink = a.dataset.nav === 'produit';
       const active = isNewLink ? key === 'produit' && arg === 'new' : on;
       a.classList.toggle('bg-ink-800', active); a.classList.toggle('text-white', active);
@@ -118,6 +122,8 @@
     page.innerHTML = `
       <div class="grid grid-cols-2 xl:grid-cols-4 gap-4">
         ${kpi('pending_actions', 'COMMANDES EN COURS', s.pending, 'bg-cobalt-50 text-cobalt', '#commandes')}
+        ${kpi('build', 'RÉPARATIONS EN COURS', s.repairs_pending, 'bg-bolt-100 text-bolt-700', '#reparations')}
+        ${kpi('event', 'RDV ATELIER AUJOURD’HUI', s.repairs_today, 'bg-cobalt-50 text-cobalt', '#reparations')}
         ${kpi('water_drop', 'ACOMPTES À VÉRIFIER', s.deposits_to_check, 'bg-bolt-100 text-bolt-700', '#commandes')}
         ${kpi('payments', 'CA LIVRÉ', fmt(s.revenue), 'bg-emerald-50 text-emerald-700', '#commandes')}
         ${kpi('hourglass_top', 'CA EN COURS', fmt(s.revenue_pending), 'bg-ink-100 text-ink-700', '#commandes')}
@@ -517,6 +523,101 @@
     });
   }
 
+  // ---------- Réparations ----------
+  const REPAIR_STATUS = {
+    nouvelle: ['Nouveau RDV', 'bg-bolt text-ink'],
+    confirmee: ['Confirmé', 'bg-cobalt-50 text-cobalt'],
+    en_diagnostic: ['En diagnostic', 'bg-indigo-50 text-indigo-700'],
+    en_reparation: ['En réparation', 'bg-cobalt text-white'],
+    prete: ['Prêt à récupérer', 'bg-emerald-100 text-emerald-700'],
+    recuperee: ['Récupéré', 'bg-ink-100 text-ink-600'],
+    annulee: ['Annulé', 'bg-red-100 text-red-700'],
+  };
+  const DAYS_FR = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+  const rdv = (d, t) => { const x = new Date(`${d}T00:00:00Z`); return `${DAYS_FR[x.getUTCDay()]} ${x.getUTCDate()}/${String(x.getUTCMonth() + 1).padStart(2, '0')} · ${t.replace(':', 'h')}`; };
+  async function viewRepairs() {
+    const f = new URLSearchParams(sessionStorage.getItem('fab_admin_repairs_filter') || 'when=upcoming');
+    const list = await call('/api/admin/repairs?' + f.toString());
+    const tabs = [['when=upcoming', 'À venir'], ['when=today', 'Aujourd’hui'], ['', 'Toutes'], ...Object.entries(REPAIR_STATUS).map(([k, v]) => [`status=${k}`, v[0]])];
+    const cur = [...f.entries()].filter(([k]) => k !== 'q').map(([k, v]) => `${k}=${v}`).join('&');
+    page.innerHTML = `
+      <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">${tabs.map(([q, l]) => `<button data-f="${q}" class="shrink-0 rounded-full px-4 h-9 text-sm font-bold ${cur === q ? 'bg-ink text-white' : 'bg-white border border-ink-200 hover:border-ink-400'}">${l}</button>`).join('')}</div>
+      <form id="r-search" class="mt-4 relative"><span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-ink-400">search</span><input name="q" value="${esc(f.get('q') || '')}" class="field !pl-10 !bg-white" placeholder="Rechercher : référence, client, téléphone, modèle…"></form>
+      ${card(`<div class="overflow-x-auto"><table class="w-full text-sm min-w-[860px]">
+        <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-4 py-3">RDV</th><th class="px-4 py-3">RÉF.</th><th class="px-4 py-3">APPAREIL</th><th class="px-4 py-3">PROBLÈME(S)</th><th class="px-4 py-3">CLIENT</th><th class="px-4 py-3">ATELIER</th><th class="px-4 py-3">STATUT</th></tr></thead>
+        <tbody class="divide-y divide-ink-100">${list.map((r) => `
+          <tr class="hover:bg-ink-50 cursor-pointer" data-ref="${esc(r.ref)}">
+            <td class="px-4 py-3 font-extrabold whitespace-nowrap">${rdv(r.appointment_date, r.appointment_time)}</td>
+            <td class="px-4 py-3 font-bold whitespace-nowrap">${esc(r.ref)}</td>
+            <td class="px-4 py-3"><div class="font-semibold">${esc(r.brand)} ${esc(r.model)}</div></td>
+            <td class="px-4 py-3 text-xs text-ink-600 max-w-[240px]">${esc(r.issue_labels.map((x) => x.split(' (')[0]).join(', ') || (r.description || '').slice(0, 60))}</td>
+            <td class="px-4 py-3"><div class="font-semibold">${esc(r.customer_name)}</div><div class="text-xs text-ink-500">${esc(r.phone)}</div></td>
+            <td class="px-4 py-3 text-xs">${esc(r.agency)}</td>
+            <td class="px-4 py-3">${pill(REPAIR_STATUS[r.status] || [r.status, ''])}${r.quote_amount ? `<div class="text-[11px] text-ink-500 mt-1">Devis ${fmt(r.quote_amount)}</div>` : ''}</td>
+          </tr>`).join('') || '<tr><td colspan="7" class="px-4 py-12 text-center text-ink-500">Aucune réparation.</td></tr>'}</tbody></table></div>`, 'mt-4')}`;
+    const setF = (q, search) => { const p = new URLSearchParams(q); if (search) p.set('q', search); sessionStorage.setItem('fab_admin_repairs_filter', p.toString()); viewRepairs(); };
+    page.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => setF(b.dataset.f, f.get('q'))));
+    $('#r-search').addEventListener('submit', (e) => { e.preventDefault(); setF(cur, e.target.q.value.trim()); });
+    page.querySelectorAll('[data-ref]').forEach((tr) => tr.addEventListener('click', () => (location.hash = `reparation/${tr.dataset.ref}`)));
+  }
+
+  async function viewRepair(ref) {
+    const [r, s] = await Promise.all([call(`/api/admin/repairs/${encodeURIComponent(ref)}`), FAB.settings()]);
+    $('#page-title').textContent = `Réparation ${r.ref}`;
+    const receiptUrl = new URL(r.receipt_url, location.origin).href;
+    const msg = `Bonjour ${r.customer_name}, ici l'atelier ${s.store_name || "Frarance's All Biz"}. Votre réparation ${r.ref} (${r.brand} ${r.model}) : `;
+    page.innerHTML = `
+      <a href="#reparations" class="inline-flex items-center gap-1 text-sm font-bold text-ink-500 hover:text-cobalt mb-4"><span class="material-symbols-outlined text-lg">arrow_back</span>Retour aux réparations</a>
+      <div class="grid xl:grid-cols-[1fr_360px] gap-6 items-start">
+        <div class="space-y-6">
+          ${card(`<div class="p-5 md:p-6">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div><div class="text-2xl font-extrabold">${esc(r.brand)} ${esc(r.model)}</div><div class="text-xs text-ink-500">${esc(r.ref)} · demandé le ${date(r.created_at)}</div></div>
+              <div class="flex flex-wrap items-center gap-2">${pill(REPAIR_STATUS[r.status] || [r.status, ''])}
+                <a href="/api/admin/repairs/${encodeURIComponent(r.ref)}/pdf" target="_blank" class="border border-ink-200 hover:border-cobalt hover:text-cobalt rounded-md px-3 h-9 flex items-center gap-1.5 text-sm font-bold"><span class="material-symbols-outlined text-lg">picture_as_pdf</span>Fiche atelier</a></div>
+            </div>
+            <div class="mt-5 rounded-xl bg-bolt p-4 flex items-center gap-3"><span class="material-symbols-outlined text-3xl">event</span><div><div class="text-[11px] font-extrabold tracking-wider">RENDEZ-VOUS</div><div class="text-lg font-extrabold">${rdv(r.appointment_date, r.appointment_time)}</div><div class="text-sm">${esc(r.agency)}${r.agency_address ? ' — ' + esc(r.agency_address) : ''}</div></div></div>
+            <h3 class="font-extrabold mt-6 mb-2">Problème(s) signalé(s)</h3>
+            <div class="flex flex-wrap gap-2">${r.issue_labels.map((l) => `<span class="bg-ink-100 rounded-full px-3 py-1 text-sm font-semibold">${esc(l)}</span>`).join('') || '<span class="text-sm text-ink-500">—</span>'}</div>
+            ${r.description ? `<div class="mt-4 bg-bolt-50 rounded-lg p-4 text-sm"><div class="text-xs font-bold text-ink-500 mb-1">DESCRIPTION DU CLIENT</div>${esc(r.description)}</div>` : ''}
+          </div>`)}
+        </div>
+        <div class="space-y-6">
+          ${card(`<div class="p-5 text-sm space-y-3">
+            <h2 class="font-extrabold">Client</h2>
+            <div><b class="text-base">${esc(r.customer_name)}</b><br><a href="tel:${esc(r.phone.replace(/\s/g, ''))}" class="text-cobalt font-bold">${esc(r.phone)}</a></div>
+            <div class="grid grid-cols-2 gap-2">
+              <a href="tel:${esc(r.phone.replace(/\s/g, ''))}" class="border border-ink-200 hover:border-cobalt rounded-md h-10 flex items-center justify-center gap-1 font-bold"><span class="material-symbols-outlined text-lg">call</span>Appeler</a>
+              <a href="${waLink(r.phone, msg)}" target="_blank" rel="noopener" class="bg-[#22C55E] text-white rounded-md h-10 flex items-center justify-center gap-1 font-bold"><span class="material-symbols-outlined text-lg">chat</span>WhatsApp</a>
+            </div>
+            <a href="${waLink(r.phone, `Bonjour ${r.customer_name}, voici votre bon de réservation ${r.ref} : ${receiptUrl}`)}" target="_blank" rel="noopener" class="text-xs font-bold text-cobalt hover:underline flex items-center gap-1"><span class="material-symbols-outlined text-base">receipt_long</span>Renvoyer le reçu au client sur WhatsApp</a>
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-ink-100 text-xs">
+              <span class="flex items-center gap-1 ${r.notified ? 'text-emerald-700' : 'text-ink-500'}"><span class="material-symbols-outlined text-base">${r.notified ? 'notifications_active' : 'notifications_off'}</span>${r.notified ? 'Alerte envoyée' : 'Alerte non envoyée'}</span>
+              <button id="rnotify" class="font-bold text-cobalt hover:underline">Renvoyer l'alerte</button>
+            </div></div>`)}
+          ${card(`<form id="r-form" class="p-5 space-y-4">
+            <h2 class="font-extrabold">Suivi atelier</h2>
+            <div><label class="label">Statut</label><select name="status" class="field">${Object.entries(REPAIR_STATUS).map(([k, v]) => `<option value="${k}" ${k === r.status ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></div>
+            <div><label class="label">Devis / montant (CFA)</label><input name="quote_amount" type="number" min="0" step="500" value="${esc(r.quote_amount ?? '')}" class="field" placeholder="Après diagnostic"></div>
+            <div class="grid grid-cols-2 gap-2"><div><label class="label">Date du RDV</label><input name="appointment_date" type="date" value="${esc(r.appointment_date)}" class="field"></div>
+              <div><label class="label">Heure</label><input name="appointment_time" type="time" step="900" value="${esc(r.appointment_time)}" class="field"></div></div>
+            <div><label class="label">Note interne</label><textarea name="admin_note" rows="3" class="field" placeholder="Diagnostic, pièces à commander…">${esc(r.admin_note || '')}</textarea></div>
+            <button class="w-full h-11 rounded-md bg-cobalt hover:bg-cobalt-700 text-white font-extrabold">Enregistrer</button>
+          </form>`)}
+        </div>
+      </div>`;
+    $('#r-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      try { await call(`/api/admin/repairs/${encodeURIComponent(r.ref)}`, { method: 'PUT', body }); toast('Réparation mise à jour ✓'); refreshBadge(); viewRepair(r.ref); }
+      catch (err) { toast(err.message, 'err'); }
+    });
+    $('#rnotify').addEventListener('click', async () => {
+      try { const out = await call(`/api/admin/repairs/${encodeURIComponent(r.ref)}/notify`, { method: 'POST' }); toast(out.fileSent ? 'Alerte + PDF envoyés ✓' : 'Alerte envoyée ✓'); viewRepair(r.ref); }
+      catch (err) { toast(err.message, 'err'); }
+    });
+  }
+
   // ---------- Codes promo ----------
   async function viewPromos(editId) {
     const list = await call('/api/admin/promos');
@@ -791,6 +892,17 @@
             ${f('wave_link', 'Lien de paiement Wave (facultatif)', { full: true, ph: 'https://pay.wave.com/m/…', help: 'Votre lien marchand Wave Business : un bouton « Payer avec Wave » sera affiché au client.' })}
           </div></div>`)}
         ${card(`<div class="p-5 md:p-6">
+          <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-bolt-700">build</span>Atelier réparation</h2>
+          <div class="mt-4"><label class="label">Ateliers (un par ligne : <code>Nom | adresse</code>)</label><textarea name="repair_agencies" rows="3" class="field font-mono text-[13px]">${esc(s.repair_agencies || '')}</textarea></div>
+          <div class="mt-4"><div class="label">Jours d'ouverture</div><div id="rdays" class="flex flex-wrap gap-2">${['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'].map((d, i) => `<label class="flex items-center gap-1.5 border border-ink-200 rounded-md px-3 h-10 text-sm font-semibold"><input type="checkbox" value="${i}" class="accent-cobalt" ${String(s.repair_days || '').split(',').includes(String(i)) ? 'checked' : ''}>${d}</label>`).join('')}</div></div>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-4 mt-4">
+            ${f('repair_open', 'Ouverture', { type: 'time' })}
+            ${f('repair_close', 'Fermeture', { type: 'time' })}
+            ${f('repair_slot_minutes', 'Durée créneau (min)', { type: 'number' })}
+            ${f('repair_slot_capacity', 'Clients / créneau', { type: 'number' })}
+            ${f('repair_days_ahead', 'Réservable à (jours)', { type: 'number' })}
+          </div></div>`)}
+        ${card(`<div class="p-5 md:p-6">
           <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">local_shipping</span>Livraison</h2>
           <div class="grid sm:grid-cols-3 gap-4 mt-4">
             ${f('fee_abidjan', 'Frais Abidjan (CFA)', { type: 'number' })}
@@ -828,6 +940,7 @@
       const body = Object.fromEntries(new FormData(e.target).entries());
       body.enable_retrait = e.target.elements.enable_retrait.checked ? '1' : '0';
       body.enable_interieur = e.target.elements.enable_interieur.checked ? '1' : '0';
+      body.repair_days = [...document.querySelectorAll('#rdays input:checked')].map((x) => x.value).join(',');
       await call('/api/admin/settings', { method: 'PUT', body });
       toast('Réglages enregistrés ✓');
     });
