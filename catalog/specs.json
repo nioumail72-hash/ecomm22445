@@ -1,0 +1,490 @@
+{
+ "XB-REDMI-NOTE-15-PRO": {
+  "highlights": [
+   "Batterie 6 500 mAh, charge turbo 45 W",
+   "Caméra 200 MP avec stabilisation OIS",
+   "Écran AMOLED 6,77\" 120 Hz"
+  ],
+  "specs": [
+   "Écran: AMOLED 6,77 pouces, 2392 × 1080, jusqu’à 120 Hz, 3 200 nits",
+   "Processeur: MediaTek Helio G200-Ultra (6 nm), 8 cœurs jusqu’à 2,2 GHz",
+   "Capacités disponibles: 8 Go + 256 Go, 12 Go + 256 Go, 12 Go + 512 Go",
+   "Stockage extensible: jusqu’à 2 To",
+   "Appareil photo arrière: 200 MP (OIS, f/1.7) + ultra grand-angle 8 MP",
+   "Appareil photo avant: 32 MP",
+   "Batterie: 6 500 mAh (typ.)",
+   "Charge rapide: 45 W",
+   "Résistance: IP65",
+   "Sécurité: capteur d’empreintes sous l’écran, déverrouillage facial",
+   "Connectivité: 4G, Bluetooth 5.3, NFC",
+   "Système: Xiaomi HyperOS 2",
+   "Dimensions: 163,22 × 76,29 × 7,96 mm",
+   "Poids: 195 g"
+  ]
+ },
+ "XB-REDMI-NOTE-15-PRO-PLUS-5G": {
+  "highlights": [
+   "Snapdragon 7s Gen 4 et charge 100 W",
+   "Caméra 200 MP avec OIS",
+   "Écran AMOLED 1,5K 6,83\" 120 Hz"
+  ],
+  "specs": [
+   "Écran: AMOLED 6,83 pouces 1,5K (2772 × 1280), 120 Hz, 3 200 nits, Gorilla Glass Victus 2",
+   "Processeur: Snapdragon 7s Gen 4 (4 nm), jusqu’à 2,7 GHz",
+   "Capacités disponibles: 8 Go + 256 Go, 12 Go + 256 Go, 12 Go + 512 Go",
+   "Appareil photo arrière: 200 MP (OIS, f/1.7) + ultra grand-angle 8 MP",
+   "Appareil photo avant: 32 MP",
+   "Batterie: 6 500 mAh (typ.)",
+   "Charge rapide: HyperCharge 100 W",
+   "Résistance: IP66 / IP68 (selon région)",
+   "Audio: double haut-parleur, Dolby Atmos",
+   "Connectivité: 5G, NFC, infrarouge",
+   "Sécurité: capteur d’empreintes sous l’écran",
+   "Système: Xiaomi HyperOS",
+   "Dimensions: 163,34 × 78,31 mm",
+   "Poids: environ 207 g"
+  ]
+ },
+ "XB-REDMI-NOTE-17": {
+  "highlights": [
+   "Batterie géante 7 700 mAh, charge 45 W",
+   "Écran AMOLED 6,99\" 120 Hz",
+   "Caméra 50 MP"
+  ],
+  "specs": [
+   "Écran: AMOLED 6,99 pouces FHD+, jusqu’à 120 Hz, 1 800 nits, Gorilla Glass 7i",
+   "Processeur: Snapdragon 6s 4G Gen 2",
+   "Stockage extensible: jusqu’à 2 To",
+   "Appareil photo arrière: 50 MP",
+   "Appareil photo avant: 16 MP",
+   "Batterie: 7 700 mAh (typ.)",
+   "Charge rapide: 45 W (chargeur inclus)",
+   "Résistance: IP65",
+   "Sécurité: capteur d’empreintes optique sous l’écran",
+   "Connectivité: 4G, double SIM, Wi-Fi 5, Bluetooth 5.0, NFC, infrarouge",
+   "Système: Xiaomi HyperOS 3 (6 ans de mises à jour de sécurité)"
+  ]
+ },
+ "XB-REDMI-15": {
+  "highlights": [
+   "Batterie 7 000 mAh, charge 33 W",
+   "Écran 6,9\" jusqu’à 144 Hz",
+   "Caméra 50 MP"
+  ],
+  "specs": [
+   "Écran: 6,9 pouces FHD+ (2340 × 1080), jusqu’à 144 Hz",
+   "Processeur: Snapdragon 685 (6 nm), 8 cœurs",
+   "Capacités disponibles: 6 Go + 128 Go, 8 Go + 128 Go, 8 Go + 256 Go",
+   "Stockage extensible: microSD",
+   "Appareil photo arrière: 50 MP",
+   "Appareil photo avant: 8 MP",
+   "Batterie: 7 000 mAh (typ.)",
+   "Charge rapide: 33 W, recharge inversée 18 W",
+   "Résistance: IP64",
+   "Sécurité: empreinte latérale, déverrouillage facial",
+   "Connectivité: 4G, Wi-Fi 2,4/5 GHz, Bluetooth 5.0, NFC, infrarouge",
+   "Système: Xiaomi HyperOS 2",
+   "Dimensions: 169,48 × 80,45 × 8,40 mm",
+   "Poids: 214 g"
+  ]
+ },
+ "XB-REDMI-17": {
+  "highlights": [
+   "Batterie 7 500 mAh, charge 45 W",
+   "Écran 6,9\" 120 Hz",
+   "Caméra 50 MP"
+  ],
+  "specs": [
+   "Écran: 6,9 pouces HD+ (1600 × 720), jusqu’à 120 Hz, Gorilla Glass 7i",
+   "Processeur: MediaTek Helio G91-Ultra, jusqu’à 2,0 GHz",
+   "Capacités disponibles: 4 Go + 128 Go, 6 Go + 128 Go, 6 Go + 256 Go",
+   "Appareil photo arrière: 50 MP (f/1.8)",
+   "Batterie: 7 500 mAh (typ.)",
+   "Charge rapide: 45 W (chargeur non inclus), recharge inversée 22,5 W",
+   "Résistance: IP64",
+   "Sécurité: empreinte latérale, déverrouillage facial",
+   "Connectivité: 4G, Bluetooth 5.4, radio FM, prise jack",
+   "Dimensions: 170,12 × 78,42 × 8,8 mm",
+   "Poids: 232 g"
+  ]
+ },
+ "XB-REDMI-A7-PRO": {
+  "highlights": [
+   "Grand écran 6,9\" 120 Hz",
+   "Batterie 6 000 mAh",
+   "Caméra 13 MP"
+  ],
+  "specs": [
+   "Écran: LCD 6,9 pouces (1600 × 720), jusqu’à 120 Hz",
+   "Processeur: UNISOC T7250, 8 cœurs",
+   "Capacités disponibles: 4 Go + 64 Go, 4 Go + 128 Go",
+   "Appareil photo arrière: 13 MP",
+   "Appareil photo avant: 8 MP",
+   "Batterie: 6 000 mAh (typ.)",
+   "Charge: 15 W",
+   "Sécurité: empreinte latérale",
+   "Connectivité: 4G, prise jack 3,5 mm",
+   "Système: Xiaomi HyperOS 3",
+   "Dimensions: 171,56 × 79,47 × 8,15 mm",
+   "Poids: 208 g"
+  ]
+ },
+ "XB-REDMI-A7": {
+  "highlights": [
+   "Écran 6,88\" 120 Hz",
+   "Batterie 5 200 mAh",
+   "Caméra 13 MP"
+  ],
+  "specs": [
+   "Écran: LCD 6,88 pouces (1640 × 720), jusqu’à 120 Hz",
+   "Processeur: UNISOC T7250 (12 nm), 8 cœurs",
+   "Capacités disponibles: 3 Go + 64 Go, 4 Go + 128 Go",
+   "Stockage extensible: microSD",
+   "Appareil photo arrière: 13 MP (f/2.2)",
+   "Appareil photo avant: 8 MP",
+   "Batterie: 5 200 mAh (typ.)",
+   "Charge: 15 W (chargeur inclus)",
+   "Résistance: IP52",
+   "Connectivité: 4G, Wi-Fi 5, Bluetooth 5.2",
+   "Système: Android 15 (Go Edition)",
+   "Dimensions: 171,79 × 77,8 × 8,26 mm",
+   "Poids: 193 g"
+  ]
+ },
+ "XB-POCO-F8-PRO": {
+  "highlights": [
+   "Snapdragon 8 Elite, charge 100 W",
+   "Triple caméra 50 MP + téléobjectif 50 MP",
+   "Haut-parleurs réglés par Bose"
+  ],
+  "specs": [
+   "Écran: AMOLED 6,59 pouces (2510 × 1156), 120 Hz, 3 500 nits, HDR10+ et Dolby Vision",
+   "Processeur: Snapdragon 8 Elite (3 nm), jusqu’à 4,32 GHz",
+   "Capacités disponibles: 12 Go + 256 Go, 12 Go + 512 Go",
+   "Appareil photo arrière: 50 MP (OIS) + téléobjectif 50 MP + ultra grand-angle 8 MP",
+   "Appareil photo avant: 20 MP",
+   "Batterie: 6 210 mAh (typ.)",
+   "Charge rapide: HyperCharge 100 W, recharge inversée 22,5 W",
+   "Résistance: IP68",
+   "Audio: haut-parleurs stéréo réglés par Bose",
+   "Connectivité: 5G, Bluetooth 5.4, NFC",
+   "Système: Xiaomi HyperOS 3 (Android 16)",
+   "Dimensions: 157,49 × 75,25 × 8,0 mm",
+   "Poids: 199 g"
+  ]
+ },
+ "XB-POCO-X8-PRO": {
+  "highlights": [
+   "Dimensity 8500-Ultra, charge 100 W",
+   "Batterie 6 500 mAh",
+   "Écran AMOLED 1,5K 120 Hz"
+  ],
+  "specs": [
+   "Écran: AMOLED 6,59 pouces (2756 × 1268), 120 Hz, 3 500 nits",
+   "Processeur: MediaTek Dimensity 8500-Ultra (4 nm), jusqu’à 3,4 GHz",
+   "Capacités disponibles: 8 Go + 256 Go, 8 Go + 512 Go, 12 Go + 512 Go",
+   "Appareil photo arrière: 50 MP Sony IMX882 (OIS) + ultra grand-angle 8 MP",
+   "Appareil photo avant: 20 MP",
+   "Batterie: 6 500 mAh (typ.)",
+   "Charge rapide: HyperCharge 100 W, recharge inversée 27 W",
+   "Résistance: IP68 (IP69K selon région)",
+   "Audio: haut-parleurs stéréo, Dolby Atmos",
+   "Connectivité: 5G, NFC",
+   "Dimensions: 157,53 × 75,19 × 8,38 mm",
+   "Poids: 201 g"
+  ]
+ },
+ "XB-XIAOMI-15T": {
+  "highlights": [
+   "Triple caméra Leica",
+   "Dimensity 8400-Ultra",
+   "Écran AMOLED 6,83\" 120 Hz"
+  ],
+  "specs": [
+   "Écran: AMOLED 6,83 pouces (2772 × 1280), 120 Hz, 3 200 nits, Gorilla Glass 7i",
+   "Processeur: MediaTek Dimensity 8400-Ultra (4 nm)",
+   "Capacités disponibles: 12 Go + 256 Go, 12 Go + 512 Go",
+   "Appareil photo arrière: Leica 50 MP (OIS) + téléobjectif 50 MP + ultra grand-angle 12 MP",
+   "Appareil photo avant: 32 MP",
+   "Batterie: 5 500 mAh (typ.)",
+   "Charge rapide: HyperCharge 67 W",
+   "Résistance: IP68",
+   "Audio: double haut-parleur Dolby Atmos",
+   "Connectivité: 5G, Bluetooth 6.0, NFC, infrarouge",
+   "Système: Xiaomi HyperOS 2",
+   "Dimensions: 163,2 × 78,0 × 7,5 mm",
+   "Poids: 194 g"
+  ]
+ },
+ "XB-XIAOMI-17-PRO": {
+  "highlights": [
+   "Snapdragon 8 Elite Gen 5",
+   "Écran arrière secondaire 2,7\"",
+   "Batterie 6 300 mAh, charge 100 W"
+  ],
+  "specs": [
+   "Écran: LTPO 6,3 pouces (2656 × 1220), 1–120 Hz, 3 500 nits",
+   "Écran arrière: AMOLED 2,7 pouces (904 × 572), 120 Hz",
+   "Processeur: Snapdragon 8 Elite Gen 5 (3 nm)",
+   "Capacités disponibles: 12 Go + 256 Go, 12 Go + 512 Go, 16 Go + 1 To",
+   "Batterie: 6 300 mAh",
+   "Charge rapide: 100 W filaire, 50 W sans fil, recharge inversée 22,5 W",
+   "Résistance: IP68",
+   "Connectivité: 5G, NFC",
+   "Dimensions: 151,1 × 71,8 × 8 mm",
+   "Poids: 192 g"
+  ]
+ },
+ "XB-XIAOMI-17T": {
+  "highlights": [
+   "Triple caméra Leica avec périscope 5x",
+   "Batterie 6 500 mAh, charge 67 W",
+   "Écran AMOLED 120 Hz 3 500 nits"
+  ],
+  "specs": [
+   "Écran: AMOLED 6,59 pouces (2756 × 1268), 120 Hz, 3 500 nits, Gorilla Glass 7i",
+   "Processeur: MediaTek Dimensity 8500-Ultra (4 nm)",
+   "Capacités disponibles: 12 Go + 256 Go, 12 Go + 512 Go",
+   "Appareil photo arrière: Leica 50 MP (OIS) + périscope 50 MP 115 mm (OIS) + ultra grand-angle 12 MP",
+   "Batterie: 6 500 mAh (typ.), silicium-carbone",
+   "Charge rapide: HyperCharge 67 W, recharge inversée 22,5 W",
+   "Sécurité: capteur d’empreintes sous l’écran",
+   "Connectivité: 5G, NFC",
+   "Système: Xiaomi HyperOS 3 (Android 16)",
+   "Dimensions: 157,6 × 75,2 × 8,17 mm",
+   "Poids: 200 g"
+  ]
+ },
+ "XB-XIAOMI-17T-PRO": {
+  "highlights": [
+   "Dimensity 9500, écran 144 Hz",
+   "Batterie 7 000 mAh, charge 100 W",
+   "Triple caméra Leica, périscope 5x"
+  ],
+  "specs": [
+   "Écran: AMOLED 6,83 pouces 1,5K (2772 × 1280), 144 Hz, 3 500 nits",
+   "Processeur: MediaTek Dimensity 9500 (3 nm)",
+   "Capacités disponibles: 12 Go + 256 Go, 12 Go + 512 Go, 12 Go + 1 To",
+   "Appareil photo arrière: Leica 50 MP + périscope 50 MP (zoom optique 5x) + ultra grand-angle 12 MP",
+   "Appareil photo avant: 32 MP",
+   "Batterie: 7 000 mAh (typ.)",
+   "Charge rapide: 100 W filaire, 50 W sans fil",
+   "Résistance: IP68",
+   "Connectivité: 5G, Wi-Fi 7, Bluetooth 6.0",
+   "Système: Xiaomi HyperOS 3",
+   "Dimensions: 162,2 × 77,5 × 8,25 mm",
+   "Poids: 219 g"
+  ]
+ },
+ "XB-REDMI-PAD-2-PRO-5G": {
+  "highlights": [
+   "Grand écran 12,1\" 2,5K 120 Hz",
+   "Batterie 12 000 mAh",
+   "5G + eSIM, 4 haut-parleurs Dolby Atmos"
+  ],
+  "specs": [
+   "Écran: 12,1 pouces 2,5K (2560 × 1600), 120 Hz, Dolby Vision",
+   "Processeur: Snapdragon 7s Gen 4 (4 nm)",
+   "Capacités disponibles: 6 Go + 128 Go, 8 Go + 256 Go",
+   "Stockage extensible: jusqu’à 2 To",
+   "Appareil photo arrière: 13 MP",
+   "Appareil photo avant: 8 MP",
+   "Batterie: 12 000 mAh (typ.)",
+   "Charge rapide: 33 W, recharge inversée 27 W",
+   "Audio: 4 haut-parleurs Dolby Atmos",
+   "Connectivité: 5G, double SIM + eSIM, Wi-Fi 6, Bluetooth 5.4",
+   "Système: Xiaomi HyperOS",
+   "Dimensions: 279,8 × 181,65 × 7,5 mm",
+   "Poids: 600 g"
+  ]
+ },
+ "XB-REDMI-PAD-2-9-7-4G": {
+  "highlights": [
+   "Écran 9,7\" 2K 120 Hz",
+   "4G avec double SIM",
+   "Batterie 7 600 mAh"
+  ],
+  "specs": [
+   "Écran: 9,7 pouces 2K (2048 × 1280), 120 Hz, 500 nits",
+   "Processeur: Snapdragon 6s 4G Gen 2 (6 nm)",
+   "Capacités disponibles: 4 Go + 64 Go, 4 Go + 128 Go",
+   "Appareil photo arrière: 8 MP",
+   "Appareil photo avant: 5 MP",
+   "Batterie: 7 600 mAh (typ.)",
+   "Charge: 18 W (chargeur 15 W inclus)",
+   "Audio: haut-parleurs stéréo, prise jack 3,5 mm",
+   "Connectivité: 4G LTE, double SIM, Wi-Fi 5, Bluetooth 5.0",
+   "Système: Xiaomi HyperOS 3",
+   "Dimensions: 226,51 × 147,97 × 7,4 mm",
+   "Poids: 401 g"
+  ]
+ },
+ "XB-REDMI-PAD-SE-8-7": {
+  "highlights": [
+   "Format compact 8,7\"",
+   "Batterie 6 650 mAh",
+   "Haut-parleurs Dolby Atmos"
+  ],
+  "specs": [
+   "Écran: LCD 8,7 pouces (1340 × 800), jusqu’à 90 Hz, certifié TÜV Rheinland",
+   "Processeur: MediaTek Helio G85 (12 nm)",
+   "Capacités disponibles: 4 Go + 64 Go, 4 Go + 128 Go, 6 Go + 128 Go",
+   "Stockage extensible: microSD jusqu’à 2 To",
+   "Appareil photo arrière: 8 MP",
+   "Appareil photo avant: 5 MP",
+   "Batterie: 6 650 mAh (typ.)",
+   "Charge: 18 W",
+   "Audio: double haut-parleur Dolby Atmos, prise jack 3,5 mm",
+   "Système: Xiaomi HyperOS",
+   "Dimensions: 211,58 × 125,48 × 8,8 mm",
+   "Poids: 373 g"
+  ]
+ },
+ "XB-REDMI-PAD-PRO": {
+  "highlights": [
+   "Grand écran 12,1\" 2,5K 120 Hz",
+   "Batterie 10 000 mAh, charge 33 W",
+   "4 haut-parleurs"
+  ],
+  "specs": [
+   "Écran: 12,1 pouces 2,5K, 120 Hz, 600 nits",
+   "Processeur: Snapdragon 7s Gen 2 (4 nm)",
+   "Capacités disponibles: 6 Go + 128 Go, 8 Go + 128 Go, 8 Go + 256 Go",
+   "Stockage extensible: microSD jusqu’à 1,5 To",
+   "Appareil photo arrière: 8 MP",
+   "Appareil photo avant: 8 MP",
+   "Batterie: 10 000 mAh (typ.)",
+   "Charge rapide: 33 W",
+   "Audio: 4 haut-parleurs, prise jack 3,5 mm",
+   "Connectivité: Wi-Fi 6, Bluetooth 5.2",
+   "Système: Xiaomi HyperOS"
+  ]
+ },
+ "XB-XIAOMI-PAD-7": {
+  "highlights": [
+   "Écran 11,2\" 3,2K 144 Hz",
+   "Snapdragon 7+ Gen 3",
+   "4 haut-parleurs Dolby Atmos"
+  ],
+  "specs": [
+   "Écran: 11,2 pouces 3,2K (3200 × 2136), 144 Hz, Dolby Vision et HDR10",
+   "Processeur: Snapdragon 7+ Gen 3 (4 nm), jusqu’à 2,8 GHz",
+   "Capacités disponibles: 8 Go + 128 Go, 8 Go + 256 Go, 12 Go + 256 Go",
+   "Appareil photo arrière: 13 MP (vidéo 4K)",
+   "Appareil photo avant: 8 MP",
+   "Batterie: 8 850 mAh (typ.)",
+   "Charge rapide: 45 W (chargeur non inclus)",
+   "Audio: 4 haut-parleurs Dolby Atmos",
+   "Connectivité: Wi-Fi 6E, Bluetooth 5.4",
+   "Résistance: IP52",
+   "Système: Xiaomi HyperOS 2",
+   "Épaisseur: 6,18 mm",
+   "Poids: 500 g"
+  ]
+ },
+ "XB-XIAOMI-PAD-7-PRO": {
+  "highlights": [
+   "Snapdragon 8s Gen 3",
+   "Écran 11,2\" 3,2K 144 Hz",
+   "Charge HyperCharge 67 W"
+  ],
+  "specs": [
+   "Écran: 11,2 pouces 3,2K (3200 × 2136), 144 Hz, 800 nits, Dolby Vision et HDR10",
+   "Processeur: Snapdragon 8s Gen 3 (4 nm)",
+   "Capacités disponibles: 8 Go + 128 Go, 8 Go + 256 Go, 12 Go + 512 Go",
+   "Appareil photo arrière: 50 MP",
+   "Appareil photo avant: 32 MP",
+   "Batterie: 8 850 mAh (typ.)",
+   "Charge rapide: HyperCharge 67 W (chargeur non inclus)",
+   "Audio: 4 haut-parleurs Dolby Atmos",
+   "Connectivité: Wi-Fi 7, USB 3.2 Gen 1",
+   "Système: Xiaomi HyperOS 2",
+   "Dimensions: 251,22 × 173,42 × 6,18 mm",
+   "Poids: 500 g"
+  ]
+ },
+ "TB-SAMSUNG-GALAXY-TAB-A11": {
+  "highlights": [
+   "Écran 8,7\" 90 Hz",
+   "Haut-parleurs stéréo Dolby Atmos",
+   "Jusqu’à 7 mises à jour Android"
+  ],
+  "specs": [
+   "Écran: TFT LCD 8,7 pouces (1340 × 800), 90 Hz",
+   "Processeur: MediaTek Helio G99 (6 nm)",
+   "Stockage extensible: microSD jusqu’à 2 To",
+   "Appareil photo arrière: 8 MP",
+   "Appareil photo avant: 5 MP",
+   "Batterie: 5 100 mAh",
+   "Charge: 15 W",
+   "Audio: haut-parleurs stéréo Dolby Atmos, prise jack 3,5 mm",
+   "Connectivité: Wi-Fi 5, Bluetooth 5.3, USB-C (versions LTE disponibles)",
+   "Système: Android 15 / One UI 8",
+   "Dimensions: 211 × 124,7 × 8 mm",
+   "Poids: 335 g"
+  ]
+ },
+ "TB-HONOR-PAD-X7": {
+  "highlights": [
+   "Écran 8,7\" 90 Hz certifié TÜV",
+   "Grosse batterie 7 020 mAh",
+   "Haut-parleurs stéréo"
+  ],
+  "specs": [
+   "Écran: IPS LCD 8,7 pouces (1340 × 800), 90 Hz, certifié TÜV Rheinland",
+   "Processeur: Snapdragon 680",
+   "Appareil photo arrière: 8 MP",
+   "Appareil photo avant: 5 MP",
+   "Batterie: 7 020 mAh",
+   "Charge: 10 W, recharge inversée",
+   "Audio: haut-parleurs stéréo",
+   "Connectivité: Wi-Fi 5, Bluetooth 5.0, USB-C",
+   "Système: Android 15 / MagicOS 9",
+   "Dimensions: 211,8 × 124,8 × 8 mm",
+   "Poids: 365 g"
+  ]
+ },
+ "AP-IPHONE-17-256-GO": {
+  "highlights": [
+   "Puce A19",
+   "Écran 6,3\" ProMotion 120 Hz",
+   "Double caméra 48 MP"
+  ],
+  "specs": [
+   "Écran: OLED 6,3 pouces, ProMotion jusqu’à 120 Hz",
+   "Processeur: Apple A19 (GPU 5 cœurs, Neural Engine 16 cœurs)",
+   "Stockage: 256 Go",
+   "Appareil photo arrière: 48 MP Fusion + ultra grand-angle 48 MP",
+   "Autonomie: jusqu’à 30 h de lecture vidéo",
+   "Charge rapide: 50 % en 20 min environ (adaptateur 40 W)"
+  ]
+ },
+ "AP-IPHONE-AIR-256-GO": {
+  "highlights": [
+   "L’iPhone le plus fin",
+   "Puce A19 Pro",
+   "Écran 6,5\" ProMotion 120 Hz"
+  ],
+  "specs": [
+   "Écran: OLED 6,5 pouces, ProMotion jusqu’à 120 Hz",
+   "Processeur: Apple A19 Pro (GPU 5 cœurs)",
+   "Stockage: 256 Go",
+   "Appareil photo arrière: 48 MP Fusion",
+   "Autonomie: jusqu’à 27 h de lecture vidéo"
+  ]
+ },
+ "AP-IPHONE-17-PRO-256-GO": {
+  "highlights": [
+   "Puce A19 Pro",
+   "Triple caméra 48 MP, zoom optique 4x / 8x",
+   "Jusqu’à 33 h de vidéo"
+  ],
+  "specs": [
+   "Écran: OLED 6,3 pouces, ProMotion jusqu’à 120 Hz",
+   "Processeur: Apple A19 Pro (GPU 6 cœurs, Neural Engine 16 cœurs), chambre à vapeur",
+   "Stockage: 256 Go",
+   "Appareil photo arrière: 48 MP principal + ultra grand-angle 48 MP + téléobjectif 48 MP (qualité optique 4x et 8x)",
+   "Autonomie: jusqu’à 33 h de lecture vidéo"
+  ]
+ }
+}

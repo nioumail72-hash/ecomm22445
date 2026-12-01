@@ -406,4 +406,35 @@ function migrateCatalogV5() {
   return report;
 }
 
-module.exports = { db, getSettings, slugify, uniqueSlug, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, migrateCatalogV5, DATA_DIR };
+/*
+ * Catalogue v6 : fiches techniques officielles (catalog/specs.json — mi.com, po.co, samsung.com, honor.com, apple.com).
+ * On ne remplace que les fiches encore sommaires (4 lignes ou moins) : une fiche complétée dans l'admin n'est jamais écrasée.
+ */
+function migrateCatalogV6() {
+  const done = db.prepare("SELECT value FROM settings WHERE key = 'catalog_version'").get();
+  if (!done || Number(done.value) !== 5) return null;
+  const file = path.join(__dirname, 'catalog', 'specs.json');
+  const data = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  const report = { updated: 0, skipped: 0 };
+  const key = (l) => l.split(':')[0].trim().toLowerCase();
+  db.transaction(() => {
+    for (const [sku, d] of Object.entries(data)) {
+      const p = db.prepare('SELECT id, specs, description FROM products WHERE sku = ?').get(sku);
+      if (!p) continue;
+      const lines = String(p.specs || '').split('\n').map((l) => l.trim()).filter(Boolean);
+      if (lines.length > 4) { report.skipped++; continue; }
+      const newKeys = new Set(d.specs.map(key));
+      const specs = [...lines.filter((l) => !newKeys.has(key(l))), ...d.specs].join('\n');
+      let desc = p.description || '';
+      if (d.highlights && d.highlights.length && !/Points forts/i.test(desc)) {
+        desc = `${desc.trim()}\n\nPoints forts :\n${d.highlights.map((h) => `• ${h}`).join('\n')}`.trim();
+      }
+      db.prepare("UPDATE products SET specs = ?, description = ?, updated_at = datetime('now') WHERE id = ?").run(specs, desc, p.id);
+      report.updated++;
+    }
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('catalog_version', '6')").run();
+  })();
+  return report;
+}
+
+module.exports = { db, getSettings, slugify, uniqueSlug, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, migrateCatalogV5, migrateCatalogV6, DATA_DIR };

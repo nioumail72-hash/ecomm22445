@@ -4,7 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
-const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, migrateCatalogV5, DATA_DIR } = require('./db');
+const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, migrateCatalogV5, migrateCatalogV6, DATA_DIR } = require('./db');
 const notify = require('./notify');
 const { buildOrderPdf, buildRepairPdf } = require('./pdf');
 
@@ -35,6 +35,8 @@ const v4 = migrateCatalogV4();
 if (v4) console.log(`✓ Produits Apple importés (masqués, photos à ajouter) : ${v4.added} ajouté(s), ${v4.skipped} déjà présent(s)`);
 const v5 = migrateCatalogV5();
 if (v5) console.log(`✓ Catalogue v5 : ${v5.removed} référence(s) retirée(s), ${v5.tablets_added} tablette(s) ajoutée(s), ${v5.variants} produit(s) avec capacités`);
+const v6 = migrateCatalogV6();
+if (v6) console.log(`✓ Fiches techniques officielles : ${v6.updated} produit(s) complété(s), ${v6.skipped} déjà renseigné(s)`);
 if (migrated) console.log(`✓ Catalogue v2 : ${migrated.products_removed} produit(s) de démo retiré(s), ${migrated.categories_removed} ancienne(s) catégorie(s) supprimée(s), ${migrated.categories_added} ajoutée(s)`);
 
 const app = express();
