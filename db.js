@@ -167,6 +167,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS admin_users (
   last_login_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 )`);
+addColumn('admin_users', 'agency', 'TEXT'); // réparateur : atelier rattaché (vide = tous)
+addColumn('admin_users', 'notify', 'INTEGER NOT NULL DEFAULT 1'); // réparateur : reçoit les alertes WhatsApp
+addColumn('repairs', 'assigned_to', 'INTEGER'); // réparateur assigné (admin_users.id)
 db.exec(`CREATE TABLE IF NOT EXISTS admin_otps (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   phone TEXT NOT NULL,

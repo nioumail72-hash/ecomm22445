@@ -172,7 +172,7 @@ function currentAdmin(req) {
   if (!m) return null;
   const u = db.prepare('SELECT * FROM admin_users WHERE id = ? AND active = 1').get(Number(m[1]));
   if (!u || u.token_version !== t.version) return null;
-  return { id: u.id, name: u.name, role: u.role, phone: u.phone, must_change_password: !!u.must_change_password };
+  return { id: u.id, name: u.name, role: u.role, phone: u.phone, agency: u.agency || '', must_change_password: !!u.must_change_password };
 }
 function setSession(req, res, sub, version) {
   const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
@@ -183,6 +183,8 @@ function requireAdmin(req, res, next) {
   if (!a) return res.status(401).json({ error: 'Non autorisé' });
   // Tant que le mot de passe n'est pas créé, seules la création du mot de passe et la déconnexion sont permises
   if (a.must_change_password && !['/password', '/logout', '/me'].includes(req.path)) return res.status(403).json({ error: 'Créez votre mot de passe pour continuer.', must_change_password: true });
+  // Réparateur : uniquement l'onglet Réparations et son mot de passe
+  if (a.role === 'reparateur' && !(req.path.startsWith('/repairs') || req.path === '/password')) return res.status(403).json({ error: 'Accès réservé aux réparations.' });
   req.admin = a;
   next();
 }
@@ -472,7 +474,22 @@ async function repairAlert(r, base) {
     const buffer = await buildRepairPdf(r, getSettings(), 'bon');
     file = { buffer, filename: `Reparation-${r.ref}.pdf`, url: pdfUrl && /^https:/.test(pdfUrl) ? pdfUrl : null, caption: `Réparation ${r.ref}` };
   } catch (e) { console.error('✗ PDF réparation :', e.message); }
-  return notify.sendWhatsApp(notify.repairMessage(r, base, pdfUrl), file);
+  const out = await notify.sendWhatsApp(notify.repairMessage(r, base, pdfUrl), file);
+  // Les réparateurs de l'atelier concerné reçoivent aussi la demande et la fiche PDF sur leur WhatsApp
+  const techs = repairersFor(r.agency).filter((t) => t.notify);
+  if (techs.length) out.repairers = await notify.sendToPhones(techs.map((t) => t.phone), notify.repairMessage(r, base, pdfUrl), file);
+  return out;
+}
+// Réparateurs actifs rattachés à un atelier (ou à tous les ateliers)
+function repairersFor(agency) {
+  return db.prepare(`SELECT * FROM admin_users WHERE role = 'reparateur' AND active = 1 AND (agency IS NULL OR agency = '' OR agency = ?) ORDER BY name`).all(agency || '');
+}
+// Alerte ciblée à un réparateur (assignation)
+async function repairerAlert(tech, r, base) {
+  const pdfUrl = base ? `${base}/r/${encodeURIComponent(r.ref)}.pdf?k=${pdfToken(r.ref)}` : null;
+  let file = null;
+  try { file = { buffer: await buildRepairPdf(r, getSettings(), 'bon'), filename: `Reparation-${r.ref}.pdf`, url: pdfUrl && /^https:/.test(pdfUrl) ? pdfUrl : null, caption: `Réparation ${r.ref}` }; } catch { /* */ }
+  return notify.sendToPhones([tech.phone], `👨‍🔧 *${tech.name}, une réparation vous est assignée*\n\n${notify.repairMessage(r, base, pdfUrl)}`, file);
 }
 
 app.get('/api/repair/config', (req, res) => {
@@ -771,27 +788,30 @@ admin.post('/password', (req, res) => {
 
 // Utilisateurs de l'admin (super admin uniquement)
 admin.get('/users', requireSuper, (req, res) => {
-  res.json(db.prepare('SELECT id, name, phone, role, active, must_change_password, (password_hash IS NOT NULL) AS has_password, last_login_at, created_at FROM admin_users ORDER BY id').all());
+  res.json(db.prepare('SELECT id, name, phone, role, agency, notify, active, must_change_password, (password_hash IS NOT NULL) AS has_password, last_login_at, created_at FROM admin_users ORDER BY id').all());
 });
 admin.post('/users', requireSuper, (req, res) => {
   const name = str(req.body.name, 80);
   const phone = phoneKey(str(req.body.phone, 40));
-  const role = req.body.role === 'superadmin' ? 'superadmin' : 'admin';
+  const role = ['superadmin', 'reparateur'].includes(req.body.role) ? req.body.role : 'admin';
+  const agency = role === 'reparateur' ? str(req.body.agency, 120) : '';
   if (!name) return res.status(400).json({ error: 'Nom requis.' });
   if (phone.length < 10) return res.status(400).json({ error: 'Numéro WhatsApp invalide (ex. 07 88 00 86 00 ou +225…).' });
   if (db.prepare('SELECT 1 FROM admin_users WHERE phone = ?').get(phone)) return res.status(400).json({ error: 'Ce numéro a déjà un accès.' });
-  const info = db.prepare('INSERT INTO admin_users (name, phone, role) VALUES (?, ?, ?)').run(name, phone, role);
+  const info = db.prepare('INSERT INTO admin_users (name, phone, role, agency, notify) VALUES (?, ?, ?, ?, ?)').run(name, phone, role, agency || null, req.body.notify === false ? 0 : 1);
   res.status(201).json({ id: info.lastInsertRowid });
 });
 admin.put('/users/:id', requireSuper, (req, res) => {
   const u = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(toInt(req.params.id));
   if (!u) return res.status(404).json({ error: 'Utilisateur introuvable.' });
   const name = req.body.name !== undefined ? str(req.body.name, 80) || u.name : u.name;
-  const role = req.body.role === 'superadmin' || req.body.role === 'admin' ? req.body.role : u.role;
+  const role = ['superadmin', 'admin', 'reparateur'].includes(req.body.role) ? req.body.role : u.role;
   const active = req.body.active === undefined ? u.active : (req.body.active ? 1 : 0);
+  const agency = req.body.agency !== undefined ? str(req.body.agency, 120) || null : u.agency;
+  const notifyOn = req.body.notify === undefined ? u.notify : (req.body.notify ? 1 : 0);
   // Désactivation ou changement de rôle : déconnexion immédiate
   const bump = active !== u.active || role !== u.role ? 1 : 0;
-  db.prepare('UPDATE admin_users SET name = ?, role = ?, active = ?, token_version = token_version + ? WHERE id = ?').run(name, role, active, bump, u.id);
+  db.prepare('UPDATE admin_users SET name = ?, role = ?, active = ?, agency = ?, notify = ?, token_version = token_version + ? WHERE id = ?').run(name, role, active, agency, notifyOn, bump, u.id);
   res.json({ ok: true });
 });
 admin.post('/users/:id/reset', requireSuper, (req, res) => {
@@ -809,7 +829,10 @@ admin.post('/users/:id/invite', requireSuper, async (req, res) => {
   if (!u) return res.status(404).json({ error: 'Utilisateur introuvable.' });
   const link = `${baseUrlOf(req)}${ADMIN_PATH}/`;
   try {
-    await notify.sendDirect(u.phone, `👋 Bonjour ${u.name}, votre accès à l'administration de *${getSettings().store_name}* est prêt.\n\n1. Ouvrez : ${link}\n2. Cliquez sur « Première connexion », saisissez ce numéro\n3. Entrez le code reçu ici sur WhatsApp, puis créez votre mot de passe.\n\nGardez ce lien pour vous.`);
+    const intro = u.role === 'reparateur'
+      ? `👋 Bonjour ${u.name}, votre accès *réparateur* à *${getSettings().store_name}* est prêt. Vous recevrez ici les nouvelles demandes de réparation${u.agency ? ` (${u.agency})` : ''} avec leur fiche PDF.`
+      : `👋 Bonjour ${u.name}, votre accès à l'administration de *${getSettings().store_name}* est prêt.`;
+    await notify.sendDirect(u.phone, `${intro}\n\n1. Ouvrez : ${link}\n2. Cliquez sur « Première connexion », saisissez ce numéro\n3. Entrez le code reçu ici sur WhatsApp, puis créez votre mot de passe.\n\nGardez ce lien pour vous.`);
     res.json({ ok: true });
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
@@ -1184,10 +1207,18 @@ admin.get('/repairs', (req, res) => {
   if (req.query.when === 'today') { where.push('appointment_date = @today'); params.today = todayAbj(); }
   if (req.query.when === 'upcoming') { where.push("appointment_date >= @today AND status NOT IN ('recuperee','annulee')"); params.today = todayAbj(); }
   if (req.query.q) { where.push('(ref LIKE @q OR customer_name LIKE @q OR phone LIKE @q OR model LIKE @q OR brand LIKE @q)'); params.q = `%${str(req.query.q, 80)}%`; }
+  if (req.admin.role === 'reparateur' && req.admin.agency) { where.push('(agency = @myagency OR assigned_to = @me)'); params.myagency = req.admin.agency; params.me = req.admin.id; }
+  if (req.query.mine) { where.push('assigned_to = @me2'); params.me2 = req.admin.id; }
   const order = req.query.when ? 'appointment_date ASC, appointment_time ASC' : 'id DESC';
   const rows = db.prepare(`SELECT * FROM repairs ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${order} LIMIT 500`).all(params);
-  res.json(rows.map((r) => { let issues = []; try { issues = JSON.parse(r.issues); } catch { /* */ } return { ...r, issues, issue_labels: issues.map((k) => REPAIR_ISSUES[k] || k) }; }));
+  const names = Object.fromEntries(db.prepare('SELECT id, name FROM admin_users').all().map((u) => [u.id, u.name]));
+  res.json(rows.map((r) => { let issues = []; try { issues = JSON.parse(r.issues); } catch { /* */ } return { ...r, issues, issue_labels: issues.map((k) => REPAIR_ISSUES[k] || k), assigned_name: names[r.assigned_to] || null }; }));
 });
+// Liste des réparateurs (pour l'assignation)
+admin.get('/repairs-team', (req, res) => {
+  res.json(db.prepare(`SELECT id, name, phone, agency, notify, active FROM admin_users WHERE role = 'reparateur' ORDER BY name`).all());
+});
+const canSeeRepair = (req, r) => req.admin.role !== 'reparateur' || !req.admin.agency || r.agency === req.admin.agency || r.assigned_to === req.admin.id;
 admin.get('/repairs/:ref/pdf', async (req, res) => {
   const r = loadRepair(str(req.params.ref, 20));
   if (!r) return res.status(404).json({ error: 'Réservation introuvable' });
@@ -1198,12 +1229,12 @@ admin.get('/repairs/:ref/pdf', async (req, res) => {
 });
 admin.get('/repairs/:ref', (req, res) => {
   const r = loadRepair(str(req.params.ref, 20));
-  if (!r) return res.status(404).json({ error: 'Réservation introuvable' });
+  if (!r || !canSeeRepair(req, r)) return res.status(404).json({ error: 'Réservation introuvable' });
   res.json({ ...r, receipt_url: repairReceiptPath(r.ref) });
 });
-admin.put('/repairs/:ref', (req, res) => {
+admin.put('/repairs/:ref', async (req, res) => {
   const r = loadRepair(str(req.params.ref, 20));
-  if (!r) return res.status(404).json({ error: 'Réservation introuvable' });
+  if (!r || !canSeeRepair(req, r)) return res.status(404).json({ error: 'Réservation introuvable' });
   const b = req.body || {};
   const status = REPAIR_STATUSES.includes(b.status) ? b.status : r.status;
   const quote = b.quote_amount === '' || b.quote_amount === null ? null : b.quote_amount !== undefined ? Math.max(0, toInt(b.quote_amount, 0)) : r.quote_amount;
@@ -1213,11 +1244,25 @@ admin.put('/repairs/:ref', (req, res) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(b.appointment_date) || !/^\d{2}:\d{2}$/.test(b.appointment_time)) return res.status(400).json({ error: 'Date ou heure invalide.' });
     date = b.appointment_date; time = b.appointment_time; // l'atelier peut déplacer un RDV librement
   }
-  db.prepare(`UPDATE repairs SET status = ?, quote_amount = ?, admin_note = ?, appointment_date = ?, appointment_time = ?, updated_at = datetime('now') WHERE id = ?`)
-    .run(status, quote, note, date, time, r.id);
-  res.json({ ok: true });
+  // Assignation à un réparateur (par l'admin ; un réparateur peut se l'attribuer lui-même)
+  let assigned = r.assigned_to;
+  if (b.assigned_to !== undefined) {
+    const want = b.assigned_to === '' || b.assigned_to === null ? null : toInt(b.assigned_to, 0);
+    if (req.admin.role === 'reparateur' && want !== null && want !== req.admin.id) return res.status(403).json({ error: 'Vous ne pouvez vous attribuer que vos propres réparations.' });
+    if (want !== null && !db.prepare("SELECT 1 FROM admin_users WHERE id = ? AND role = 'reparateur' AND active = 1").get(want)) return res.status(400).json({ error: 'Réparateur inconnu.' });
+    assigned = want;
+  }
+  db.prepare(`UPDATE repairs SET status = ?, quote_amount = ?, admin_note = ?, appointment_date = ?, appointment_time = ?, assigned_to = ?, updated_at = datetime('now') WHERE id = ?`)
+    .run(status, quote, note, date, time, assigned, r.id);
+  let alerted = null;
+  if (assigned && assigned !== r.assigned_to && assigned !== req.admin.id) {
+    const tech = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(assigned);
+    try { alerted = await repairerAlert(tech, loadRepair(r.ref), baseUrlOf(req)); } catch (e) { alerted = { failed: [{ error: e.message }] }; }
+  }
+  res.json({ ok: true, alerted });
 });
 admin.post('/repairs/:ref/notify', async (req, res) => {
+  if (req.admin.role === 'reparateur') return res.status(403).json({ error: 'Réservé à l’administration.' });
   const r = loadRepair(str(req.params.ref, 20));
   if (!r) return res.status(404).json({ error: 'Réservation introuvable' });
   try {

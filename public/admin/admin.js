@@ -41,7 +41,12 @@
     $('#side-logo').innerHTML = FAB.logoSVG({ cls: 'h-9 w-auto', dark: true });
     $('#me-name').textContent = ME.name;
     $('#me-initial').textContent = (ME.name || '?').trim()[0].toUpperCase();
-    $('#me-role').textContent = ME.role === 'superadmin' ? 'SUPER ADMIN' : 'ADMINISTRATEUR';
+    $('#me-role').textContent = ME.role === 'superadmin' ? 'SUPER ADMIN' : ME.role === 'reparateur' ? `RÉPARATEUR${ME.agency ? ' · ' + ME.agency.split('–')[0].trim().toUpperCase() : ''}` : 'ADMINISTRATEUR';
+    // Réparateur : uniquement l'onglet Réparations
+    const tech = ME.role === 'reparateur';
+    document.querySelectorAll('#side-nav [data-nav]').forEach((a) => { if (tech) a.classList.toggle('hidden', a.dataset.nav !== 'reparations'); });
+    const newBtn = document.querySelector('header a[href="#produit/new"]');
+    if (newBtn) newBtn.classList.toggle('hidden', tech);
     document.querySelectorAll('[data-super]').forEach((el) => el.classList.toggle('hidden', ME.role !== 'superadmin'));
     $('#me-pwd').classList.toggle('hidden', !!ME.root);
     // Page réservée au super admin : retour au tableau de bord pour les autres
@@ -167,6 +172,7 @@
   backdrop.addEventListener('click', closeMenu);
 
   async function refreshBadge() {
+    if (ME && ME.role === 'reparateur') return;
     try {
       const s = await call('/api/admin/stats');
       const n = s.pending;
@@ -196,7 +202,8 @@
     reglages: ['Réglages & paiement', viewSettings],
   };
   async function route() {
-    const [key, arg] = (location.hash.slice(1) || 'dashboard').split('/');
+    let [key, arg] = (location.hash.slice(1) || 'dashboard').split('/');
+    if (ME && ME.role === 'reparateur' && !['reparations', 'reparation', 'mot-de-passe'].includes(key)) { history.replaceState(null, '', '#reparations'); key = 'reparations'; arg = undefined; }
     const r = routes[key] || routes.dashboard;
     $('#page-title').textContent = r[0];
     document.querySelectorAll('[data-nav]').forEach((a) => {
@@ -681,7 +688,7 @@
       <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">${tabs.map(([q, l]) => `<button data-f="${q}" class="shrink-0 rounded-full px-4 h-9 text-sm font-bold ${cur === q ? 'bg-ink text-white' : 'bg-white border border-ink-200 hover:border-ink-400'}">${l}</button>`).join('')}</div>
       <form id="r-search" class="mt-4 relative"><span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-ink-400">search</span><input name="q" value="${esc(f.get('q') || '')}" class="field !pl-10 !bg-white" placeholder="Rechercher : référence, client, téléphone, modèle…"></form>
       ${card(`<div class="overflow-x-auto"><table class="w-full text-sm min-w-[860px]">
-        <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-4 py-3">RDV</th><th class="px-4 py-3">RÉF.</th><th class="px-4 py-3">APPAREIL</th><th class="px-4 py-3">PROBLÈME(S)</th><th class="px-4 py-3">CLIENT</th><th class="px-4 py-3">ATELIER</th><th class="px-4 py-3">STATUT</th></tr></thead>
+        <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-4 py-3">RDV</th><th class="px-4 py-3">RÉF.</th><th class="px-4 py-3">APPAREIL</th><th class="px-4 py-3">PROBLÈME(S)</th><th class="px-4 py-3">CLIENT</th><th class="px-4 py-3">ATELIER / RÉPARATEUR</th><th class="px-4 py-3">STATUT</th></tr></thead>
         <tbody class="divide-y divide-ink-100">${list.map((r) => `
           <tr class="hover:bg-ink-50 cursor-pointer" data-ref="${esc(r.ref)}">
             <td class="px-4 py-3 font-extrabold whitespace-nowrap">${rdv(r.appointment_date, r.appointment_time)}</td>
@@ -689,7 +696,7 @@
             <td class="px-4 py-3"><div class="font-semibold">${esc(r.brand)} ${esc(r.model)}</div></td>
             <td class="px-4 py-3 text-xs text-ink-600 max-w-[240px]">${esc(r.issue_labels.map((x) => x.split(' (')[0]).join(', ') || (r.description || '').slice(0, 60))}</td>
             <td class="px-4 py-3"><div class="font-semibold">${esc(r.customer_name)}</div><div class="text-xs text-ink-500">${esc(r.phone)}</div></td>
-            <td class="px-4 py-3 text-xs">${esc(r.agency)}</td>
+            <td class="px-4 py-3 text-xs">${esc(r.agency)}${r.assigned_name ? `<div class="mt-1 font-bold text-cobalt flex items-center gap-1"><span class="material-symbols-outlined text-sm">engineering</span>${esc(r.assigned_name)}</div>` : '<div class="mt-1 text-ink-400">Non assignée</div>'}</td>
             <td class="px-4 py-3">${pill(REPAIR_STATUS[r.status] || [r.status, ''])}${r.quote_amount ? `<div class="text-[11px] text-ink-500 mt-1">Devis ${fmt(r.quote_amount)}</div>` : ''}</td>
           </tr>`).join('') || '<tr><td colspan="7" class="px-4 py-12 text-center text-ink-500">Aucune réparation.</td></tr>'}</tbody></table></div>`, 'mt-4')}`;
     const setF = (q, search) => { const p = new URLSearchParams(q); if (search) p.set('q', search); sessionStorage.setItem('fab_admin_repairs_filter', p.toString()); viewRepairs(); };
@@ -699,7 +706,8 @@
   }
 
   async function viewRepair(ref) {
-    const [r, s] = await Promise.all([call(`/api/admin/repairs/${encodeURIComponent(ref)}`), FAB.settings()]);
+    const tech = ME && ME.role === 'reparateur';
+    const [r, s, team] = await Promise.all([call(`/api/admin/repairs/${encodeURIComponent(ref)}`), FAB.settings(), call('/api/admin/repairs-team').catch(() => [])]);
     $('#page-title').textContent = `Réparation ${r.ref}`;
     const receiptUrl = new URL(r.receipt_url, location.origin).href;
     const msg = `Bonjour ${r.customer_name}, ici l'atelier ${s.store_name || "Frarance's All Biz"}. Votre réparation ${r.ref} (${r.brand} ${r.model}) : `;
@@ -730,10 +738,16 @@
             <a href="${waLink(r.phone, `Bonjour ${r.customer_name}, voici votre bon de réservation ${r.ref} : ${receiptUrl}`)}" target="_blank" rel="noopener" class="text-xs font-bold text-cobalt hover:underline flex items-center gap-1"><span class="material-symbols-outlined text-base">receipt_long</span>Renvoyer le reçu au client sur WhatsApp</a>
             <div class="flex items-center justify-between gap-2 pt-2 border-t border-ink-100 text-xs">
               <span class="flex items-center gap-1 ${r.notified ? 'text-emerald-700' : 'text-ink-500'}"><span class="material-symbols-outlined text-base">${r.notified ? 'notifications_active' : 'notifications_off'}</span>${r.notified ? 'Alerte envoyée' : 'Alerte non envoyée'}</span>
-              <button id="rnotify" class="font-bold text-cobalt hover:underline">Renvoyer l'alerte</button>
+              ${tech ? '' : '<button id="rnotify" class="font-bold text-cobalt hover:underline">Renvoyer l\'alerte</button>'}
             </div></div>`)}
           ${card(`<form id="r-form" class="p-5 space-y-4">
             <h2 class="font-extrabold">Suivi atelier</h2>
+            <div><label class="label">Réparateur assigné</label>
+              ${tech
+                ? `<div class="flex items-center justify-between gap-2 rounded-md border border-ink-200 px-3 h-11 text-sm"><span>${r.assigned_to ? esc((team.find((t) => t.id === r.assigned_to) || {}).name || 'Assignée') : 'Personne'}</span>${r.assigned_to === ME.id ? '' : `<button type="button" id="take" class="text-cobalt font-bold">Me l'attribuer</button>`}</div>`
+                : `<select name="assigned_to" class="field"><option value="">— Non assignée —</option>${team.filter((t) => t.active).map((t) => `<option value="${t.id}" ${t.id === r.assigned_to ? 'selected' : ''}>${esc(t.name)}${t.agency ? ' · ' + esc(t.agency.split('–')[0].trim()) : ''}</option>`).join('')}</select>
+                   <p class="text-xs text-ink-500 mt-1">${team.length ? 'Le réparateur choisi reçoit la demande et la fiche PDF sur WhatsApp.' : 'Ajoutez des réparateurs dans Utilisateurs.'}</p>`}
+            </div>
             <div><label class="label">Statut</label><select name="status" class="field">${Object.entries(REPAIR_STATUS).map(([k, v]) => `<option value="${k}" ${k === r.status ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></div>
             <div><label class="label">Devis / montant (CFA)</label><input name="quote_amount" type="number" min="0" step="500" value="${esc(r.quote_amount ?? '')}" class="field" placeholder="Après diagnostic"></div>
             <div class="grid grid-cols-2 gap-2"><div><label class="label">Date du RDV</label><input name="appointment_date" type="date" value="${esc(r.appointment_date)}" class="field"></div>
@@ -746,9 +760,18 @@
     $('#r-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const body = Object.fromEntries(new FormData(e.target).entries());
-      try { await call(`/api/admin/repairs/${encodeURIComponent(r.ref)}`, { method: 'PUT', body }); toast('Réparation mise à jour ✓'); refreshBadge(); viewRepair(r.ref); }
+      try {
+        const out = await call(`/api/admin/repairs/${encodeURIComponent(r.ref)}`, { method: 'PUT', body });
+        toast(out.alerted ? (out.alerted.sent ? 'Mise à jour ✓ — réparateur prévenu sur WhatsApp' : 'Mise à jour ✓ — alerte WhatsApp non envoyée') : 'Réparation mise à jour ✓', out.alerted && !out.alerted.sent ? 'info' : 'ok');
+        refreshBadge(); viewRepair(r.ref);
+      } catch (err) { toast(err.message, 'err'); }
+    });
+    const take = document.getElementById('take');
+    if (take) take.addEventListener('click', async () => {
+      try { await call(`/api/admin/repairs/${encodeURIComponent(r.ref)}`, { method: 'PUT', body: { assigned_to: ME.id } }); toast('Réparation attribuée ✓'); viewRepair(r.ref); }
       catch (err) { toast(err.message, 'err'); }
     });
+    if (tech) return;
     $('#rnotify').addEventListener('click', async () => {
       try { const out = await call(`/api/admin/repairs/${encodeURIComponent(r.ref)}/notify`, { method: 'POST' }); toast(out.fileSent ? 'Alerte + PDF envoyés ✓' : 'Alerte envoyée ✓'); viewRepair(r.ref); }
       catch (err) { toast(err.message, 'err'); }
@@ -757,15 +780,18 @@
 
   // ---------- Utilisateurs (super admin) ----------
   async function viewUsers() {
-    const [users, me] = await Promise.all([call('/api/admin/users'), call('/api/admin/me')]);
+    const [users, me, rcfg] = await Promise.all([call('/api/admin/users'), call('/api/admin/me'), api('/api/repair/config').catch(() => ({ agencies: [] }))]);
+    const ROLES = { admin: 'Administrateur', superadmin: 'Super admin', reparateur: 'Réparateur' };
+    const agencyOpts = (cur) => `<option value="">Tous les ateliers</option>${rcfg.agencies.map((a) => `<option value="${esc(a.name)}" ${a.name === cur ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}`;
     page.innerHTML = `
       <div class="grid xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
         ${card(`<div class="overflow-x-auto"><table class="w-full text-sm min-w-[640px]">
           <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-4 py-3">NOM</th><th class="px-4 py-3">NUMÉRO</th><th class="px-4 py-3">RÔLE</th><th class="px-4 py-3">STATUT</th><th class="px-4 py-3">DERNIÈRE CONNEXION</th><th class="px-4 py-3 text-right">ACTIONS</th></tr></thead>
           <tbody class="divide-y divide-ink-100">${users.map((u) => `<tr>
-            <td class="px-4 py-3 font-bold">${esc(u.name)}</td>
+            <td class="px-4 py-3"><div class="font-bold">${esc(u.name)}</div>${u.role === 'reparateur' ? `<select data-agency="${u.id}" class="mt-1 field !py-1 !w-auto text-[11px]">${agencyOpts(u.agency || '')}</select>
+              <label class="mt-1 flex items-center gap-1 text-[11px] text-ink-600"><input type="checkbox" data-notify="${u.id}" ${u.notify ? 'checked' : ''} class="accent-cobalt">Alertes WhatsApp des réparations</label>` : ''}</td>
             <td class="px-4 py-3">+${esc(u.phone)}</td>
-            <td class="px-4 py-3"><select data-role="${u.id}" class="field !py-1 !w-auto text-xs"><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Administrateur</option><option value="superadmin" ${u.role === 'superadmin' ? 'selected' : ''}>Super admin</option></select></td>
+            <td class="px-4 py-3"><select data-role="${u.id}" class="field !py-1 !w-auto text-xs">${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
             <td class="px-4 py-3">${!u.active ? pill(['Désactivé', 'bg-red-100 text-red-700']) : !u.has_password ? pill(['Invité', 'bg-bolt-100 text-bolt-700']) : pill(['Actif', 'bg-emerald-100 text-emerald-700'])}</td>
             <td class="px-4 py-3 text-xs text-ink-500">${u.last_login_at ? date(u.last_login_at) : 'Jamais'}</td>
             <td class="px-4 py-3 text-right whitespace-nowrap">
@@ -778,7 +804,11 @@
           <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">person_add</span>Nouvel accès admin</h2>
           <div><label class="label">Nom</label><input name="name" required class="field" placeholder="Ex. Madame Koné"></div>
           <div><label class="label">Numéro WhatsApp</label><input name="phone" required inputmode="tel" class="field" placeholder="07 00 00 00 00"></div>
-          <div><label class="label">Rôle</label><select name="role" class="field"><option value="admin">Administrateur (tout sauf les utilisateurs)</option><option value="superadmin">Super admin</option></select></div>
+          <div><label class="label">Rôle</label><select name="role" class="field"><option value="admin">Administrateur (tout sauf les utilisateurs)</option><option value="reparateur">Réparateur (onglet Réparations uniquement)</option><option value="superadmin">Super admin</option></select></div>
+          <div id="u-tech" class="hidden space-y-3 rounded-lg bg-bolt-50 border border-bolt-200 p-3">
+            <div><label class="label">Atelier</label><select name="agency" class="field">${agencyOpts('')}</select></div>
+            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="notify" checked class="w-4 h-4 accent-cobalt">Recevoir chaque demande de réparation + fiche PDF sur WhatsApp</label>
+          </div>
           <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="invite" checked class="w-4 h-4 accent-cobalt">Envoyer l'invitation sur WhatsApp</label>
           <button class="w-full h-11 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold">Créer l'accès</button>
           ${me.otp_available ? '' : '<p class="text-xs text-red-600">Green-API n’est pas configuré : les codes WhatsApp ne pourront pas être envoyés.</p>'}
@@ -786,11 +816,14 @@
         </form>`)}
       </div>`;
     const act = async (fn, okMsg) => { try { await fn(); toast(okMsg); viewUsers(); } catch (e) { toast(e.message, 'err'); } };
+    $('#u-form').elements.role.addEventListener('change', (e) => $('#u-tech').classList.toggle('hidden', e.target.value !== 'reparateur'));
+    page.querySelectorAll('[data-agency]').forEach((s2) => s2.addEventListener('change', () => act(() => call(`/api/admin/users/${s2.dataset.agency}`, { method: 'PUT', body: { agency: s2.value } }), 'Atelier mis à jour')));
+    page.querySelectorAll('[data-notify]').forEach((c) => c.addEventListener('change', () => act(() => call(`/api/admin/users/${c.dataset.notify}`, { method: 'PUT', body: { notify: c.checked } }), c.checked ? 'Alertes activées' : 'Alertes désactivées')));
     $('#u-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const f = e.target.elements;
       act(async () => {
-        const r = await call('/api/admin/users', { method: 'POST', body: { name: f.name.value, phone: f.phone.value, role: f.role.value } });
+        const r = await call('/api/admin/users', { method: 'POST', body: { name: f.name.value, phone: f.phone.value, role: f.role.value, agency: f.agency.value, notify: f.notify.checked } });
         if (f.invite.checked) await call(`/api/admin/users/${r.id}/invite`, { method: 'POST' });
       }, f.invite.checked ? 'Accès créé et invitation envoyée ✓' : 'Accès créé ✓');
     });

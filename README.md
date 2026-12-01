@@ -46,6 +46,7 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 
 **Accès administrateurs sécurisés**
 - Super admin (identifiant « admin » + `ADMIN_PASSWORD`) et comptes nominatifs (Admin › Utilisateurs) : invitation WhatsApp, première connexion par code à 6 chiffres envoyé par WhatsApp (Green-API), création obligatoire du mot de passe, « mot de passe oublié » par code
+- Rôle **Réparateur** : accès limité à l'onglet Réparations (filtré sur son atelier + réparations qui lui sont assignées) ; chaque nouvelle demande de son atelier et la fiche PDF lui sont envoyées sur WhatsApp ; l'admin peut assigner une réparation à un réparateur (alerte + PDF), un réparateur peut se l'attribuer
 - Adresse secrète de l'admin (`ADMIN_PATH`), alerte WhatsApp à chaque connexion, limitation des tentatives, mots de passe chiffrés (scrypt), en-têtes de sécurité
 
 **Codes promo**

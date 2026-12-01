@@ -116,10 +116,10 @@ async function sendGreen(text) {
 }
 
 // Envoie un document (PDF) via Green-API : par URL publique si disponible, sinon par upload
-async function sendGreenFile(file) {
+async function sendGreenFile(file, targets) {
   const cfg = greenConfig();
   const out = [];
-  for (const to of cfg.to) {
+  for (const to of (targets || cfg.to).map(intl)) {
     let res;
     if (file.url) {
       res = await fetch(`${cfg.url}/waInstance${encodeURIComponent(cfg.id)}/sendFileByUrl/${encodeURIComponent(cfg.token)}`, {
@@ -184,6 +184,20 @@ async function sendDirect(phone, text) {
   try { body = JSON.parse(raw); } catch { /* */ }
   if (!res.ok || !body.idMessage) throw new Error(`Green-API (HTTP ${res.status}) : ${(body.message || raw || '').toString().slice(0, 160)}`);
   return true;
+}
+
+// Envoi à une liste de numéros précis (ex. réparateurs) : texte + document PDF éventuel — Green-API uniquement
+async function sendToPhones(phones, text, file) {
+  if (!greenConfig()) return { skipped: true, reason: 'Green-API non configuré' };
+  const report = { sent: 0, failed: [] };
+  for (const ph of phones) {
+    try {
+      await sendDirect(ph, text);
+      if (file) await sendGreenFile(file, [ph]);
+      report.sent++;
+    } catch (e) { report.failed.push({ phone: ph, error: e.message }); console.error(`✗ WhatsApp vers ${ph} :`, e.message); }
+  }
+  return report;
 }
 
 // file (facultatif) : { buffer, filename, url, caption } — joint en document quand le fournisseur le permet
@@ -265,4 +279,4 @@ function repairMessage(r, publicUrl, pdfUrl) {
   ].filter(Boolean).join('\n');
 }
 
-module.exports = { sendWhatsApp, sendDirect, intl, canSendDirect: () => !!greenConfig(), status, orderMessage, depositMessage, repairMessage, frDate };
+module.exports = { sendWhatsApp, sendDirect, sendToPhones, intl, canSendDirect: () => !!greenConfig(), status, orderMessage, depositMessage, repairMessage, frDate };
