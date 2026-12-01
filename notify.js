@@ -11,6 +11,7 @@
  * WHATSAPP_PROVIDER=greenapi|callmebot|meta|none permet de forcer le choix.
  */
 const TIMEOUT = 15000;
+const ADMIN_PATH = ('/' + String(process.env.ADMIN_PATH || 'admin').replace(/^\/+|\/+$/g, '')) || '/admin';
 const LABELS = { greenapi: 'Green-API', callmebot: 'CallMeBot', meta: 'WhatsApp Cloud API' };
 
 // Normalise un numéro ivoirien/international : "07 88 00 86 00" → "2250788008600"
@@ -167,6 +168,24 @@ async function sendMeta(text) {
   return results;
 }
 
+// Message direct à un numéro précis (codes de connexion admin) : nécessite Green-API
+async function sendDirect(phone, text) {
+  const cfg = greenConfig();
+  if (!cfg) throw new Error('L’envoi de codes par WhatsApp nécessite Green-API (variables GREENAPI_*).');
+  const to = intl(phone);
+  const res = await fetch(`${cfg.url}/waInstance${encodeURIComponent(cfg.id)}/sendMessage/${encodeURIComponent(cfg.token)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chatId: `${to}@c.us`, message: text }),
+    signal: AbortSignal.timeout(TIMEOUT),
+  });
+  const raw = await res.text();
+  let body = {};
+  try { body = JSON.parse(raw); } catch { /* */ }
+  if (!res.ok || !body.idMessage) throw new Error(`Green-API (HTTP ${res.status}) : ${(body.message || raw || '').toString().slice(0, 160)}`);
+  return true;
+}
+
 // file (facultatif) : { buffer, filename, url, caption } — joint en document quand le fournisseur le permet
 async function sendWhatsApp(text, file) {
   const p = provider();
@@ -209,7 +228,7 @@ function orderMessage(o, publicUrl, pdfUrl) {
     o.installment ? '🗓️ *Paiement en plusieurs fois demandé* — à rappeler pour fixer l’échéancier' : null,
     o.notes ? `📝 ${o.notes}` : null,
     pdfUrl ? `\n📄 Récap PDF : ${pdfUrl}` : null,
-    publicUrl ? `${pdfUrl ? '' : '\n'}🔗 Admin : ${publicUrl.replace(/\/$/, '')}/admin/#commande/${o.ref}` : null,
+    publicUrl ? `${pdfUrl ? '' : '\n'}🔗 Admin : ${publicUrl.replace(/\/$/, '')}${ADMIN_PATH}/#commande/${o.ref}` : null,
   ];
   return lines.filter((l) => l !== null).join('\n');
 }
@@ -221,7 +240,7 @@ function depositMessage(o, publicUrl) {
     `Montant attendu : ${fmt(o.deposit_amount)}`,
     `Réf. transaction : ${o.wave_ref}${o.wave_phone ? ` (n° ${o.wave_phone})` : ''}`,
     'À vérifier dans Wave Business puis valider dans l’admin.',
-    publicUrl ? `🔗 ${publicUrl.replace(/\/$/, '')}/admin/#commande/${o.ref}` : null,
+    publicUrl ? `🔗 ${publicUrl.replace(/\/$/, '')}${ADMIN_PATH}/#commande/${o.ref}` : null,
   ].filter(Boolean).join('\n');
 }
 
@@ -242,8 +261,8 @@ function repairMessage(r, publicUrl, pdfUrl) {
     `📅 RDV : ${frDate(r.appointment_date)} à ${r.appointment_time.replace(':', 'h')}`,
     `📍 ${r.agency}`,
     pdfUrl ? `\n📄 Bon PDF : ${pdfUrl}` : null,
-    publicUrl ? `${pdfUrl ? '' : '\n'}🔗 Admin : ${publicUrl.replace(/\/$/, '')}/admin/#reparation/${r.ref}` : null,
+    publicUrl ? `${pdfUrl ? '' : '\n'}🔗 Admin : ${publicUrl.replace(/\/$/, '')}${ADMIN_PATH}/#reparation/${r.ref}` : null,
   ].filter(Boolean).join('\n');
 }
 
-module.exports = { sendWhatsApp, status, orderMessage, depositMessage, repairMessage, frDate };
+module.exports = { sendWhatsApp, sendDirect, intl, canSendDirect: () => !!greenConfig(), status, orderMessage, depositMessage, repairMessage, frDate };

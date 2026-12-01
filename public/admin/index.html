@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Administration – FAB</title>
   <meta name="theme-color" content="#0B0B0F">
-  <meta name="robots" content="noindex">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
   <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -17,16 +18,7 @@
 <body class="bg-ink-50">
   <!-- Connexion -->
   <div id="login" class="hidden min-h-screen grid place-items-center p-4 bg-ink">
-    <form id="login-form" class="w-full max-w-sm bg-white rounded-2xl p-7 shadow-pop">
-      <div id="login-logo" class="flex justify-center"></div>
-      <h1 class="text-xl font-extrabold text-center mt-4">Espace administrateur</h1>
-      <p class="text-sm text-ink-500 text-center mt-1">Gérez vos produits, commandes et réglages.</p>
-      <label class="label mt-6" for="pwd">Mot de passe</label>
-      <input id="pwd" type="password" required autocomplete="current-password" class="field" autofocus>
-      <p id="login-err" class="hidden text-sm text-red-600 mt-2"></p>
-      <button class="mt-5 w-full h-11 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">login</span>Se connecter</button>
-      <a href="/" class="block text-center text-xs text-ink-500 mt-4 hover:text-cobalt">← Retour à la boutique</a>
-    </form>
+    <div id="auth-card" class="w-full max-w-sm bg-white rounded-2xl p-7 shadow-pop"></div>
   </div>
 
   <!-- Application -->
@@ -43,9 +35,12 @@
         <a href="#flash" data-nav="flash" class="flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-ink-800 hover:text-white"><span class="material-symbols-outlined">bolt</span><span class="flex-1">Vente flash</span><span id="badge-flash" class="hidden bg-emerald-500 text-white text-[9px] font-extrabold rounded-full px-1.5">EN COURS</span></a>
         <a href="#promos" data-nav="promos" class="flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-ink-800 hover:text-white"><span class="material-symbols-outlined">confirmation_number</span>Codes promo</a>
         <a href="#categories" data-nav="categories" class="flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-ink-800 hover:text-white"><span class="material-symbols-outlined">category</span>Catégories</a>
+        <a href="#utilisateurs" data-nav="utilisateurs" data-super class="hidden flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-ink-800 hover:text-white"><span class="material-symbols-outlined">manage_accounts</span>Utilisateurs</a>
         <a href="#reglages" data-nav="reglages" class="flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-ink-800 hover:text-white"><span class="material-symbols-outlined">settings</span>Réglages & paiement</a>
       </nav>
       <div class="p-3 border-t border-ink-700 space-y-1 text-sm font-semibold">
+        <div class="px-3 py-2 flex items-center gap-2"><span class="w-8 h-8 rounded-full bg-bolt text-ink grid place-items-center font-extrabold" id="me-initial">?</span><span class="leading-tight min-w-0"><span id="me-name" class="block text-white font-bold truncate"></span><span id="me-role" class="block text-[10px] tracking-wider text-bolt font-bold"></span></span></div>
+        <a href="#mot-de-passe" data-nav="mot-de-passe" id="me-pwd" class="flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-ink-800 hover:text-white"><span class="material-symbols-outlined">key</span>Mon mot de passe</a>
         <a href="/" target="_blank" class="flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-ink-800 hover:text-white"><span class="material-symbols-outlined">storefront</span>Voir la boutique</a>
         <button id="logout" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-ink-800 hover:text-white"><span class="material-symbols-outlined">logout</span>Déconnexion</button>
       </div>
@@ -62,6 +57,6 @@
     </div>
   </div>
 
-  <script src="/admin/admin.js"></script>
+  <script src="admin.js"></script>
 </body>
 </html>

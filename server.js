@@ -41,6 +41,17 @@ if (migrated) console.log(`✓ Catalogue v2 : ${migrated.products_removed} produ
 
 const app = express();
 app.disable('x-powered-by');
+// Adresse de l'espace admin (variable ADMIN_PATH, ex. « espace-fab-7k2x ») : /admin est alors introuvable
+const ADMIN_PATH = (() => { const p = String(process.env.ADMIN_PATH || 'admin').replace(/^\/+|\/+$/g, '').replace(/[^a-zA-Z0-9_-]/g, ''); return p ? '/' + p : '/admin'; })();
+// En-têtes de sécurité
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (req.secure || req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  next();
+});
 app.set('trust proxy', 1); // derrière l'hébergeur (Render, Railway, Nginx…)
 const jsonSmall = express.json({ limit: '1mb' });
 const jsonLarge = express.json({ limit: '15mb' }); // import de catalogue
@@ -119,25 +130,30 @@ function computeDeposit(itemsCount, total, settings) {
   return { required, amount: required ? Math.ceil((total * settings.deposit_percent) / 100) : 0 };
 }
 
-// ---------- Auth admin (cookie signé HMAC) ----------
+// ---------- Auth admin ----------
+// Deux types de comptes :
+//  - « root » : super admin de secours, identifiant « admin » + ADMIN_PASSWORD (variable d'environnement) ;
+//  - comptes nominatifs (table admin_users) : numéro + mot de passe ; première connexion / oubli par code WhatsApp.
+// Cookie de session signé (HMAC) : sujet.expiration.version.signature — la version déconnecte toutes les sessions.
+const SESSION_HOURS = 12;
 function sign(payload) {
   return crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('hex');
 }
-function makeToken() {
-  const exp = Date.now() + 1000 * 60 * 60 * 12; // 12h
-  const payload = `admin.${exp}`;
+function makeToken(sub, version = 1) {
+  const exp = Date.now() + SESSION_HOURS * 3600 * 1000;
+  const payload = `${sub}.${exp}.${version}`;
   return `${payload}.${sign(payload)}`;
 }
-function verifyToken(token) {
-  if (!token) return false;
+function readToken(token) {
+  if (!token) return null;
   const parts = token.split('.');
-  if (parts.length !== 3) return false;
-  const payload = `${parts[0]}.${parts[1]}`;
-  const expected = sign(payload);
-  const a = Buffer.from(parts[2]);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
-  return Number(parts[1]) > Date.now();
+  if (parts.length !== 4) return null;
+  const payload = parts.slice(0, 3).join('.');
+  const a = Buffer.from(parts[3]);
+  const b = Buffer.from(sign(payload));
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  if (Number(parts[1]) <= Date.now()) return null;
+  return { sub: parts[0], version: Number(parts[2]) };
 }
 function getCookie(req, name) {
   const h = req.headers.cookie || '';
@@ -147,35 +163,150 @@ function getCookie(req, name) {
   }
   return null;
 }
+// Session courante → { id, name, role, phone, must_change_password } ou null
+function currentAdmin(req) {
+  const t = readToken(getCookie(req, 'fab_admin'));
+  if (!t) return null;
+  if (t.sub === 'root') return { id: 0, name: 'Super admin', role: 'superadmin', phone: '', must_change_password: false, root: true };
+  const m = /^u(\d+)$/.exec(t.sub);
+  if (!m) return null;
+  const u = db.prepare('SELECT * FROM admin_users WHERE id = ? AND active = 1').get(Number(m[1]));
+  if (!u || u.token_version !== t.version) return null;
+  return { id: u.id, name: u.name, role: u.role, phone: u.phone, must_change_password: !!u.must_change_password };
+}
+function setSession(req, res, sub, version) {
+  const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  res.setHeader('Set-Cookie', `fab_admin=${makeToken(sub, version)}; HttpOnly; Path=/; Max-Age=${SESSION_HOURS * 3600}; SameSite=Strict${secure ? '; Secure' : ''}`);
+}
 function requireAdmin(req, res, next) {
-  if (verifyToken(getCookie(req, 'fab_admin'))) return next();
-  res.status(401).json({ error: 'Non autorisé' });
+  const a = currentAdmin(req);
+  if (!a) return res.status(401).json({ error: 'Non autorisé' });
+  // Tant que le mot de passe n'est pas créé, seules la création du mot de passe et la déconnexion sont permises
+  if (a.must_change_password && !['/password', '/logout', '/me'].includes(req.path)) return res.status(403).json({ error: 'Créez votre mot de passe pour continuer.', must_change_password: true });
+  req.admin = a;
+  next();
+}
+const requireSuper = (req, res, next) => (req.admin && req.admin.role === 'superadmin' ? next() : res.status(403).json({ error: 'Réservé au super admin.' }));
+
+// Mots de passe : scrypt + sel aléatoire
+function hashPassword(pwd) {
+  const salt = crypto.randomBytes(16);
+  const h = crypto.scryptSync(pwd, salt, 64);
+  return `scrypt$${salt.toString('hex')}$${h.toString('hex')}`;
+}
+function checkPassword(pwd, stored) {
+  const [alg, salt, hash] = String(stored || '').split('$');
+  if (alg !== 'scrypt' || !salt || !hash) return false;
+  const h = crypto.scryptSync(pwd, Buffer.from(salt, 'hex'), 64);
+  const ref = Buffer.from(hash, 'hex');
+  return ref.length === h.length && crypto.timingSafeEqual(ref, h);
+}
+function passwordProblem(pwd) {
+  if (pwd.length < 8) return 'Le mot de passe doit contenir au moins 8 caractères.';
+  if (!/[a-zA-Z]/.test(pwd) || !/\d/.test(pwd)) return 'Le mot de passe doit contenir des lettres et des chiffres.';
+  if (/^(.)\1+$/.test(pwd) || /^(12345678|password|motdepasse|azerty12)/i.test(pwd)) return 'Ce mot de passe est trop simple.';
+  return null;
+}
+const phoneKey = (p) => notify.intl(p);
+
+// Limitation des tentatives (par IP et par numéro)
+const attempts = new Map();
+function tooMany(key, max, windowMin) {
+  const now = Date.now();
+  const rec = attempts.get(key) || { n: 0, t: now };
+  if (now - rec.t > windowMin * 60000) { rec.n = 0; rec.t = now; }
+  attempts.set(key, rec);
+  return rec.n >= max;
+}
+const hit = (key) => { const r = attempts.get(key); if (r) r.n++; };
+const clearHits = (key) => attempts.delete(key);
+
+// Alerte WhatsApp à chaque connexion à l'admin
+function loginAlert(who, how, req) {
+  const when = new Date().toLocaleString('fr-FR', { timeZone: 'Africa/Abidjan', dateStyle: 'short', timeStyle: 'short' });
+  notify.sendWhatsApp(`🔐 Connexion à l'admin : *${who}* (${how}) le ${when}.\nSi ce n'est pas vous, changez le mot de passe et désactivez l'accès.`)
+    .catch((e) => console.error('✗ Alerte connexion :', e.message));
 }
 
-const loginAttempts = new Map();
 app.post('/api/admin/login', (req, res) => {
-  const ip = req.ip;
-  const rec = loginAttempts.get(ip) || { n: 0, t: Date.now() };
-  if (Date.now() - rec.t > 15 * 60 * 1000) { rec.n = 0; rec.t = Date.now(); }
-  if (rec.n >= 10) return res.status(429).json({ error: 'Trop de tentatives, réessayez dans 15 minutes.' });
+  const ip = `ip:${req.ip}`;
+  if (tooMany(ip, 10, 15)) return res.status(429).json({ error: 'Trop de tentatives, réessayez dans 15 minutes.' });
+  const id = str(req.body && req.body.phone, 40).trim();
   const pwd = str(req.body && req.body.password, 200);
-  const a = crypto.createHash('sha256').update(pwd).digest();
-  const b = crypto.createHash('sha256').update(ADMIN_PASSWORD).digest();
-  if (!crypto.timingSafeEqual(a, b)) {
-    rec.n++; loginAttempts.set(ip, rec);
-    return res.status(401).json({ error: 'Mot de passe incorrect' });
+  // Super admin de secours
+  if (!id || id.toLowerCase() === 'admin') {
+    const a = crypto.createHash('sha256').update(pwd).digest();
+    const b = crypto.createHash('sha256').update(ADMIN_PASSWORD).digest();
+    if (!crypto.timingSafeEqual(a, b)) { hit(ip); return res.status(401).json({ error: 'Identifiant ou mot de passe incorrect.' }); }
+    clearHits(ip);
+    setSession(req, res, 'root', 1);
+    loginAlert('Super admin', 'mot de passe', req);
+    return res.json({ ok: true, defaultPassword: !process.env.ADMIN_PASSWORD });
   }
-  loginAttempts.delete(ip);
-  const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
-  res.setHeader('Set-Cookie', `fab_admin=${makeToken()}; HttpOnly; Path=/; Max-Age=43200; SameSite=Strict${secure ? '; Secure' : ''}`);
-  res.json({ ok: true, defaultPassword: !process.env.ADMIN_PASSWORD });
+  const phone = phoneKey(id);
+  const acc = `acc:${phone}`;
+  if (tooMany(acc, 5, 15)) return res.status(429).json({ error: 'Compte temporairement bloqué après plusieurs erreurs. Réessayez dans 15 minutes ou demandez un code WhatsApp.' });
+  const u = db.prepare('SELECT * FROM admin_users WHERE phone = ? AND active = 1').get(phone);
+  if (u && !u.password_hash) return res.status(400).json({ error: 'Première connexion : demandez votre code WhatsApp.', needs_otp: true });
+  if (!u || !checkPassword(pwd, u.password_hash)) { hit(ip); hit(acc); return res.status(401).json({ error: 'Identifiant ou mot de passe incorrect.' }); }
+  clearHits(ip); clearHits(acc);
+  db.prepare("UPDATE admin_users SET last_login_at = datetime('now') WHERE id = ?").run(u.id);
+  setSession(req, res, `u${u.id}`, u.token_version);
+  loginAlert(u.name, 'mot de passe', req);
+  res.json({ ok: true, must_change_password: !!u.must_change_password });
+});
+
+// Code de connexion à usage unique envoyé par WhatsApp (première connexion / mot de passe oublié)
+const otpHash = (phone, code) => crypto.createHmac('sha256', SESSION_SECRET).update(`otp:${phone}:${code}`).digest('hex');
+app.post('/api/admin/otp/request', async (req, res) => {
+  const phone = phoneKey(str(req.body && req.body.phone, 40));
+  const generic = { ok: true, message: 'Si ce numéro a un accès administrateur, un code vient de lui être envoyé sur WhatsApp.' };
+  if (phone.length < 10) return res.status(400).json({ error: 'Numéro invalide.' });
+  if (tooMany(`otpip:${req.ip}`, 10, 60) || tooMany(`otp:${phone}`, 5, 60)) return res.status(429).json({ error: 'Trop de demandes de code. Réessayez plus tard.' });
+  hit(`otpip:${req.ip}`); hit(`otp:${phone}`);
+  const last = db.prepare('SELECT created_at FROM admin_otps WHERE phone = ? ORDER BY id DESC LIMIT 1').get(phone);
+  if (last && Date.now() - last.created_at < 60000) return res.status(429).json({ error: 'Patientez une minute avant de redemander un code.' });
+  const u = db.prepare('SELECT * FROM admin_users WHERE phone = ? AND active = 1').get(phone);
+  if (!u) return res.json(generic); // ne révèle pas si le numéro existe
+  if (!notify.canSendDirect()) return res.status(503).json({ error: 'Envoi WhatsApp indisponible (Green-API non configuré). Contactez le super admin.' });
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+  db.prepare('UPDATE admin_otps SET used = 1 WHERE phone = ? AND used = 0').run(phone);
+  db.prepare('INSERT INTO admin_otps (phone, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?)').run(phone, otpHash(phone, code), Date.now() + 10 * 60000, Date.now());
+  try {
+    await notify.sendDirect(phone, `🔐 *FAB Admin* — votre code de connexion : *${code}*\nIl expire dans 10 minutes. Ne le communiquez à personne.`);
+  } catch (e) {
+    console.error('✗ Envoi du code :', e.message);
+    return res.status(502).json({ error: 'Le code n’a pas pu être envoyé sur WhatsApp. Réessayez dans un instant.' });
+  }
+  res.json(generic);
+});
+app.post('/api/admin/otp/verify', (req, res) => {
+  const phone = phoneKey(str(req.body && req.body.phone, 40));
+  const code = str(req.body && req.body.code, 10).replace(/\D/g, '');
+  if (tooMany(`ip:${req.ip}`, 10, 15)) return res.status(429).json({ error: 'Trop de tentatives, réessayez dans 15 minutes.' });
+  const otp = db.prepare('SELECT * FROM admin_otps WHERE phone = ? AND used = 0 ORDER BY id DESC LIMIT 1').get(phone);
+  const fail = (msg) => { hit(`ip:${req.ip}`); return res.status(401).json({ error: msg }); };
+  if (!otp || otp.expires_at < Date.now()) return fail('Code expiré ou inexistant : demandez un nouveau code.');
+  if (otp.attempts >= 5) { db.prepare('UPDATE admin_otps SET used = 1 WHERE id = ?').run(otp.id); return fail('Trop d’essais : demandez un nouveau code.'); }
+  const ok = code.length === 6 && crypto.timingSafeEqual(Buffer.from(otpHash(phone, code)), Buffer.from(otp.code_hash));
+  if (!ok) { db.prepare('UPDATE admin_otps SET attempts = attempts + 1 WHERE id = ?').run(otp.id); return fail('Code incorrect.'); }
+  const u = db.prepare('SELECT * FROM admin_users WHERE phone = ? AND active = 1').get(phone);
+  if (!u) return fail('Accès désactivé.');
+  db.prepare('UPDATE admin_otps SET used = 1 WHERE id = ?').run(otp.id);
+  // Connexion par code = mot de passe à (re)créer
+  db.prepare("UPDATE admin_users SET must_change_password = 1, last_login_at = datetime('now') WHERE id = ?").run(u.id);
+  clearHits(`acc:${phone}`);
+  setSession(req, res, `u${u.id}`, u.token_version);
+  loginAlert(u.name, 'code WhatsApp', req);
+  res.json({ ok: true, must_change_password: true });
 });
 app.post('/api/admin/logout', (req, res) => {
   res.setHeader('Set-Cookie', 'fab_admin=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict');
   res.json({ ok: true });
 });
 app.get('/api/admin/me', (req, res) => {
-  res.json({ authenticated: verifyToken(getCookie(req, 'fab_admin')), defaultPassword: !process.env.ADMIN_PASSWORD });
+  const a = currentAdmin(req);
+  res.json({ authenticated: !!a, user: a, defaultPassword: !process.env.ADMIN_PASSWORD, otp_available: notify.canSendDirect() });
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
@@ -622,6 +753,66 @@ app.post('/api/orders/:ref/deposit', (req, res) => {
 // ---------- API admin ----------
 const admin = express.Router();
 admin.use(requireAdmin);
+
+// Mon mot de passe (création à la première connexion, ou changement)
+admin.post('/password', (req, res) => {
+  if (req.admin.root) return res.status(400).json({ error: 'Le mot de passe du super admin se change via la variable ADMIN_PASSWORD de l’hébergeur.' });
+  const u = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(req.admin.id);
+  const pwd = str(req.body.new_password, 200);
+  if (!u.must_change_password && !checkPassword(str(req.body.current_password, 200), u.password_hash)) return res.status(400).json({ error: 'Mot de passe actuel incorrect.' });
+  const problem = passwordProblem(pwd);
+  if (problem) return res.status(400).json({ error: problem });
+  if (u.password_hash && checkPassword(pwd, u.password_hash)) return res.status(400).json({ error: 'Choisissez un mot de passe différent de l’ancien.' });
+  // Nouvelle version de session : toutes les autres sessions sont déconnectées
+  db.prepare('UPDATE admin_users SET password_hash = ?, must_change_password = 0, token_version = token_version + 1 WHERE id = ?').run(hashPassword(pwd), u.id);
+  setSession(req, res, `u${u.id}`, u.token_version + 1);
+  res.json({ ok: true });
+});
+
+// Utilisateurs de l'admin (super admin uniquement)
+admin.get('/users', requireSuper, (req, res) => {
+  res.json(db.prepare('SELECT id, name, phone, role, active, must_change_password, (password_hash IS NOT NULL) AS has_password, last_login_at, created_at FROM admin_users ORDER BY id').all());
+});
+admin.post('/users', requireSuper, (req, res) => {
+  const name = str(req.body.name, 80);
+  const phone = phoneKey(str(req.body.phone, 40));
+  const role = req.body.role === 'superadmin' ? 'superadmin' : 'admin';
+  if (!name) return res.status(400).json({ error: 'Nom requis.' });
+  if (phone.length < 10) return res.status(400).json({ error: 'Numéro WhatsApp invalide (ex. 07 88 00 86 00 ou +225…).' });
+  if (db.prepare('SELECT 1 FROM admin_users WHERE phone = ?').get(phone)) return res.status(400).json({ error: 'Ce numéro a déjà un accès.' });
+  const info = db.prepare('INSERT INTO admin_users (name, phone, role) VALUES (?, ?, ?)').run(name, phone, role);
+  res.status(201).json({ id: info.lastInsertRowid });
+});
+admin.put('/users/:id', requireSuper, (req, res) => {
+  const u = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(toInt(req.params.id));
+  if (!u) return res.status(404).json({ error: 'Utilisateur introuvable.' });
+  const name = req.body.name !== undefined ? str(req.body.name, 80) || u.name : u.name;
+  const role = req.body.role === 'superadmin' || req.body.role === 'admin' ? req.body.role : u.role;
+  const active = req.body.active === undefined ? u.active : (req.body.active ? 1 : 0);
+  // Désactivation ou changement de rôle : déconnexion immédiate
+  const bump = active !== u.active || role !== u.role ? 1 : 0;
+  db.prepare('UPDATE admin_users SET name = ?, role = ?, active = ?, token_version = token_version + ? WHERE id = ?').run(name, role, active, bump, u.id);
+  res.json({ ok: true });
+});
+admin.post('/users/:id/reset', requireSuper, (req, res) => {
+  const r = db.prepare('UPDATE admin_users SET password_hash = NULL, must_change_password = 1, token_version = token_version + 1 WHERE id = ?').run(toInt(req.params.id));
+  if (!r.changes) return res.status(404).json({ error: 'Utilisateur introuvable.' });
+  res.json({ ok: true });
+});
+admin.delete('/users/:id', requireSuper, (req, res) => {
+  db.prepare('DELETE FROM admin_users WHERE id = ?').run(toInt(req.params.id));
+  res.json({ ok: true });
+});
+// Invitation WhatsApp : lien vers l'admin + marche à suivre
+admin.post('/users/:id/invite', requireSuper, async (req, res) => {
+  const u = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(toInt(req.params.id));
+  if (!u) return res.status(404).json({ error: 'Utilisateur introuvable.' });
+  const link = `${baseUrlOf(req)}${ADMIN_PATH}/`;
+  try {
+    await notify.sendDirect(u.phone, `👋 Bonjour ${u.name}, votre accès à l'administration de *${getSettings().store_name}* est prêt.\n\n1. Ouvrez : ${link}\n2. Cliquez sur « Première connexion », saisissez ce numéro\n3. Entrez le code reçu ici sur WhatsApp, puis créez votre mot de passe.\n\nGardez ce lien pour vous.`);
+    res.json({ ok: true });
+  } catch (e) { res.status(502).json({ error: e.message }); }
+});
 
 const upload = multer({
   storage: multer.diskStorage({
@@ -1094,7 +1285,18 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Route inconnue' }))
 
 // ---------- Fichiers statiques ----------
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '30d' }));
-app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
+// Espace admin servi uniquement à son adresse (jamais indexé, jamais en cache)
+const adminDir = path.join(__dirname, 'public', 'admin');
+const noStore = (res) => { res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Robots-Tag', 'noindex, nofollow'); };
+// (Express ne distingue pas « /x » et « /x/ » : un seul gestionnaire, redirection vers la version avec « / »)
+app.get(ADMIN_PATH, (req, res) => {
+  if (!req.originalUrl.split('?')[0].endsWith('/')) return res.redirect(301, ADMIN_PATH + '/');
+  noStore(res);
+  res.sendFile(path.join(adminDir, 'index.html'));
+});
+app.get(ADMIN_PATH + '/admin.js', (req, res) => { noStore(res); res.sendFile(path.join(adminDir, 'admin.js')); });
+if (ADMIN_PATH !== '/admin') app.use('/admin', (req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
+app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], index: 'index.html' }));
 app.use((req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
 
 app.use((err, req, res, next) => {
@@ -1103,4 +1305,4 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Erreur serveur' });
 });
 
-app.listen(PORT, () => console.log(`🚀 Boutique en ligne sur http://localhost:${PORT}  —  admin : http://localhost:${PORT}/admin`));
+app.listen(PORT, () => console.log(`🚀 Boutique en ligne sur http://localhost:${PORT}  —  admin : http://localhost:${PORT}${ADMIN_PATH}/`));

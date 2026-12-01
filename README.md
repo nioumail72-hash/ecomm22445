@@ -44,6 +44,10 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 - Sous-catégories (Tablettes › Tablette éducative / Tablette professionnelle) ; « À la une » alimente la bannière animée de l'accueil
 - Modèle de fiche technique (écran, processeur, RAM, stockage, photo, batterie…) insérable en un clic dans le formulaire produit
 
+**Accès administrateurs sécurisés**
+- Super admin (identifiant « admin » + `ADMIN_PASSWORD`) et comptes nominatifs (Admin › Utilisateurs) : invitation WhatsApp, première connexion par code à 6 chiffres envoyé par WhatsApp (Green-API), création obligatoire du mot de passe, « mot de passe oublié » par code
+- Adresse secrète de l'admin (`ADMIN_PATH`), alerte WhatsApp à chaque connexion, limitation des tentatives, mots de passe chiffrés (scrypt), en-têtes de sécurité
+
 **Codes promo**
 - Remise en pourcentage (avec plafond éventuel) ou en montant fixe
 - Conditions : achat minimum, dates de début et de fin, nombre maximum d'utilisations

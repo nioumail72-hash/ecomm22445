@@ -48,6 +48,14 @@ Placez ensuite Nginx devant (proxy vers le port 3000) et activez le HTTPS avec C
 
 ---
 
+## Sécuriser l'espace administrateur
+
+1. **Adresse secrète** : ajoutez la variable `ADMIN_PATH`, par exemple `espace-fab-7k2x` (lettres, chiffres, tirets). L'admin est alors à `https://votre-site/espace-fab-7k2x/` et `/admin` affiche « page introuvable ». Ne partagez cette adresse qu'avec les personnes concernées.
+2. **Super admin** : identifiant `admin` + `ADMIN_PASSWORD` (mot de passe long, uniquement connu de vous).
+3. **Accès de la patronne (ou d'un employé)** : Admin › Utilisateurs › « Nouvel accès admin » (nom + numéro WhatsApp). Une invitation part sur WhatsApp ; à la première connexion, un **code à 6 chiffres** est envoyé par WhatsApp, puis la personne **crée son mot de passe**. En cas d'oubli : « Première connexion ou mot de passe oublié ? ».
+4. **Protections incluses** : codes valables 10 minutes (5 essais), blocage après plusieurs erreurs, mots de passe chiffrés (scrypt), sessions de 12 h, déconnexion de toutes les sessions au changement de mot de passe ou à la désactivation, **alerte WhatsApp à chaque connexion**.
+Les codes WhatsApp nécessitent **Green-API** (variables `GREENAPI_*`).
+
 ## Brancher votre nom de domaine (ex. `frarancesallbiz.ci`)
 
 1. Achetez le domaine chez un registraire. Pour un `.ci`, passez par un revendeur agréé NIC.CI ; pour un `.com`, Namecheap, OVH, etc.

@@ -16,6 +16,8 @@ services:
       - key: SESSION_SECRET
         generateValue: true
       - key: ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_PATH
         sync: false          # à saisir dans le tableau de bord Render
       - key: PUBLIC_URL
         sync: false

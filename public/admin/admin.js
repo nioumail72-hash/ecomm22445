@@ -29,37 +29,135 @@
   };
 
   // ---------- Auth ----------
+  let ME = null;
   async function boot() {
     const me = await api('/api/admin/me').catch(() => ({ authenticated: false }));
     if (!me.authenticated) return showLogin();
+    ME = me.user;
+    if (ME.must_change_password) return showLogin('newpwd');
     $('#login').classList.add('hidden');
     $('#app').classList.remove('hidden');
-    $('#warn').classList.toggle('hidden', !me.defaultPassword);
+    $('#warn').classList.toggle('hidden', !(me.defaultPassword && ME.root));
     $('#side-logo').innerHTML = FAB.logoSVG({ cls: 'h-9 w-auto', dark: true });
+    $('#me-name').textContent = ME.name;
+    $('#me-initial').textContent = (ME.name || '?').trim()[0].toUpperCase();
+    $('#me-role').textContent = ME.role === 'superadmin' ? 'SUPER ADMIN' : 'ADMINISTRATEUR';
+    document.querySelectorAll('[data-super]').forEach((el) => el.classList.toggle('hidden', ME.role !== 'superadmin'));
+    $('#me-pwd').classList.toggle('hidden', !!ME.root);
+    // Page réservée au super admin : retour au tableau de bord pour les autres
+    if (ME.role !== 'superadmin' && location.hash.startsWith('#utilisateurs')) history.replaceState(null, '', '#dashboard');
     route();
     refreshBadge();
   }
-  function showLogin() {
+
+  // Écran de connexion en étapes : mot de passe · numéro (code WhatsApp) · code · nouveau mot de passe
+  let authPhone = '';
+  function showLogin(step = 'password', msg = '') {
     $('#app').classList.add('hidden');
     $('#login').classList.remove('hidden');
-    $('#login-logo').innerHTML = FAB.logoSVG({ tagline: true, cls: 'h-24 w-auto' });
-    $('#pwd').focus();
+    const card = $('#auth-card');
+    const head = (title, sub) => `<div class="flex justify-center">${FAB.logoSVG({ tagline: true, cls: 'h-20 w-auto' })}</div>
+      <h1 class="text-xl font-extrabold text-center mt-4">${title}</h1><p class="text-sm text-ink-500 text-center mt-1">${sub}</p>`;
+    const err = `<p id="auth-err" class="${msg ? '' : 'hidden'} text-sm text-red-600 mt-3">${esc(msg)}</p>`;
+    const btn = (label, icon) => `<button class="mt-5 w-full h-11 rounded-md bg-bolt hover:bg-bolt-400 disabled:opacity-60 font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">${icon}</span>${label}</button>`;
+    if (step === 'password') {
+      card.innerHTML = `<form id="f-login">${head('Espace administrateur', 'Connectez-vous avec votre numéro et votre mot de passe.')}
+        <label class="label mt-6" for="a-phone">Numéro WhatsApp</label><input id="a-phone" required autocomplete="username" inputmode="tel" class="field" placeholder="07 00 00 00 00" value="${esc(authPhone)}">
+        <label class="label mt-4" for="a-pwd">Mot de passe</label><input id="a-pwd" type="password" required autocomplete="current-password" class="field">
+        ${err}${btn('Se connecter', 'login')}
+        <button type="button" id="go-otp" class="mt-4 w-full text-sm font-bold text-cobalt hover:underline">Première connexion ou mot de passe oublié ?</button>
+        <a href="/" class="block text-center text-xs text-ink-500 mt-4 hover:text-cobalt">← Retour à la boutique</a></form>`;
+      $('#go-otp').onclick = () => { authPhone = $('#a-phone').value.trim(); showLogin('otp-phone'); };
+      $('#f-login').onsubmit = async (e) => {
+        e.preventDefault();
+        authPhone = $('#a-phone').value.trim();
+        try {
+          const r = await api('/api/admin/login', { method: 'POST', body: { phone: authPhone, password: $('#a-pwd').value } });
+          r.must_change_password ? showLogin('newpwd') : boot();
+        } catch (ex) { if (ex.message.includes('Première connexion')) return showLogin('otp-phone', ''); $('#auth-err').textContent = ex.message; $('#auth-err').classList.remove('hidden'); }
+      };
+      (authPhone ? $('#a-pwd') : $('#a-phone')).focus();
+    } else if (step === 'otp-phone') {
+      card.innerHTML = `<form id="f-otp1">${head('Recevoir un code', 'Un code de connexion vous sera envoyé sur WhatsApp.')}
+        <label class="label mt-6" for="o-phone">Votre numéro WhatsApp</label><input id="o-phone" required inputmode="tel" class="field" placeholder="07 00 00 00 00" value="${esc(authPhone)}">
+        ${err}${btn('Recevoir mon code', 'chat')}
+        <button type="button" id="back-pwd" class="mt-4 w-full text-sm font-bold text-ink-500 hover:text-cobalt">← J'ai déjà un mot de passe</button></form>`;
+      $('#back-pwd').onclick = () => showLogin('password');
+      $('#f-otp1').onsubmit = async (e) => {
+        e.preventDefault();
+        const b = e.target.querySelector('button'); b.disabled = true;
+        authPhone = $('#o-phone').value.trim();
+        try { await api('/api/admin/otp/request', { method: 'POST', body: { phone: authPhone } }); showLogin('otp-code'); }
+        catch (ex) { $('#auth-err').textContent = ex.message; $('#auth-err').classList.remove('hidden'); b.disabled = false; }
+      };
+      $('#o-phone').focus();
+    } else if (step === 'otp-code') {
+      card.innerHTML = `<form id="f-otp2">${head('Entrez le code', `Si ce numéro a un accès, un code à 6 chiffres vient d'être envoyé sur WhatsApp au <b>${esc(authPhone)}</b>.`)}
+        <div id="otp-boxes" class="mt-6 grid grid-cols-6 gap-2">${Array.from({ length: 6 }, (_, i) => `<input data-i="${i}" inputmode="numeric" autocomplete="${i ? 'off' : 'one-time-code'}" class="field !px-0 text-center text-xl font-extrabold h-12">`).join('')}</div>
+        ${err}${btn('Valider', 'verified_user')}
+        <div class="mt-4 flex justify-between text-sm font-bold"><button type="button" id="resend" class="text-cobalt hover:underline">Renvoyer un code</button><button type="button" id="back-pwd" class="text-ink-500 hover:text-cobalt">Annuler</button></div></form>`;
+      const boxes = [...card.querySelectorAll('#otp-boxes input')];
+      boxes.forEach((inp, i) => {
+        inp.addEventListener('input', () => {
+          const v = inp.value.replace(/\D/g, '');
+          if (v.length > 1) { v.split('').slice(0, 6 - i).forEach((d, k) => (boxes[i + k].value = d)); boxes[Math.min(i + v.length, 5)].focus(); }
+          else { inp.value = v; if (v && i < 5) boxes[i + 1].focus(); }
+          if (boxes.every((x) => x.value)) $('#f-otp2').requestSubmit();
+        });
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Backspace' && !inp.value && i) boxes[i - 1].focus(); });
+        // Coller le code complet (copié depuis WhatsApp) dans n'importe quelle case
+        inp.addEventListener('paste', (e) => {
+          const v = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '').slice(0, 6);
+          if (!v) return;
+          e.preventDefault();
+          v.split('').forEach((d, k) => { if (boxes[k]) boxes[k].value = d; });
+          if (v.length === 6) $('#f-otp2').requestSubmit(); else boxes[v.length].focus();
+        });
+      });
+      $('#back-pwd').onclick = () => showLogin('password');
+      $('#resend').onclick = async () => {
+        try { await api('/api/admin/otp/request', { method: 'POST', body: { phone: authPhone } }); toast('Nouveau code envoyé'); }
+        catch (ex) { toast(ex.message, 'err'); }
+      };
+      $('#f-otp2').onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await api('/api/admin/otp/verify', { method: 'POST', body: { phone: authPhone, code: boxes.map((x) => x.value).join('') } });
+          showLogin('newpwd');
+        } catch (ex) { $('#auth-err').textContent = ex.message; $('#auth-err').classList.remove('hidden'); boxes.forEach((x) => (x.value = '')); boxes[0].focus(); }
+      };
+      boxes[0].focus();
+    } else if (step === 'newpwd') {
+      card.innerHTML = `<form id="f-new">${head('Créez votre mot de passe', 'Il vous servira pour vos prochaines connexions.')}
+        <label class="label mt-6" for="n1">Nouveau mot de passe</label><input id="n1" type="password" required autocomplete="new-password" class="field" minlength="8">
+        <div class="mt-2 h-1.5 rounded-full bg-ink-100 overflow-hidden"><div id="strength" class="h-full w-0 transition-all"></div></div>
+        <p class="text-xs text-ink-500 mt-1">8 caractères minimum, avec des lettres et des chiffres.</p>
+        <label class="label mt-4" for="n2">Confirmez</label><input id="n2" type="password" required autocomplete="new-password" class="field">
+        ${err}${btn('Enregistrer et entrer', 'lock')}</form>`;
+      $('#n1').addEventListener('input', (e) => {
+        const v = e.target.value; let sc = 0;
+        if (v.length >= 8) sc++; if (v.length >= 12) sc++; if (/[a-z]/i.test(v) && /\d/.test(v)) sc++; if (/[^a-z0-9]/i.test(v)) sc++;
+        $('#strength').style.width = `${sc * 25}%`;
+        $('#strength').className = `h-full transition-all ${sc <= 1 ? 'bg-red-500' : sc === 2 ? 'bg-bolt' : 'bg-emerald-500'}`;
+      });
+      $('#f-new').onsubmit = async (e) => {
+        e.preventDefault();
+        if ($('#n1').value !== $('#n2').value) { $('#auth-err').textContent = 'Les deux mots de passe ne correspondent pas.'; $('#auth-err').classList.remove('hidden'); return; }
+        try { await api('/api/admin/password', { method: 'POST', body: { new_password: $('#n1').value } }); toast('Mot de passe créé ✓'); boot(); }
+        catch (ex) { if (ex.status === 401) return showLogin('password', 'Session expirée : reconnectez-vous.'); $('#auth-err').textContent = ex.message; $('#auth-err').classList.remove('hidden'); }
+      };
+      $('#n1').focus();
+    }
   }
-  $('#login-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const err = $('#login-err');
-    try {
-      await api('/api/admin/login', { method: 'POST', body: { password: $('#pwd').value } });
-      err.classList.add('hidden');
-      $('#pwd').value = '';
-      boot();
-    } catch (ex) { err.textContent = ex.message; err.classList.remove('hidden'); }
-  });
-  $('#logout').addEventListener('click', async () => { await api('/api/admin/logout', { method: 'POST' }); showLogin(); });
+  $('#logout').addEventListener('click', async () => { await api('/api/admin/logout', { method: 'POST' }); ME = null; history.replaceState(null, '', location.pathname); showLogin(); });
 
   // Toute réponse 401 renvoie à la connexion
   const call = async (...args) => {
-    try { return await api(...args); } catch (e) { if (e.status === 401) showLogin(); throw e; }
+    try { return await api(...args); } catch (e) {
+      if (e.status === 401) showLogin();
+      if (e.status === 403 && /mot de passe/i.test(e.message)) showLogin('newpwd');
+      throw e;
+    }
   };
 
   // Menu mobile
@@ -91,6 +189,8 @@
     promos: ['Codes promo', viewPromos],
     flash: ['Vente flash', viewFlash],
     reparations: ['Réparations', viewRepairs],
+    utilisateurs: ['Utilisateurs', viewUsers],
+    'mot-de-passe': ['Mon mot de passe', viewMyPassword],
     reparation: ['Réparation', viewRepair],
     import: ['Importer des produits', viewImport],
     reglages: ['Réglages & paiement', viewSettings],
@@ -651,6 +751,69 @@
     });
     $('#rnotify').addEventListener('click', async () => {
       try { const out = await call(`/api/admin/repairs/${encodeURIComponent(r.ref)}/notify`, { method: 'POST' }); toast(out.fileSent ? 'Alerte + PDF envoyés ✓' : 'Alerte envoyée ✓'); viewRepair(r.ref); }
+      catch (err) { toast(err.message, 'err'); }
+    });
+  }
+
+  // ---------- Utilisateurs (super admin) ----------
+  async function viewUsers() {
+    const [users, me] = await Promise.all([call('/api/admin/users'), call('/api/admin/me')]);
+    page.innerHTML = `
+      <div class="grid xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
+        ${card(`<div class="overflow-x-auto"><table class="w-full text-sm min-w-[640px]">
+          <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-4 py-3">NOM</th><th class="px-4 py-3">NUMÉRO</th><th class="px-4 py-3">RÔLE</th><th class="px-4 py-3">STATUT</th><th class="px-4 py-3">DERNIÈRE CONNEXION</th><th class="px-4 py-3 text-right">ACTIONS</th></tr></thead>
+          <tbody class="divide-y divide-ink-100">${users.map((u) => `<tr>
+            <td class="px-4 py-3 font-bold">${esc(u.name)}</td>
+            <td class="px-4 py-3">+${esc(u.phone)}</td>
+            <td class="px-4 py-3"><select data-role="${u.id}" class="field !py-1 !w-auto text-xs"><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Administrateur</option><option value="superadmin" ${u.role === 'superadmin' ? 'selected' : ''}>Super admin</option></select></td>
+            <td class="px-4 py-3">${!u.active ? pill(['Désactivé', 'bg-red-100 text-red-700']) : !u.has_password ? pill(['Invité', 'bg-bolt-100 text-bolt-700']) : pill(['Actif', 'bg-emerald-100 text-emerald-700'])}</td>
+            <td class="px-4 py-3 text-xs text-ink-500">${u.last_login_at ? date(u.last_login_at) : 'Jamais'}</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap">
+              <button data-invite="${u.id}" class="material-symbols-outlined text-ink-400 hover:text-[#22C55E] p-1" title="Envoyer l'invitation WhatsApp">send</button>
+              <button data-reset="${u.id}" class="material-symbols-outlined text-ink-400 hover:text-bolt-700 p-1" title="Réinitialiser le mot de passe">lock_reset</button>
+              <button data-toggle="${u.id}" data-active="${u.active}" class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1" title="${u.active ? 'Désactiver' : 'Réactiver'}">${u.active ? 'person_off' : 'person_check'}</button>
+              <button data-del="${u.id}" class="material-symbols-outlined text-ink-400 hover:text-red-600 p-1" title="Supprimer">delete</button>
+            </td></tr>`).join('') || '<tr><td colspan="6" class="px-4 py-10 text-center text-ink-500">Aucun utilisateur. Ajoutez la patronne avec le formulaire.</td></tr>'}</tbody></table></div>`)}
+        ${card(`<form id="u-form" class="p-5 space-y-4">
+          <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">person_add</span>Nouvel accès admin</h2>
+          <div><label class="label">Nom</label><input name="name" required class="field" placeholder="Ex. Madame Koné"></div>
+          <div><label class="label">Numéro WhatsApp</label><input name="phone" required inputmode="tel" class="field" placeholder="07 00 00 00 00"></div>
+          <div><label class="label">Rôle</label><select name="role" class="field"><option value="admin">Administrateur (tout sauf les utilisateurs)</option><option value="superadmin">Super admin</option></select></div>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="invite" checked class="w-4 h-4 accent-cobalt">Envoyer l'invitation sur WhatsApp</label>
+          <button class="w-full h-11 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold">Créer l'accès</button>
+          ${me.otp_available ? '' : '<p class="text-xs text-red-600">Green-API n’est pas configuré : les codes WhatsApp ne pourront pas être envoyés.</p>'}
+          <p class="text-xs text-ink-500">À sa première connexion, la personne reçoit un code sur WhatsApp puis crée son mot de passe. Chaque connexion vous est signalée par WhatsApp.</p>
+        </form>`)}
+      </div>`;
+    const act = async (fn, okMsg) => { try { await fn(); toast(okMsg); viewUsers(); } catch (e) { toast(e.message, 'err'); } };
+    $('#u-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const f = e.target.elements;
+      act(async () => {
+        const r = await call('/api/admin/users', { method: 'POST', body: { name: f.name.value, phone: f.phone.value, role: f.role.value } });
+        if (f.invite.checked) await call(`/api/admin/users/${r.id}/invite`, { method: 'POST' });
+      }, f.invite.checked ? 'Accès créé et invitation envoyée ✓' : 'Accès créé ✓');
+    });
+    page.querySelectorAll('[data-role]').forEach((s2) => s2.addEventListener('change', () => act(() => call(`/api/admin/users/${s2.dataset.role}`, { method: 'PUT', body: { role: s2.value } }), 'Rôle mis à jour')));
+    page.querySelectorAll('[data-invite]').forEach((b) => b.addEventListener('click', () => act(() => call(`/api/admin/users/${b.dataset.invite}/invite`, { method: 'POST' }), 'Invitation envoyée sur WhatsApp ✓')));
+    page.querySelectorAll('[data-reset]').forEach((b) => b.addEventListener('click', () => confirm('Réinitialiser ce mot de passe ? La personne sera déconnectée et devra se reconnecter avec un code WhatsApp.') && act(() => call(`/api/admin/users/${b.dataset.reset}/reset`, { method: 'POST' }), 'Mot de passe réinitialisé')));
+    page.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('click', () => act(() => call(`/api/admin/users/${b.dataset.toggle}`, { method: 'PUT', body: { active: b.dataset.active !== '1' } }), b.dataset.active === '1' ? 'Accès désactivé' : 'Accès réactivé')));
+    page.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => confirm('Supprimer définitivement cet accès ?') && act(() => call(`/api/admin/users/${b.dataset.del}`, { method: 'DELETE' }), 'Accès supprimé')));
+  }
+
+  async function viewMyPassword() {
+    page.innerHTML = card(`<form id="mp" class="p-5 md:p-6 space-y-4 max-w-md">
+      <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">key</span>Changer mon mot de passe</h2>
+      <div><label class="label">Mot de passe actuel</label><input name="current" type="password" required autocomplete="current-password" class="field"></div>
+      <div><label class="label">Nouveau mot de passe</label><input name="n1" type="password" required autocomplete="new-password" class="field"><p class="text-xs text-ink-500 mt-1">8 caractères minimum, lettres et chiffres.</p></div>
+      <div><label class="label">Confirmez</label><input name="n2" type="password" required autocomplete="new-password" class="field"></div>
+      <button class="h-11 px-6 rounded-md bg-cobalt hover:bg-cobalt-700 text-white font-extrabold">Enregistrer</button>
+      <p class="text-xs text-ink-500">Vos autres sessions ouvertes (autres téléphones ou ordinateurs) seront déconnectées.</p></form>`, 'max-w-xl');
+    $('#mp').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.target.elements;
+      if (f.n1.value !== f.n2.value) return toast('Les deux mots de passe ne correspondent pas.', 'err');
+      try { await call('/api/admin/password', { method: 'POST', body: { current_password: f.current.value, new_password: f.n1.value } }); toast('Mot de passe changé ✓'); e.target.reset(); }
       catch (err) { toast(err.message, 'err'); }
     });
   }

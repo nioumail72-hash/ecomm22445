@@ -154,6 +154,28 @@ addColumn('orders', 'notified', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('orders', 'installment', 'INTEGER NOT NULL DEFAULT 0'); // paiement en plusieurs fois demandé
 addColumn('products', 'variants', "TEXT NOT NULL DEFAULT '[]'"); // capacités RAM/ROM avec prix : [{label, price, old_price}]
 addColumn('categories', 'parent_id', 'INTEGER'); // sous-catégories (ex. Tablettes › éducative)
+// Comptes administrateurs (le super admin « root » reste défini par ADMIN_PASSWORD)
+db.exec(`CREATE TABLE IF NOT EXISTS admin_users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL UNIQUE,          -- format international, chiffres uniquement (ex. 2250788008600)
+  role TEXT NOT NULL DEFAULT 'admin',  -- 'admin' ou 'superadmin'
+  password_hash TEXT,                  -- scrypt ; NULL tant que le mot de passe n'est pas créé
+  must_change_password INTEGER NOT NULL DEFAULT 1,
+  token_version INTEGER NOT NULL DEFAULT 1, -- incrémenté pour déconnecter toutes les sessions
+  active INTEGER NOT NULL DEFAULT 1,
+  last_login_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+db.exec(`CREATE TABLE IF NOT EXISTS admin_otps (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  phone TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  used INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+)`);
 db.exec(`CREATE TABLE IF NOT EXISTS flash_items (
   product_id INTEGER PRIMARY KEY REFERENCES products(id) ON DELETE CASCADE,
   flash_price INTEGER NOT NULL
