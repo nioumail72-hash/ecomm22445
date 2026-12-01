@@ -74,6 +74,7 @@
       const n = s.pending;
       const b = $('#badge-orders');
       b.textContent = n; b.classList.toggle('hidden', !n);
+      call('/api/admin/flash').then((f) => $('#badge-flash').classList.toggle('hidden', !f.live)).catch(() => {});
       const br = $('#badge-repairs');
       br.textContent = s.repairs_pending; br.classList.toggle('hidden', !s.repairs_pending);
     } catch { /* */ }
@@ -88,6 +89,7 @@
     commande: ['Commande', viewOrder],
     categories: ['Catégories', viewCategories],
     promos: ['Codes promo', viewPromos],
+    flash: ['Vente flash', viewFlash],
     reparations: ['Réparations', viewRepairs],
     reparation: ['Réparation', viewRepair],
     import: ['Importer des produits', viewImport],
@@ -151,7 +153,7 @@
       ${card(`<div class="p-4 flex flex-wrap gap-3 items-center">
         <div class="relative flex-1 min-w-[200px]"><span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-ink-400">search</span><input id="p-search" class="field !pl-10" placeholder="Rechercher par nom, marque, référence…"></div>
         <select id="p-cat" class="field !w-auto"><option value="">Toutes catégories</option>${cats.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
-        <select id="p-filter" class="field !w-auto"><option value="">Tous</option><option value="low">Stock faible</option><option value="out">Rupture</option><option value="inactive">Masqués</option><option value="featured">Deals du jour</option></select>
+        <select id="p-filter" class="field !w-auto"><option value="">Tous</option><option value="low">Stock faible</option><option value="out">Rupture</option><option value="inactive">Masqués</option><option value="featured">À la une</option></select>
       </div>`)}
       ${card(`<div class="overflow-x-auto"><table class="w-full text-sm min-w-[760px]">
         <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-4 py-3">PRODUIT</th><th class="px-4 py-3">CATÉGORIE</th><th class="px-4 py-3">PRIX</th><th class="px-4 py-3">STOCK</th><th class="px-4 py-3">STATUT</th><th class="px-4 py-3 text-right">ACTIONS</th></tr></thead>
@@ -171,7 +173,7 @@
           <td class="px-4 py-3 text-ink-600">${esc(p.category_name || '—')}</td>
           <td class="px-4 py-3 whitespace-nowrap"><b>${fmt(p.price)}</b>${p.old_price ? `<div class="text-[11px] text-ink-400 line-through">${fmt(p.old_price)}</div>` : ''}</td>
           <td class="px-4 py-3"><span class="font-bold ${p.stock <= 0 ? 'text-red-600' : p.stock <= 3 ? 'text-bolt-700' : ''}">${p.stock}</span></td>
-          <td class="px-4 py-3"><div class="flex flex-wrap gap-1">${p.active ? pill(['En ligne', 'bg-emerald-100 text-emerald-700']) : pill(['Masqué', 'bg-ink-100 text-ink-500'])}${p.featured ? pill(['Deal', 'bg-bolt text-ink']) : ''}${p.is_new ? pill(['Nouveau', 'bg-cobalt-50 text-cobalt']) : ''}</div></td>
+          <td class="px-4 py-3"><div class="flex flex-wrap gap-1">${p.active ? pill(['En ligne', 'bg-emerald-100 text-emerald-700']) : pill(['Masqué', 'bg-ink-100 text-ink-500'])}${p.featured ? pill(['À la une', 'bg-bolt text-ink']) : ''}${(p.variants || []).length ? pill([`${p.variants.length} capacité(s)`, 'bg-cobalt-50 text-cobalt']) : ''}${p.is_new ? pill(['Nouveau', 'bg-cobalt-50 text-cobalt']) : ''}</div></td>
           <td class="px-4 py-3 text-right whitespace-nowrap">
             <a href="/produit?slug=${encodeURIComponent(p.slug)}" target="_blank" class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1" title="Voir">visibility</a>
             <a href="#produit/${p.id}" class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1" title="Modifier">edit</a>
@@ -202,7 +204,7 @@
   async function viewProductForm(id) {
     const isNew = !id || id === 'new';
     const cats = await call('/api/categories');
-    let p = { name: '', brand: '', sku: '', category_id: '', price: '', old_price: '', stock: 1, badge: '', description: '', specs: '', images: [], featured: false, is_new: true, active: true };
+    let p = { name: '', brand: '', sku: '', category_id: '', price: '', old_price: '', stock: 1, badge: '', description: '', specs: '', images: [], variants: [], featured: false, is_new: true, active: true };
     if (!isNew) {
       const all = productsCache.length ? productsCache : await call('/api/admin/products');
       const found = all.find((x) => String(x.id) === String(id)) || (await call('/api/admin/products')).find((x) => String(x.id) === String(id));
@@ -219,12 +221,14 @@
             <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">info</span>Informations</h2>
             <div><label class="label">Nom du produit *</label><input name="name" required class="field" value="${esc(p.name)}" placeholder="Ex. Console PS5 Slim Édition Standard 1To"></div>
             <div class="grid sm:grid-cols-3 gap-4">
-              <div><label class="label">Catégorie</label><select name="category_id" class="field"><option value="">— Aucune —</option>${cats.map((c) => `<option value="${c.id}" ${c.id == p.category_id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+              <div><label class="label">Catégorie</label><select name="category_id" class="field"><option value="">— Aucune —</option>${FAB.catTree(cats).map(({ c, child }) => `<option value="${c.id}" ${c.id == p.category_id ? 'selected' : ''}>${child ? '   └ ' : ''}${esc(c.name)}</option>`).join('')}</select></div>
               <div><label class="label">Marque</label><input name="brand" class="field" value="${esc(p.brand || '')}" placeholder="Sony, Samsung…"></div>
               <div><label class="label">Référence (SKU)</label><input name="sku" class="field uppercase" value="${esc(p.sku || '')}" placeholder="PS5_SLIM_STD"></div>
             </div>
             <div><label class="label">Description</label><textarea name="description" rows="5" class="field" placeholder="Décrivez le produit, ses points forts, ce qui est inclus…">${esc(p.description || '')}</textarea></div>
-            <div><label class="label">Caractéristiques <span class="font-normal text-ink-500">(une par ligne, format « Clé: Valeur »)</span></label><textarea name="specs" rows="5" class="field font-mono text-[13px]" placeholder="Capacité: 1 To&#10;Couleur: Blanc&#10;Garantie: 12 mois">${esc(p.specs || '')}</textarea></div>
+            <div><div class="flex flex-wrap items-end justify-between gap-2 mb-1.5"><label class="label !mb-0">Fiche technique <span class="font-normal text-ink-500">(une ligne par caractéristique, format « Clé: Valeur »)</span></label>
+              <button type="button" id="spec-tpl" class="text-xs font-bold text-cobalt border border-cobalt-200 rounded-md px-2.5 py-1 hover:bg-cobalt-50 flex items-center gap-1"><span class="material-symbols-outlined text-base">playlist_add</span>Insérer le modèle smartphone / tablette</button></div>
+              <textarea name="specs" rows="10" class="field font-mono text-[13px]" placeholder="Capacité: 1 To&#10;Couleur: Blanc&#10;Garantie: 12 mois">${esc(p.specs || '')}</textarea></div>
           </div>`)}
 
           ${card(`<div class="p-5 md:p-6">
@@ -244,13 +248,18 @@
         <div class="space-y-6 xl:sticky xl:top-24">
           ${card(`<div class="p-5 space-y-4">
             <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-bolt-700">sell</span>Prix & stock</h2>
-            <div><label class="label">Prix de vente (CFA) *</label><input name="price" type="number" min="0" step="1" required class="field text-lg font-bold" value="${esc(p.price)}"></div>
+            <div class="rounded-lg border border-cobalt-100 bg-cobalt-50/40 p-3">
+              <div class="flex items-center justify-between"><span class="label !mb-0">Mémoire (RAM + stockage) & prix</span><button type="button" id="var-add" class="text-xs font-bold text-cobalt flex items-center gap-0.5"><span class="material-symbols-outlined text-base">add</span>Ajouter</button></div>
+              <p class="text-[11px] text-ink-500 mt-1">Ex. « 8/256 » → 8 Go + 256 Go. Laissez vide pour un produit à prix unique.</p>
+              <div id="var-rows" class="space-y-2 mt-2"></div>
+            </div>
+            <div id="price-wrap"><label class="label">Prix de vente (CFA) *</label><input name="price" type="number" min="0" step="1" required class="field text-lg font-bold" value="${esc(p.price)}"></div>
             <div><label class="label">Ancien prix barré (CFA)</label><input name="old_price" type="number" min="0" step="1" class="field" value="${esc(p.old_price || '')}" placeholder="Laisser vide si pas de promo"><p id="disc" class="text-xs text-emerald-700 font-bold mt-1"></p></div>
             <div><label class="label">Quantité en stock *</label><input name="stock" type="number" min="0" step="1" class="field" value="${esc(p.stock)}"></div>
             <div><label class="label">Badge</label><select name="badge" class="field">${Object.entries(BADGES).map(([k, v]) => `<option value="${k}" ${k === (p.badge || '') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
             <div class="space-y-2.5 pt-1 text-sm">
               <label class="flex items-center justify-between gap-3"><span><b>En ligne</b><span class="block text-xs text-ink-500">Visible dans la boutique</span></span><input type="checkbox" name="active" class="w-5 h-5 accent-cobalt" ${p.active ? 'checked' : ''}></label>
-              <label class="flex items-center justify-between gap-3"><span><b>Deal du jour</b><span class="block text-xs text-ink-500">Affiché dans « Deals du Jour »</span></span><input type="checkbox" name="featured" class="w-5 h-5 accent-cobalt" ${p.featured ? 'checked' : ''}></label>
+              <label class="flex items-center justify-between gap-3"><span><b>À la une</b><span class="block text-xs text-ink-500">Dans la bannière animée de l'accueil</span></span><input type="checkbox" name="featured" class="w-5 h-5 accent-cobalt" ${p.featured ? 'checked' : ''}></label>
               <label class="flex items-center justify-between gap-3"><span><b>Nouveauté</b><span class="block text-xs text-ink-500">Affiché dans « Nouveautés »</span></span><input type="checkbox" name="is_new" class="w-5 h-5 accent-cobalt" ${p.is_new ? 'checked' : ''}></label>
             </div>
           </div>`)}
@@ -268,17 +277,27 @@
       return {
         name: f.name.value, brand: f.brand.value, sku: f.sku.value.toUpperCase(), category_id: f.category_id.value,
         price: f.price.value, old_price: f.old_price.value, stock: f.stock.value, badge: f.badge.value,
-        description: f.description.value, specs: f.specs.value, images,
+        description: f.description.value, specs: f.specs.value, images, variants: readVariants(),
         active: f.active.checked, featured: f.featured.checked, is_new: f.is_new.checked,
       };
     };
     const preview = () => {
       const v = values();
-      const price = parseInt(v.price, 10) || 0;
+      const vs = v.variants.filter((x) => x.label && parseInt(x.price, 10) > 0);
+      const price = vs.length ? Math.min(...vs.map((x) => parseInt(x.price, 10))) : parseInt(v.price, 10) || 0;
       const old = parseInt(v.old_price, 10) || null;
+      $('#price-wrap').classList.toggle('opacity-40', vs.length > 0);
+      form.elements.price.required = !vs.length;
       $('#disc').textContent = old && old > price ? `Remise affichée : -${Math.round((1 - price / old) * 100)}%` : '';
-      $('#preview').innerHTML = FAB.productCard({ id: 0, slug: '', name: v.name || 'Nom du produit', sku: v.sku, price, old_price: old, stock: parseInt(v.stock, 10) || 0, badge: v.badge, images, rating: p.rating || 5 });
+      $('#preview').innerHTML = FAB.productCard({ id: 0, slug: '', name: v.name || 'Nom du produit', sku: v.sku, price, old_price: old, variants: vs.map((x) => ({ label: capLabel(x.label), price: +x.price })), stock: parseInt(v.stock, 10) || 0, badge: v.badge, images, rating: p.rating || 5 });
     };
+    // Capacités (RAM + stockage) avec prix
+    const capLabel = (l) => { const m = /^\s*(\d+)\s*(?:go|gb)?\s*[/+]\s*(\d+)\s*(?:go|gb|to|tb)?\s*$/i.exec(l); if (!m) return l.trim(); const rom = +m[2]; return `${m[1]} Go + ${rom >= 1024 && rom % 1024 === 0 ? rom / 1024 + ' To' : rom + ' Go'}`; };
+    const varRow = (v = {}) => `<div class="var-row grid grid-cols-[1fr_1fr_28px] gap-2 items-center">
+        <input class="field !py-2 v-label" placeholder="8/256" value="${esc(v.label || '')}">
+        <input class="field !py-2 v-price" type="number" min="0" step="1" placeholder="Prix" value="${esc(v.price ?? '')}">
+        <button type="button" class="v-del material-symbols-outlined text-ink-400 hover:text-red-600" title="Retirer">close</button></div>`;
+    const readVariants = () => [...document.querySelectorAll('#var-rows .var-row')].map((r) => ({ label: capLabel(r.querySelector('.v-label').value), price: r.querySelector('.v-price').value }));
     const drawThumbs = () => {
       $('#thumbs').innerHTML = images.map((u, i) => `
         <div class="relative group border-2 ${i === 0 ? 'border-cobalt' : 'border-ink-200'} rounded-lg bg-white aspect-square p-1.5">
@@ -327,12 +346,27 @@
       images.push(u); $('#img-url').value = ''; drawThumbs();
     });
 
+    $('#var-rows').innerHTML = (p.variants || []).map(varRow).join('');
+    $('#var-add').addEventListener('click', () => { $('#var-rows').insertAdjacentHTML('beforeend', varRow()); preview(); });
+    $('#var-rows').addEventListener('click', (e) => { if (e.target.closest('.v-del')) { e.target.closest('.var-row').remove(); preview(); } });
+    $('#var-rows').addEventListener('change', (e) => { if (e.target.classList.contains('v-label')) { e.target.value = capLabel(e.target.value); preview(); } });
+    $('#spec-tpl').addEventListener('click', () => {
+      const tpl = ['Écran: ', 'Résolution: ', 'Processeur: ', 'RAM: ', 'Stockage: ', 'Appareil photo arrière: ', 'Appareil photo avant: ', 'Batterie: ', 'Charge rapide: ',
+        'Système: ', 'Réseau: ', 'SIM: ', 'Couleurs disponibles: ', 'Dimensions: ', 'Poids: ', 'Garantie: '];
+      const ta = form.elements.specs;
+      const have = new Set(ta.value.split('\n').map((l) => l.split(':')[0].trim().toLowerCase()));
+      const add = tpl.filter((l) => !have.has(l.split(':')[0].toLowerCase()));
+      ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + add.join('\n');
+      ta.focus();
+    });
     form.addEventListener('input', preview);
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const v = values();
       if (!v.name.trim()) { form.elements.name.focus(); return toast('Le nom est obligatoire', 'err'); }
-      if (v.price === '' || Number(v.price) < 0) { form.elements.price.focus(); return toast('Indiquez un prix valide', 'err'); }
+      const okVariants = v.variants.filter((x) => x.label && parseInt(x.price, 10) > 0);
+      if (v.variants.length && okVariants.length !== v.variants.length) return toast('Complétez chaque capacité (ex. 8/256) avec son prix, ou retirez la ligne.', 'err');
+      if (!okVariants.length && (v.price === '' || Number(v.price) < 0)) { form.elements.price.focus(); return toast('Indiquez un prix valide', 'err'); }
       if (v.old_price && Number(v.old_price) <= Number(v.price)) toast("L'ancien prix doit être supérieur au prix de vente : il sera ignoré.", 'info');
       $('#save').disabled = true;
       try {
@@ -373,7 +407,7 @@
         <tbody class="divide-y divide-ink-100">${list.map((o) => `
           <tr class="hover:bg-ink-50 cursor-pointer" data-ref="${esc(o.ref)}">
             <td class="px-4 py-3 font-extrabold whitespace-nowrap">${esc(o.ref)} <a href="/api/admin/orders/${encodeURIComponent(o.ref)}/pdf" target="_blank" onclick="event.stopPropagation()" class="material-symbols-outlined text-base text-ink-400 hover:text-cobalt align-middle" title="Récap PDF">picture_as_pdf</a></td>
-            <td class="px-4 py-3"><div class="font-semibold">${esc(o.customer_name)}</div><div class="text-xs text-ink-500">${esc(o.phone)} · ${esc(o.city)}</div></td>
+            <td class="px-4 py-3"><div class="font-semibold">${esc(o.customer_name)}</div><div class="text-xs text-ink-500">${esc(o.phone)} · ${esc(o.city)}</div>${o.installment ? '<span class="inline-block mt-1 bg-bolt text-ink text-[10px] font-extrabold rounded px-1.5">PAR TRANCHE</span>' : ''}</td>
             <td class="px-4 py-3">${o.items_count}</td>
             <td class="px-4 py-3 font-bold whitespace-nowrap">${fmt(o.total)}</td>
             <td class="px-4 py-3">${pill(STATUS[o.status] || [o.status, ''])}</td>
@@ -435,6 +469,7 @@
             <div><b class="text-base">${esc(o.customer_name)}</b><br><a href="tel:${esc(o.phone.replace(/\s/g, ''))}" class="text-cobalt font-bold">${esc(o.phone)}</a></div>
             <div><span class="text-xs font-bold text-ink-500">ADRESSE</span><br>${esc(o.city)} — ${esc(o.address)}</div>
             <div><span class="text-xs font-bold text-ink-500">MODE</span><br>${esc(mode.label)} (${fmt(o.delivery_fee)})</div>
+            ${o.installment ? '<div class="bg-bolt rounded-md p-3 font-bold flex gap-2"><span class="material-symbols-outlined">calendar_month</span>Paiement en plusieurs fois demandé : rappeler le client pour fixer l’échéancier.</div>' : ''}
             ${o.notes ? `<div class="bg-bolt-50 rounded-md p-3"><span class="text-xs font-bold text-ink-500">NOTE DU CLIENT</span><br>${esc(o.notes)}</div>` : ''}
             <div class="grid grid-cols-2 gap-2 pt-1">
               <a href="tel:${esc(o.phone.replace(/\s/g, ''))}" class="border border-ink-200 hover:border-cobalt rounded-md h-10 flex items-center justify-center gap-1 font-bold"><span class="material-symbols-outlined text-lg">call</span>Appeler</a>
@@ -486,12 +521,13 @@
     const cats = await call('/api/categories');
     page.innerHTML = `
       <div class="grid lg:grid-cols-[1fr_360px] gap-6 items-start">
-        ${card(`<div class="divide-y divide-ink-100">${cats.map((c) => `
-          <form data-cat="${c.id}" class="p-4 grid sm:grid-cols-[48px_1fr_150px_1fr_auto] gap-3 items-center">
+        ${card(`<div class="divide-y divide-ink-100">${FAB.catTree(cats).map(({ c, child }) => `
+          <form data-cat="${c.id}" class="p-4 ${child ? 'pl-10 bg-ink-50/60' : ''} grid sm:grid-cols-[48px_1fr_130px_1fr_170px_auto] gap-3 items-center">
             <div class="w-12 h-12 rounded-lg bg-ink-50 grid place-items-center overflow-hidden">${c.image ? FAB.img(c.image, '', 'w-full h-full object-contain') : `<span class="material-symbols-outlined text-cobalt">${esc(c.icon)}</span>`}</div>
             <input name="name" value="${esc(c.name)}" class="field" aria-label="Nom">
             <input name="icon" value="${esc(c.icon || '')}" class="field font-mono text-xs" aria-label="Icône" title="Nom d'icône Material Symbols">
             <input name="image" value="${esc(c.image || '')}" class="field text-xs" placeholder="URL image (facultatif)" aria-label="Image">
+            <select name="parent_id" class="field text-xs" aria-label="Catégorie parente"><option value="">Catégorie principale</option>${cats.filter((x) => !x.parent_id && x.id !== c.id).map((x) => `<option value="${x.id}" ${x.id === c.parent_id ? 'selected' : ''}>Dans : ${esc(x.name)}</option>`).join('')}</select>
             <div class="flex items-center gap-1 justify-end"><span class="text-xs text-ink-500 mr-2 whitespace-nowrap">${c.product_count} prod.</span>
               <button class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1.5" title="Enregistrer">save</button>
               <button type="button" data-del="${c.id}" class="material-symbols-outlined text-ink-400 hover:text-red-600 p-1.5" title="Supprimer">delete</button></div>
@@ -499,6 +535,7 @@
         ${card(`<form id="new-cat" class="p-5 space-y-4">
           <h2 class="font-extrabold">Nouvelle catégorie</h2>
           <div><label class="label">Nom *</label><input name="name" required class="field" placeholder="Ex. Smartphones"></div>
+          <div><label class="label">Sous-catégorie de…</label><select name="parent_id" class="field"><option value="">— Catégorie principale —</option>${cats.filter((x) => !x.parent_id).map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
           <div><label class="label">Icône</label><input name="icon" class="field font-mono" placeholder="smartphone"><p class="text-xs text-ink-500 mt-1">Nom d'une icône sur <a class="text-cobalt underline" href="https://fonts.google.com/icons" target="_blank" rel="noopener">fonts.google.com/icons</a></p></div>
           <div><label class="label">Image (URL)</label><input name="image" class="field" placeholder="https://… ou /uploads/…"></div>
           <button class="w-full h-11 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold">Ajouter la catégorie</button>
@@ -618,6 +655,79 @@
     });
   }
 
+  // ---------- Vente flash ----------
+  async function viewFlash() {
+    const [f, products] = await Promise.all([call('/api/admin/flash'), call('/api/admin/products')]);
+    let items = f.items.map((i) => ({ product_id: i.product_id, flash_price: i.flash_price }));
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const inAWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10) + 'T23:59';
+    page.innerHTML = `
+      <div class="space-y-6 max-w-5xl">
+        <div class="rounded-xl p-5 flex flex-wrap items-center gap-4 ${f.live ? 'bg-emerald-50 border border-emerald-200' : 'bg-ink-100 border border-ink-200'}">
+          <span class="material-symbols-outlined icon-fill text-3xl ${f.live ? 'text-emerald-600' : 'text-ink-400'}">bolt</span>
+          <div class="flex-1"><div class="font-extrabold">${f.live ? 'Vente flash EN COURS sur le site' : f.active ? 'Vente flash programmée (pas encore commencée ou terminée)' : 'Aucune vente flash en ce moment'}</div>
+          <div class="text-sm text-ink-600">${f.live ? `Se termine le ${date(f.end.replace('T', ' ') + ':00')}.` : 'Les sections « Vente flash » et les comptes à rebours sont masqués sur le site.'}</div></div>
+        </div>
+        ${card(`<form id="fl-form" class="p-5 md:p-6 space-y-5">
+          <div class="grid sm:grid-cols-[1fr_auto] gap-4 items-end">
+            <div><label class="label">Titre affiché</label><input name="title" value="${esc(f.title)}" class="field" placeholder="Ex. Black Friday, Vente flash de la semaine"></div>
+            <label class="flex items-center gap-3 h-11 px-4 rounded-md border border-ink-200 font-bold"><input type="checkbox" name="active" class="w-5 h-5 accent-emerald-600" ${f.active ? 'checked' : ''}>Activer</label>
+          </div>
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div><label class="label">Début <span class="font-normal text-ink-500">(vide = immédiatement)</span></label><input name="start" type="datetime-local" value="${esc(f.start)}" class="field"></div>
+            <div><label class="label">Fin *</label><input name="end" type="datetime-local" value="${esc(f.end || inAWeek)}" class="field"></div>
+          </div>
+          <div>
+            <div class="label">Produits en vente flash</div>
+            <div class="relative"><span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-ink-400">search</span><input id="fl-search" class="field !pl-10" placeholder="Rechercher un produit à ajouter…" autocomplete="off"></div>
+            <div id="fl-results" class="hidden mt-1 border border-ink-200 rounded-lg max-h-64 overflow-y-auto divide-y divide-ink-100 bg-white"></div>
+            <div id="fl-items" class="mt-3 space-y-2"></div>
+          </div>
+          <div class="flex justify-end"><button class="h-12 px-8 rounded-md bg-cobalt hover:bg-cobalt-700 text-white font-extrabold flex items-center gap-2"><span class="material-symbols-outlined">save</span>Enregistrer la vente flash</button></div>
+        </form>`)}
+        <p class="text-xs text-ink-500">Astuce : préparez la vente flash de la semaine à l'avance avec une date de début ; elle s'affiche automatiquement au bon moment, puis disparaît à la date de fin.</p>
+      </div>`;
+    const drawItems = () => {
+      $('#fl-items').innerHTML = items.map((it, i) => {
+        const p = byId.get(it.product_id); if (!p) return '';
+        const pct = it.flash_price && it.flash_price < p.price ? Math.round((1 - it.flash_price / p.price) * 100) : 0;
+        return `<div class="grid grid-cols-[48px_1fr_150px_70px_28px] gap-3 items-center border border-ink-200 rounded-lg p-2">
+          <div class="w-12 h-12 bg-white rounded border border-ink-100 p-1">${FAB.img(p.images[0], '', 'w-full h-full object-contain')}</div>
+          <div class="min-w-0"><div class="font-semibold text-sm truncate">${esc(p.name)}</div><div class="text-xs text-ink-500">Prix normal ${fmt(p.price)}${p.stock <= 0 ? ' · <span class="text-red-600 font-bold">rupture</span>' : ''}</div></div>
+          <input data-fp="${i}" type="number" min="1" step="1" value="${esc(it.flash_price || '')}" class="field !py-2 font-bold" placeholder="Prix flash">
+          <span class="text-sm font-extrabold ${pct ? 'text-emerald-700' : 'text-ink-300'}">${pct ? '-' + pct + ' %' : '—'}</span>
+          <button type="button" data-rm="${i}" class="material-symbols-outlined text-ink-400 hover:text-red-600">close</button></div>`;
+      }).join('') || '<p class="text-sm text-ink-500">Aucun produit. Recherchez un produit ci-dessus pour l’ajouter.</p>';
+    };
+    drawItems();
+    $('#fl-items').addEventListener('input', (e) => { if (e.target.dataset.fp !== undefined) items[+e.target.dataset.fp].flash_price = parseInt(e.target.value, 10) || 0; });
+    $('#fl-items').addEventListener('change', drawItems);
+    $('#fl-items').addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (b) { items.splice(+b.dataset.rm, 1); drawItems(); } });
+    const res = $('#fl-results');
+    $('#fl-search').addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      if (q.length < 2) { res.classList.add('hidden'); return; }
+      const found = products.filter((p) => p.active && !items.some((i) => i.product_id === p.id) && [p.name, p.brand, p.sku].join(' ').toLowerCase().includes(q)).slice(0, 12);
+      res.innerHTML = found.map((p) => `<button type="button" data-add-fl="${p.id}" class="w-full text-left px-3 py-2 hover:bg-cobalt-50 flex items-center gap-3"><span class="w-8 h-8 shrink-0">${FAB.img(p.images[0], '', 'w-full h-full object-contain')}</span><span class="flex-1 text-sm font-semibold truncate">${esc(p.name)}</span><span class="text-xs text-ink-500">${fmt(p.price)}</span></button>`).join('') || '<p class="px-3 py-2 text-sm text-ink-500">Aucun produit trouvé.</p>';
+      res.classList.remove('hidden');
+    });
+    res.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-add-fl]'); if (!b) return;
+      const p = byId.get(+b.dataset.addFl);
+      items.push({ product_id: p.id, flash_price: Math.round((p.price * 0.9) / 500) * 500 });
+      $('#fl-search').value = ''; res.classList.add('hidden'); drawItems();
+    });
+    $('#fl-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fe = e.target.elements;
+      try {
+        const r = await call('/api/admin/flash', { method: 'PUT', body: { title: fe.title.value, active: fe.active.checked, start: fe.start.value, end: fe.end.value, items } });
+        toast(r.live ? 'Vente flash en ligne ✓' : fe.active.checked ? 'Vente flash enregistrée (programmée)' : 'Vente flash désactivée');
+        refreshBadge(); viewFlash();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+
   // ---------- Codes promo ----------
   async function viewPromos(editId) {
     const list = await call('/api/admin/promos');
@@ -717,6 +827,7 @@
     specs: ['caracteristiques', 'specs', 'fiche_technique'],
     images: ['images', 'image', 'photos', 'photo', 'url_image'],
     badge: ['badge'],
+    variants: ['capacites', 'capacite', 'ram_rom', 'variantes', 'memoire'],
     is_new: ['nouveau', 'nouveaute', 'is_new'],
     featured: ['deal', 'deal_du_jour', 'featured'],
     active: ['en_ligne', 'actif', 'active'],
@@ -889,6 +1000,7 @@
             ${f('deposit_percent', 'Montant de l’acompte (% du total)', { type: 'number', help: 'Ex. 30 → 30% du total (livraison incluse).' })}
             ${f('wave_number', 'Numéro Wave de réception', { ph: '07 00 00 00 00' })}
             ${f('wave_name', 'Nom affiché du compte Wave')}
+            ${f('installment_percent', 'Paiement par tranche : acompte indicatif (%)', { type: 'number', help: 'Affiché sur les fiches produits, le panier et l’aide (ex. 30).' })}
             ${f('wave_link', 'Lien de paiement Wave (facultatif)', { full: true, ph: 'https://pay.wave.com/m/…', help: 'Votre lien marchand Wave Business : un bouton « Payer avec Wave » sera affiché au client.' })}
           </div></div>`)}
         ${card(`<div class="p-5 md:p-6">

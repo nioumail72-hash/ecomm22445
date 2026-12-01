@@ -133,25 +133,6 @@
   "from_price": false
  },
  {
-  "sku": "XB-POCO-C85",
-  "name": "POCO C85",
-  "brand": "POCO",
-  "category": "smartphones",
-  "price": 166000,
-  "old_price": null,
-  "stock": 10,
-  "description": "POCO C85 : produit POCO neuf, authentique et garanti.",
-  "specs": "Marque: POCO\nGamme: POCO",
-  "images": [
-   "/assets/products/poco-c85-1.webp"
-  ],
-  "is_new": false,
-  "featured": false,
-  "rating": 5,
-  "active": true,
-  "from_price": false
- },
- {
   "sku": "XB-POCO-F8-PRO",
   "name": "POCO F8 Pro",
   "brand": "POCO",
@@ -165,44 +146,6 @@
    "/assets/products/poco-f8-pro-1.webp"
   ],
   "is_new": true,
-  "featured": false,
-  "rating": 5,
-  "active": true,
-  "from_price": false
- },
- {
-  "sku": "XB-POCO-M8-PRO-5G",
-  "name": "POCO M8 Pro 5G",
-  "brand": "POCO",
-  "category": "smartphones",
-  "price": 216000,
-  "old_price": null,
-  "stock": 10,
-  "description": "POCO M8 Pro 5G : produit POCO neuf, authentique et garanti.",
-  "specs": "Marque: POCO\nGamme: POCO",
-  "images": [
-   "/assets/products/poco-m8-pro-5g-1.webp"
-  ],
-  "is_new": false,
-  "featured": false,
-  "rating": 5,
-  "active": true,
-  "from_price": true
- },
- {
-  "sku": "XB-POCO-X7-PRO-5G",
-  "name": "POCO X7 Pro 5G",
-  "brand": "POCO",
-  "category": "smartphones",
-  "price": 266000,
-  "old_price": null,
-  "stock": 10,
-  "description": "POCO X7 Pro 5G : produit POCO neuf, authentique et garanti.",
-  "specs": "Marque: POCO\nGamme: POCO",
-  "images": [
-   "/assets/products/poco-x7-pro-5g-1.webp"
-  ],
-  "is_new": false,
   "featured": false,
   "rating": 5,
   "active": true,
@@ -228,44 +171,6 @@
   "from_price": true
  },
  {
-  "sku": "XB-POCO-X8-PRO-MAX",
-  "name": "POCO X8 Pro Max",
-  "brand": "POCO",
-  "category": "smartphones",
-  "price": 356000,
-  "old_price": 385000,
-  "stock": 10,
-  "description": "POCO X8 Pro Max : produit POCO neuf, authentique et garanti.",
-  "specs": "Marque: POCO\nGamme: POCO",
-  "images": [
-   "/assets/products/poco-x8-pro-max-1.webp"
-  ],
-  "is_new": true,
-  "featured": true,
-  "rating": 4.0,
-  "active": true,
-  "from_price": true
- },
- {
-  "sku": "XB-REDMI-14C",
-  "name": "Redmi 14C",
-  "brand": "Redmi",
-  "category": "smartphones",
-  "price": 75000,
-  "old_price": 91000,
-  "stock": 0,
-  "description": "Redmi 14C : produit Redmi neuf, authentique et garanti.",
-  "specs": "Marque: Redmi\nGamme: Série REDMI 14",
-  "images": [
-   "/assets/products/redmi-14c-1.webp"
-  ],
-  "is_new": false,
-  "featured": true,
-  "rating": 4.4,
-  "active": true,
-  "from_price": false
- },
- {
   "sku": "XB-REDMI-15",
   "name": "REDMI 15",
   "brand": "Redmi",
@@ -285,25 +190,6 @@
   "from_price": true
  },
  {
-  "sku": "XB-REDMI-15C",
-  "name": "REDMI 15C",
-  "brand": "Redmi",
-  "category": "smartphones",
-  "price": 94000,
-  "old_price": null,
-  "stock": 10,
-  "description": "REDMI 15C : produit Redmi neuf, authentique et garanti.",
-  "specs": "Marque: Redmi\nGamme: Série REDMI 15",
-  "images": [
-   "/assets/products/redmi-15c-1.webp"
-  ],
-  "is_new": false,
-  "featured": false,
-  "rating": 4.6,
-  "active": true,
-  "from_price": true
- },
- {
   "sku": "XB-REDMI-17",
   "name": "REDMI 17",
   "brand": "Redmi",
@@ -317,25 +203,6 @@
    "/assets/products/redmi-17-1.webp"
   ],
   "is_new": true,
-  "featured": false,
-  "rating": 4.6,
-  "active": true,
-  "from_price": true
- },
- {
-  "sku": "XB-REDMI-A5",
-  "name": "REDMI A5",
-  "brand": "Redmi",
-  "category": "smartphones",
-  "price": 60000,
-  "old_price": null,
-  "stock": 0,
-  "description": "REDMI A5 : produit Redmi neuf, authentique et garanti.",
-  "specs": "Marque: Redmi\nGamme: Série REDMI A",
-  "images": [
-   "/assets/products/redmi-a5-1.webp"
-  ],
-  "is_new": false,
   "featured": false,
   "rating": 4.6,
   "active": true,
@@ -512,101 +379,6 @@
   "rating": 5,
   "active": true,
   "from_price": false
- },
- {
-  "sku": "XB-REDMI-NOTE-14",
-  "name": "Redmi Note 14",
-  "brand": "Redmi",
-  "category": "smartphones",
-  "price": 100000,
-  "old_price": null,
-  "stock": 0,
-  "description": "Redmi Note 14 : produit Redmi neuf, authentique et garanti.",
-  "specs": "Marque: Redmi\nGamme: Série REDMI 14",
-  "images": [
-   "/assets/products/redmi-note-14-1.webp"
-  ],
-  "is_new": false,
-  "featured": false,
-  "rating": 4.7,
-  "active": true,
-  "from_price": true
- },
- {
-  "sku": "XB-REDMI-NOTE-14-PRO",
-  "name": "Redmi Note 14 Pro",
-  "brand": "Redmi",
-  "category": "smartphones",
-  "price": 147000,
-  "old_price": 152000,
-  "stock": 0,
-  "description": "Redmi Note 14 Pro : produit Redmi neuf, authentique et garanti.",
-  "specs": "Marque: Redmi\nGamme: Série REDMI 14",
-  "images": [
-   "/assets/products/redmi-note-14-pro-1.webp"
-  ],
-  "is_new": false,
-  "featured": true,
-  "rating": 4.6,
-  "active": true,
-  "from_price": true
- },
- {
-  "sku": "XB-REDMI-NOTE-14-PRO-5G",
-  "name": "Redmi Note 14 Pro 5G",
-  "brand": "Redmi",
-  "category": "smartphones",
-  "price": 195000,
-  "old_price": null,
-  "stock": 0,
-  "description": "Redmi Note 14 Pro 5G : produit Redmi neuf, authentique et garanti.",
-  "specs": "Marque: Redmi\nGamme: Série REDMI 14",
-  "images": [
-   "/assets/products/redmi-note-14-pro-5g-1.webp"
-  ],
-  "is_new": false,
-  "featured": false,
-  "rating": 5,
-  "active": true,
-  "from_price": false
- },
- {
-  "sku": "XB-REDMI-NOTE-14-PRO-PLUS-5G",
-  "name": "Redmi Note 14 Pro+ 5G",
-  "brand": "Redmi",
-  "category": "smartphones",
-  "price": 205000,
-  "old_price": 210000,
-  "stock": 0,
-  "description": "Redmi Note 14 Pro+ 5G : produit Redmi neuf, authentique et garanti.",
-  "specs": "Marque: Redmi\nGamme: Série REDMI 14",
-  "images": [
-   "/assets/products/redmi-note-14-pro-plus-5g-1.webp"
-  ],
-  "is_new": false,
-  "featured": true,
-  "rating": 4.6,
-  "active": true,
-  "from_price": true
- },
- {
-  "sku": "XB-REDMI-NOTE-15",
-  "name": "REDMI Note 15",
-  "brand": "Redmi",
-  "category": "smartphones",
-  "price": 130000,
-  "old_price": null,
-  "stock": 0,
-  "description": "REDMI Note 15 : produit Redmi neuf, authentique et garanti.",
-  "specs": "Marque: Redmi\nGamme: Série REDMI 15",
-  "images": [
-   "/assets/products/redmi-note-15-1.webp"
-  ],
-  "is_new": false,
-  "featured": false,
-  "rating": 4.7,
-  "active": true,
-  "from_price": true
  },
  {
   "sku": "XB-REDMI-NOTE-15-PRO",
@@ -996,63 +768,6 @@
   "from_price": false
  },
  {
-  "sku": "XB-XIAOMI-14",
-  "name": "Xiaomi 14",
-  "brand": "Xiaomi",
-  "category": "smartphones",
-  "price": 340000,
-  "old_price": null,
-  "stock": 10,
-  "description": "Xiaomi 14 : produit Xiaomi neuf, authentique et garanti.",
-  "specs": "Marque: Xiaomi\nGamme: Série Xiaomi 14",
-  "images": [
-   "/assets/products/xiaomi-14-1.webp"
-  ],
-  "is_new": false,
-  "featured": false,
-  "rating": 5,
-  "active": true,
-  "from_price": false
- },
- {
-  "sku": "XB-XIAOMI-14-PRO",
-  "name": "Xiaomi 14 Pro",
-  "brand": "Xiaomi",
-  "category": "smartphones",
-  "price": 400000,
-  "old_price": null,
-  "stock": 10,
-  "description": "Xiaomi 14 Pro : produit Xiaomi neuf, authentique et garanti.",
-  "specs": "Marque: Xiaomi\nGamme: Série Xiaomi 14",
-  "images": [
-   "/assets/products/xiaomi-14-pro-1.webp"
-  ],
-  "is_new": false,
-  "featured": false,
-  "rating": 5,
-  "active": true,
-  "from_price": false
- },
- {
-  "sku": "XB-XIAOMI-14-ULTRA",
-  "name": "Xiaomi 14 Ultra",
-  "brand": "Xiaomi",
-  "category": "smartphones",
-  "price": 415000,
-  "old_price": null,
-  "stock": 10,
-  "description": "Xiaomi 14 Ultra : produit Xiaomi neuf, authentique et garanti.",
-  "specs": "Marque: Xiaomi\nGamme: Série Xiaomi 14",
-  "images": [
-   "/assets/products/xiaomi-14-ultra-1.webp"
-  ],
-  "is_new": false,
-  "featured": false,
-  "rating": 5,
-  "active": true,
-  "from_price": false
- },
- {
   "sku": "XB-XIAOMI-15T",
   "name": "Xiaomi 15T",
   "brand": "Xiaomi",
@@ -1070,25 +785,6 @@
   "rating": 5.0,
   "active": true,
   "from_price": false
- },
- {
-  "sku": "XB-XIAOMI-15T-PRO",
-  "name": "Xiaomi 15T Pro",
-  "brand": "Xiaomi",
-  "category": "smartphones",
-  "price": 425000,
-  "old_price": null,
-  "stock": 0,
-  "description": "Xiaomi 15T Pro : produit Xiaomi neuf, authentique et garanti.",
-  "specs": "Marque: Xiaomi\nGamme: Série Xiaomi 15",
-  "images": [
-   "/assets/products/xiaomi-15t-pro-1.webp"
-  ],
-  "is_new": false,
-  "featured": false,
-  "rating": 5.0,
-  "active": true,
-  "from_price": true
  },
  {
   "sku": "XB-XIAOMI-17",

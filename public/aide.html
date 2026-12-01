@@ -25,6 +25,11 @@
         <p class="mt-2"><b>Commandes en gros :</b> si votre commande contient <b>plus de <span data-threshold>10</span> articles</b>, un acompte de <b><span data-percent>30</span>% du total</b> est demandé via <b>Wave</b> pour valider la commande. Le reste est payé à la livraison.</p>
         <p class="mt-2">Numéro Wave : <b data-wave></b>. Après paiement, indiquez la référence de la transaction lors de la commande ou depuis la page <a href="/commande" class="text-cobalt font-bold">Suivi de commande</a>.</p>
       </section>
+      <section id="tranches" class="bg-white border-2 border-bolt rounded-xl p-5 md:p-6 scroll-mt-44">
+        <h2 class="font-extrabold text-lg flex items-center gap-2"><span class="material-symbols-outlined text-bolt-700">calendar_month</span>Paiement par tranche</h2>
+        <p class="mt-2">Vous pouvez payer votre téléphone ou votre tablette <b>en plusieurs fois</b> : un acompte de <b><span data-inst>30</span> %</b> à la commande, puis le reste plus tard selon un échéancier convenu avec nous.</p>
+        <p class="mt-2">Pour en profiter, cochez « Je souhaite payer en plusieurs fois » dans votre panier : notre équipe vous rappelle pour fixer les modalités. Pour plus de détails, <b>passez à la boutique</b> (Treichville, gare de Bassam, centre commercial Koubessi) ou <a data-wa target="_blank" rel="noopener" class="text-cobalt font-bold underline">écrivez-nous sur WhatsApp</a>.</p>
+      </section>
       <section id="livraison" class="bg-white border border-ink-200 rounded-xl p-5 md:p-6 scroll-mt-44">
         <h2 class="font-extrabold text-lg flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">local_shipping</span>Livraison</h2>
         <ul id="fees" class="mt-2 space-y-1"></ul>
@@ -51,6 +56,8 @@
     const s = await FAB.settings();
     document.querySelectorAll('[data-threshold]').forEach((e) => (e.textContent = s.deposit_threshold));
     document.querySelectorAll('[data-percent]').forEach((e) => (e.textContent = s.deposit_percent));
+    document.querySelectorAll('[data-inst]').forEach((e) => (e.textContent = s.installment_percent ?? 30));
+    document.querySelectorAll('[data-wa]').forEach((e) => (e.href = `https://wa.me/${String(s.whatsapp || '').replace(/\D/g, '')}?text=${encodeURIComponent('Bonjour, je voudrais des informations sur le paiement par tranche.')}`));
     document.querySelectorAll('[data-wave]').forEach((e) => (e.textContent = `${s.wave_number || ''} (${s.wave_name || ''})`));
     document.getElementById('fees').innerHTML = Object.values(s.delivery).map((m) => `<li>• <b>${FAB.esc(m.label)}</b> — ${m.fee ? FAB.fmt(m.fee) : 'gratuit'} <span class="text-ink-500">(${FAB.esc(m.info || '')})</span></li>`).join('');
   })();

@@ -37,6 +37,13 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 - Reçu PDF de réservation pour le client (télécharger, partager, WhatsApp, ajout à l'agenda .ics) ; fiche atelier PDF et alerte WhatsApp pour la boutique
 - Admin › Réparations : rendez-vous à venir / du jour, statuts (diagnostic, réparation, prêt…), devis, déplacement du RDV, notes
 
+**Vente flash, capacités, paiement par tranche (retours de la patronne)**
+- Admin › Vente flash : titre, début / fin, produits et prix flash ; le site affiche automatiquement la section « Vente flash », les badges FLASH et les comptes à rebours pendant la période, puis les masque
+- Capacités RAM + stockage avec un prix chacune (ex. 8/256 = 215 000, 8/512 = 245 000) : choix sur la fiche produit, « Dès … » sur les cartes, capacité indiquée sur la commande et les PDF ; import CSV : colonne `capacites` (« 6/128=143000 | 8/256=163000 »)
+- Paiement par tranche : option dans le panier (acompte indicatif de 30 %, réglable), mention sur les fiches produits et dans l'aide, signalé dans l'admin, l'alerte WhatsApp et le PDF
+- Sous-catégories (Tablettes › Tablette éducative / Tablette professionnelle) ; « À la une » alimente la bannière animée de l'accueil
+- Modèle de fiche technique (écran, processeur, RAM, stockage, photo, batterie…) insérable en un clic dans le formulaire produit
+
 **Codes promo**
 - Remise en pourcentage (avec plafond éventuel) ou en montant fixe
 - Conditions : achat minimum, dates de début et de fin, nombre maximum d'utilisations

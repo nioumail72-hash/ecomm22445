@@ -66,6 +66,12 @@
             <p class="text-sm text-ink-600 mt-0.5">Vous réglez en espèces (ou par Mobile Money) directement au livreur, à la réception de votre colis.</p></div>
           </div>
 
+          <label class="mt-4 rounded-xl border-2 border-ink-200 hover:border-bolt p-4 flex gap-3 items-start cursor-pointer has-[:checked]:border-bolt has-[:checked]:bg-bolt-50">
+            <input type="checkbox" name="installment" value="1" class="mt-1 w-5 h-5 accent-cobalt shrink-0">
+            <span class="flex-1 min-w-0"><span class="font-extrabold flex flex-wrap items-center gap-2">Je souhaite payer en plusieurs fois <span class="bg-ink text-bolt text-[10px] font-extrabold px-1.5 py-0.5 rounded-sm">PAIEMENT PAR TRANCHE</span></span>
+              <span class="block text-sm text-ink-600 mt-1"><span data-inst-pct></span> % d'acompte, soit <b data-inst-amount></b>, puis le reste plus tard. Notre équipe vous contacte pour fixer l'échéancier.</span>
+              <span class="block text-xs text-ink-500 mt-1">Plus de détails en boutique ou sur <a data-inst-wa target="_blank" rel="noopener" class="text-cobalt font-bold underline">WhatsApp</a>.</span></span>
+          </label>
           <div id="deposit-box" class="hidden mt-4 rounded-xl border-2 border-bolt bg-bolt-50 p-4 md:p-5">
             <div class="flex items-start gap-3">
               <span class="w-11 h-11 rounded-lg bg-[#1DC3F0] text-white grid place-items-center shrink-0"><span class="material-symbols-outlined icon-fill">water_drop</span></span>
@@ -172,6 +178,7 @@
     } catch { /* */ }
 
     const setAll = (sel, txt) => document.querySelectorAll(sel).forEach((el) => (el.textContent = txt));
+    document.querySelectorAll('[data-inst-wa]').forEach((a) => (a.href = `https://wa.me/${String(s.whatsapp || '').replace(/\D/g, '')}?text=${encodeURIComponent('Bonjour, je voudrais payer ma commande en plusieurs fois. Comment ça marche ?')}`));
     setAll('[data-threshold]', s.deposit_threshold);
     setAll('[data-percent]', s.deposit_percent);
     setAll('[data-wave-number]', s.wave_number || '');
@@ -213,7 +220,7 @@
           <a href="/produit?slug=${encodeURIComponent(i.slug)}" class="w-20 h-20 md:w-24 md:h-24 shrink-0 bg-white border border-ink-100 rounded-md p-1.5">${FAB.img(i.image, i.name, 'w-full h-full object-contain')}</a>
           <div class="flex-1 min-w-0">
             <div class="flex justify-between gap-3">
-              <a href="/produit?slug=${encodeURIComponent(i.slug)}" class="font-semibold text-sm md:text-[15px] leading-snug line-clamp-2 hover:text-cobalt">${esc(i.name)}${i.variant ? `<span class="block text-xs font-bold text-cobalt mt-0.5">${esc(i.variant)}</span>` : ''}</a>
+              <a href="/produit?slug=${encodeURIComponent(i.slug)}" class="font-semibold text-sm md:text-[15px] leading-snug line-clamp-2 hover:text-cobalt">${esc(i.name)}${i.capacity || i.variant ? `<span class="block text-xs font-bold text-cobalt mt-0.5">${esc([i.capacity, i.variant].filter(Boolean).join(' · '))}</span>` : ''}</a>
               <div class="text-right shrink-0"><div class="font-extrabold">${fmt(i.price * i.qty)}</div>${i.qty > 1 ? `<div class="text-[11px] text-ink-500">${fmt(i.price)} / unité</div>` : ''}</div>
             </div>
             <div class="flex items-center justify-between mt-3">
@@ -293,6 +300,8 @@
       setAll('[data-fee]', fee ? fmt(fee) : 'Gratuit');
       setAll('[data-mode-label]', s.delivery[mode].label);
       setAll('[data-total]', fmt(total));
+      setAll('[data-inst-pct]', s.installment_percent ?? 30);
+      setAll('[data-inst-amount]', fmt(Math.ceil((total * (s.installment_percent ?? 30)) / 100)));
       setAll('[data-deposit]', fmt(deposit));
       setAll('[data-rest]', fmt(total - deposit));
       document.getElementById('deposit-box').classList.toggle('hidden', !needDeposit);
@@ -318,7 +327,7 @@
       const btn = document.getElementById('submit');
       btn.disabled = true;
       try {
-        const res = await api('/api/orders', { method: 'POST', body: { ...data, delivery_mode: mode, promo_code: quote && quote.promo ? quote.promo.code : '', items: cart.payload() } });
+        const res = await api('/api/orders', { method: 'POST', body: { ...data, installment: !!form.elements.installment.checked, delivery_mode: mode, promo_code: quote && quote.promo ? quote.promo.code : '', items: cart.payload() } });
         try {
           localStorage.setItem('fab_customer', JSON.stringify({ customer_name: data.customer_name, phone: data.phone, city: data.city, address: data.address, delivery_mode: mode }));
           const hist = JSON.parse(localStorage.getItem('fab_orders') || '[]');

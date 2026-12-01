@@ -151,6 +151,13 @@ function addColumn(table, col, def) {
 addColumn('orders', 'promo_code', 'TEXT');
 addColumn('orders', 'discount', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('orders', 'notified', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('orders', 'installment', 'INTEGER NOT NULL DEFAULT 0'); // paiement en plusieurs fois demandé
+addColumn('products', 'variants', "TEXT NOT NULL DEFAULT '[]'"); // capacités RAM/ROM avec prix : [{label, price, old_price}]
+addColumn('categories', 'parent_id', 'INTEGER'); // sous-catégories (ex. Tablettes › éducative)
+db.exec(`CREATE TABLE IF NOT EXISTS flash_items (
+  product_id INTEGER PRIMARY KEY REFERENCES products(id) ON DELETE CASCADE,
+  flash_price INTEGER NOT NULL
+)`);
 
 const DEFAULT_SETTINGS = {
   store_name: "FAB – Frarance's All Biz",
@@ -158,7 +165,7 @@ const DEFAULT_SETTINGS = {
   phone: '07 88 00 86 00 / 05 75 40 75 40',
   whatsapp: '2250788008600',
   email: 'contact@frarancesallbiz.ci',
-  address: 'Abidjan, Cocody Angré 8ème Tranche',
+  address: 'Abidjan, Treichville – Gare de Bassam, centre commercial Koubessi',
   // Paiement : à la livraison, acompte Wave au-delà d'un certain nombre d'articles
   deposit_threshold: '10', // acompte exigé si le client commande PLUS de N articles
   deposit_percent: '30', // % du total à payer en acompte via Wave
@@ -168,9 +175,15 @@ const DEFAULT_SETTINGS = {
   fee_abidjan: '2000',
   fee_interieur: '3500',
   fee_retrait: '0',
-  pickup_address: 'Angré 8ème tranche ou Treichville VGE',
+  pickup_address: 'Treichville, gare de Bassam – centre commercial Koubessi',
   // Réparation : ateliers (une ligne « Nom | adresse »), jours (0 = dimanche … 6 = samedi), horaires, capacité par créneau
-  repair_agencies: 'Abidjan – Treichville VGE | Gare de Bassam, immeuble Redmi\nBouaké – Quartier Commerce | Quartier Commerce, Bouaké',
+  repair_agencies: 'Abidjan – Treichville | Gare de Bassam, centre commercial Koubessi\nBouaké – Quartier Commerce | Quartier Commerce, Bouaké',
+  // Vente flash (gérée depuis l'admin) : désactivée par défaut
+  flash_active: '0',
+  flash_title: 'Vente flash de la semaine',
+  flash_start: '',
+  flash_end: '',
+  installment_percent: '30', // paiement par tranche : acompte indicatif
   repair_days: '1,2,3,4,5,6',
   repair_open: '09:00',
   repair_close: '18:00',
@@ -316,4 +329,81 @@ function migrateCatalogV4() {
   return importCatalog('apple.json', 4);
 }
 
-module.exports = { db, getSettings, slugify, uniqueSlug, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, DATA_DIR };
+/*
+ * Catalogue v5 (retours de la patronne) :
+ * - retire 17 références de smartphones ; - sous-catégories Tablettes (éducative / professionnelle) + nouvelles tablettes ;
+ * - capacités RAM/ROM avec prix ; - « À la une » réservé à la bannière animée ; - nouvelle adresse (centre commercial Koubessi).
+ */
+function migrateCatalogV5() {
+  const done = db.prepare("SELECT value FROM settings WHERE key = 'catalog_version'").get();
+  if (!done || Number(done.value) !== 4) return null;
+  const report = { removed: 0, tablets_added: 0, variants: 0 };
+  const REMOVE = ['XB-XIAOMI-14-ULTRA', 'XB-XIAOMI-14-PRO', 'XB-XIAOMI-14', 'XB-REDMI-15C', 'XB-POCO-X7-PRO-5G', 'XB-POCO-M8-PRO-5G', 'XB-POCO-C85',
+    'XB-REDMI-NOTE-14-PRO-PLUS-5G', 'XB-REDMI-NOTE-14-PRO', 'XB-REDMI-14C', 'XB-XIAOMI-15T-PRO',
+    'XB-REDMI-NOTE-15', 'XB-REDMI-NOTE-14-PRO-5G', 'XB-REDMI-NOTE-14', 'XB-REDMI-A5', 'XB-POCO-X8-PRO-MAX'];
+  const v = (label, price) => ({ label, price });
+  const VARIANTS = {
+    'XB-REDMI-NOTE-17': [v('6 Go + 128 Go', 143000), v('8 Go + 256 Go', 163000)],
+    'XB-REDMI-NOTE-17-PRO-5G': [v('8 Go + 256 Go', 215000), v('8 Go + 512 Go', 245000)],
+    'XB-REDMI-NOTE-17-PRO-MAX-5G': [v('8 Go + 512 Go', 245000)],
+    'XB-REDMI-PAD-2': [v('4 Go + 128 Go', 125000)],
+  };
+  const TABLETS = [
+    ['educative', 'Tikkcos Kool Tab 2', 'Tikkcos', [v('8 Go + 256 Go', 50000)]],
+    ['educative', 'Tikkcos Tab 17 Pro', 'Tikkcos', [v('8 Go + 512 Go', 65000)]],
+    ['educative', 'BOAT Tablette', 'BOAT', [v('8 Go + 512 Go', 35000)]],
+    ['educative', 'Tablette Ola', 'Ola', [v('4 Go + 128 Go', 50000)]],
+    ['pro', 'Samsung Galaxy Tab A11', 'Samsung', [v('4 Go + 64 Go', 90000), v('4 Go + 128 Go', 115000)]],
+    ['pro', 'Villaon VPad 2', 'Villaon', [v('3 Go + 64 Go', 60000)]],
+    ['pro', 'Honor Pad X7', 'Honor', [v('4 Go + 128 Go', 75000)]],
+  ];
+  db.transaction(() => {
+    for (const sku of REMOVE) report.removed += db.prepare('DELETE FROM products WHERE sku = ?').run(sku).changes;
+    // Sous-catégories de Tablettes
+    let tab = db.prepare("SELECT id FROM categories WHERE slug = 'tablettes'").get();
+    if (!tab) tab = { id: db.prepare("INSERT INTO categories (name, slug, icon, position) VALUES ('Tablettes', 'tablettes', 'tablet_android', 2)").run().lastInsertRowid };
+    const sub = (name, slug, icon, pos) => {
+      const ex = db.prepare('SELECT id FROM categories WHERE slug = ?').get(slug);
+      if (ex) { db.prepare('UPDATE categories SET parent_id = ? WHERE id = ?').run(tab.id, ex.id); return ex.id; }
+      return db.prepare('INSERT INTO categories (name, slug, icon, position, parent_id) VALUES (?, ?, ?, ?, ?)').run(name, slug, icon, pos, tab.id).lastInsertRowid;
+    };
+    const edu = sub('Tablette éducative', 'tablette-educative', 'school', 50);
+    const pro = sub('Tablette professionnelle', 'tablette-professionnelle', 'work', 51);
+    // Tablettes Xiaomi existantes → professionnelles (les stylets restent dans « Tablettes »)
+    db.prepare("UPDATE products SET category_id = ? WHERE category_id = ? AND sku LIKE 'XB-%' AND name NOT LIKE '%Pen%'").run(pro, tab.id);
+    const ins = db.prepare(`INSERT INTO products (name, slug, sku, brand, category_id, price, stock, description, specs, images, variants, is_new, active)
+      VALUES (@name, @slug, @sku, @brand, @category_id, @price, 10, @description, @specs, '[]', @variants, 1, 1)`);
+    for (const [kind, name, brand, variants] of TABLETS) {
+      const sku = 'TB-' + slugify(name).toUpperCase();
+      if (db.prepare('SELECT 1 FROM products WHERE sku = ?').get(sku)) continue;
+      ins.run({
+        name, slug: uniqueSlug('products', name), sku, brand, category_id: kind === 'pro' ? pro : edu,
+        price: Math.min(...variants.map((x) => x.price)),
+        description: `${name} : tablette ${kind === 'pro' ? 'professionnelle' : 'éducative'} neuve. Livraison express à Abidjan, paiement à la livraison ou en plusieurs fois.`,
+        specs: `Marque: ${brand}\nType: Tablette ${kind === 'pro' ? 'professionnelle' : 'éducative'}\nMémoire (RAM + stockage): ${variants.map((x) => x.label).join(' / ')}`,
+        variants: JSON.stringify(variants),
+      });
+      report.tablets_added++;
+    }
+    // Capacités avec prix (le prix affiché devient celui de la plus petite capacité)
+    for (const [sku, variants] of Object.entries(VARIANTS)) {
+      const r = db.prepare('UPDATE products SET variants = ?, price = ?, old_price = NULL WHERE sku = ?').run(JSON.stringify(variants), Math.min(...variants.map((x) => x.price)), sku);
+      report.variants += r.changes;
+    }
+    // « À la une » = bannière animée : sélection de départ (modifiable dans l'admin)
+    db.prepare('UPDATE products SET featured = 0').run();
+    db.prepare(`UPDATE products SET featured = 1 WHERE sku IN ('XB-REDMI-NOTE-17-PRO-5G','XB-REDMI-NOTE-17-PRO-MAX-5G','XB-REDMI-NOTE-17','XB-POCO-F8-PRO','XB-XIAOMI-17','XB-REDMI-PAD-2-PRO-5G')`).run();
+    // Nouvelle adresse (seulement si l'ancienne valeur par défaut n'a pas été modifiée)
+    const setIf = (key, oldV, newV) => db.prepare('UPDATE settings SET value = ? WHERE key = ? AND value = ?').run(newV, key, oldV);
+    setIf('address', 'Abidjan, Cocody Angré 8ème Tranche', 'Abidjan, Treichville – Gare de Bassam, centre commercial Koubessi');
+    setIf('pickup_address', 'Angré 8ème tranche ou Treichville VGE', 'Treichville, gare de Bassam – centre commercial Koubessi');
+    setIf('repair_agencies', 'Abidjan – Treichville VGE | Gare de Bassam, immeuble Redmi\nBouaké – Quartier Commerce | Quartier Commerce, Bouaké',
+      'Abidjan – Treichville | Gare de Bassam, centre commercial Koubessi\nBouaké – Quartier Commerce | Quartier Commerce, Bouaké');
+    // Les RDV déjà pris gardent un nom d'atelier valide
+    db.prepare("UPDATE repairs SET agency = 'Abidjan – Treichville' WHERE agency = 'Abidjan – Treichville VGE'").run();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('catalog_version', '5')").run();
+  })();
+  return report;
+}
+
+module.exports = { db, getSettings, slugify, uniqueSlug, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, migrateCatalogV5, DATA_DIR };

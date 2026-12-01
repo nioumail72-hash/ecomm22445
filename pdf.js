@@ -70,7 +70,7 @@ function buildOrderPdf(o, settings = {}, variant = 'bon') {
     doc.fillColor(INK).font('Helvetica-Bold').fontSize(10).text(statusTxt, L + 12, y + 8);
     const payTxt = o.deposit_required
       ? clean(`Acompte Wave ${fmt(o.deposit_amount)} : ${DEPOSIT[o.deposit_status] || o.deposit_status}${o.wave_ref ? ` (réf. ${o.wave_ref})` : ''}`)
-      : 'Paiement intégral à la livraison';
+      : o.installment ? 'Paiement en plusieurs fois (échéancier à convenir)' : 'Paiement intégral à la livraison';
     doc.fillColor(o.deposit_required ? '#B86E05' : COBALT).font('Helvetica-Bold').fontSize(10).text(payTxt, L + 200, y + 8, { width: R - L - 212, align: 'right' });
 
     // Client & livraison

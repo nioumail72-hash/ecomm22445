@@ -58,15 +58,17 @@
       document.dispatchEvent(new CustomEvent('cart:change'));
     },
     // Une ligne = un produit + une variante (ex. couleur) ; « key » identifie la ligne
-    keyOf: (id, variant) => `${id}|${variant || ''}`,
-    normalize(items) { return items.map((i) => ({ ...i, key: i.key || Cart.keyOf(i.id, i.variant) })); },
-    add(p, qty = 1, variant = '') {
+    keyOf: (id, variant, capacity) => `${id}|${capacity || ''}|${variant || ''}`,
+    normalize(items) { return items.map((i) => ({ ...i, key: i.key || Cart.keyOf(i.id, i.variant, i.capacity) })); },
+    // variant = couleur ; capacity = capacité RAM/ROM (prix propre)
+    add(p, qty = 1, variant = '', capacity = '') {
       const items = Cart.normalize(Cart.read());
-      const key = Cart.keyOf(p.id, variant);
+      const key = Cart.keyOf(p.id, variant, capacity);
+      const cap = capacity && (p.variants || []).find((v) => v.label === capacity);
       const line = items.find((i) => i.key === key);
       const max = Number.isFinite(p.stock) ? p.stock : 999;
       if (line) line.qty = Math.min(line.qty + qty, max);
-      else items.push({ key, id: p.id, variant: variant || '', slug: p.slug, name: p.name, price: p.price, old_price: p.old_price, image: (p.images && p.images[0]) || p.image || '', qty: Math.min(qty, max), stock: p.stock });
+      else items.push({ key, id: p.id, variant: variant || '', capacity: capacity || '', slug: p.slug, name: p.name, price: cap ? cap.price : p.price, old_price: cap ? cap.old_price : p.old_price, image: (p.images && p.images[0]) || p.image || '', qty: Math.min(qty, max), stock: p.stock });
       Cart.write(items);
     },
     setQty(key, qty) {
@@ -77,7 +79,7 @@
       Cart.write(items);
     },
     remove(key) { Cart.write(Cart.normalize(Cart.read()).filter((i) => i.key !== key)); },
-    payload() { return Cart.read().map((i) => ({ id: i.id, qty: i.qty, variant: i.variant || '' })); },
+    payload() { return Cart.read().map((i) => ({ id: i.id, qty: i.qty, variant: i.variant || '', capacity: i.capacity || '' })); },
     clear() { Cart.write([]); },
     count() { return Cart.read().reduce((s, i) => s + i.qty, 0); },
     total() { return Cart.read().reduce((s, i) => s + i.qty * i.price, 0); },
@@ -131,10 +133,21 @@
     setTimeout(leave, 2700);
   };
 
+  // Catégories en arbre : chaque parent suivi de ses sous-catégories
+  FAB.catTree = (cats) => {
+    const out = [];
+    cats.filter((c) => !c.parent_id).forEach((c) => {
+      out.push({ c, child: false });
+      cats.filter((x) => x.parent_id === c.id).forEach((x) => out.push({ c: x, child: true }));
+    });
+    cats.filter((c) => c.parent_id && !cats.some((p) => p.id === c.parent_id)).forEach((c) => out.push({ c, child: false }));
+    return out;
+  };
+
   // ---------- En-tête ----------
   const NAV = [
     { href: '/reparation', label: 'Réparation', icon: 'build', key: 'repair' },
-    { href: '/boutique?featured=1', label: 'Deals du Jour', icon: 'bolt', key: 'deals' },
+    { href: '/boutique?flash=1', label: 'Vente flash', icon: 'bolt', key: 'deals', flashOnly: true },
     { href: '/boutique?is_new=1', label: 'Nouveautés', key: 'new' },
   ];
 
@@ -168,7 +181,7 @@
         <form action="/boutique" class="hidden md:flex flex-1 max-w-2xl h-11 border-2 border-bolt rounded-md overflow-hidden">
           <select name="category" class="bg-ink-50 border-r border-ink-200 px-3 text-sm text-ink-600 outline-none max-w-[170px]">
             <option value="">Toutes catégories</option>
-            ${cats.map((c) => `<option value="${FAB.esc(c.slug)}" ${c.slug === curCat ? 'selected' : ''}>${FAB.esc(c.name)}</option>`).join('')}
+            ${FAB.catTree(cats).map(({ c, child }) => `<option value="${FAB.esc(c.slug)}" ${c.slug === curCat ? 'selected' : ''}>${child ? '— ' : ''}${FAB.esc(c.name)}</option>`).join('')}
           </select>
           <input name="q" value="${FAB.esc(q)}" class="flex-1 px-4 text-sm outline-none min-w-0" placeholder="Rechercher un produit, une marque, une référence…" aria-label="Rechercher">
           <button class="bg-bolt hover:bg-bolt-600 px-5 text-ink" aria-label="Lancer la recherche"><span class="material-symbols-outlined">search</span></button>
@@ -197,14 +210,16 @@
         <div class="relative group shrink-0">
           <button class="flex items-center gap-2 bg-cobalt-800 hover:bg-cobalt-900 h-11 px-4"><span class="material-symbols-outlined text-lg">menu</span><span class="hidden sm:inline">Toutes les catégories</span><span class="material-symbols-outlined text-lg">expand_more</span></button>
           <div class="hidden group-hover:block group-focus-within:block absolute left-0 top-full w-64 bg-white text-ink rounded-b-lg shadow-pop border border-ink-200 py-2 z-50">
-            ${cats.map((c) => `<a href="/boutique?category=${FAB.esc(c.slug)}" class="flex items-center gap-3 px-4 py-2 hover:bg-cobalt-50 hover:text-cobalt text-sm"><span class="material-symbols-outlined text-[20px] text-ink-500">${FAB.esc(c.icon || 'category')}</span>${FAB.esc(c.name)}</a>`).join('')}
+            ${FAB.catTree(cats).map(({ c, child }) => `<a href="/boutique?category=${FAB.esc(c.slug)}" class="flex items-center gap-3 ${child ? 'pl-11 pr-4 py-1.5 text-[13px] text-ink-600' : 'px-4 py-2 text-sm'} hover:bg-cobalt-50 hover:text-cobalt">${child ? '<span class="text-ink-300">└</span>' : `<span class="material-symbols-outlined text-[20px] text-ink-500">${FAB.esc(c.icon || 'category')}</span>`}${FAB.esc(c.name)}</a>`).join('')}
           </div>
         </div>
         <div class="flex items-center overflow-x-auto no-scrollbar flex-1">
-          ${NAV.map((n) => `<a href="${n.href}" class="flex items-center gap-1 px-3 h-11 whitespace-nowrap hover:bg-white/10 ${active === n.key ? 'bg-white/15' : ''}">${n.icon ? `<span class="material-symbols-outlined icon-fill text-bolt text-lg">${n.icon}</span>` : ''}${n.label}</a>`).join('')}
-          ${cats.slice(0, 7).map((c) => `<a href="/boutique?category=${FAB.esc(c.slug)}" class="px-3 h-11 flex items-center whitespace-nowrap hover:bg-white/10 ${curCat === c.slug ? 'bg-white/15' : ''}">${FAB.esc(c.name)}</a>`).join('')}
+          ${NAV.filter((n) => !n.flashOnly || (s.flash && s.flash.live)).map((n) => `<a href="${n.href}" class="flex items-center gap-1 px-3 h-11 whitespace-nowrap hover:bg-white/10 ${active === n.key ? 'bg-white/15' : ''}">${n.icon ? `<span class="material-symbols-outlined icon-fill text-bolt text-lg">${n.icon}</span>` : ''}${n.label}</a>`).join('')}
+          ${cats.filter((c) => !c.parent_id).slice(0, 7).map((c) => `<a href="/boutique?category=${FAB.esc(c.slug)}" class="px-3 h-11 flex items-center whitespace-nowrap hover:bg-white/10 ${curCat === c.slug ? 'bg-white/15' : ''}">${FAB.esc(c.name)}</a>`).join('')}
         </div>
-        <a href="/boutique?promo=1" class="shrink-0 hidden sm:flex items-center gap-1 bg-bolt text-ink font-extrabold px-3 h-8 rounded-md hover:bg-bolt-400"><span class="material-symbols-outlined icon-fill text-lg">bolt</span>FLASH PROMO</a>
+        ${s.flash && s.flash.live
+          ? '<a href="/boutique?flash=1" class="shrink-0 hidden sm:flex items-center gap-1 bg-bolt text-ink font-extrabold px-3 h-8 rounded-md hover:bg-bolt-400 animate-pulse"><span class="material-symbols-outlined icon-fill text-lg">bolt</span>VENTE FLASH</a>'
+          : '<a href="/boutique?promo=1" class="shrink-0 hidden sm:flex items-center gap-1 bg-bolt text-ink font-extrabold px-3 h-8 rounded-md hover:bg-bolt-400"><span class="material-symbols-outlined icon-fill text-lg">sell</span>PROMOS</a>'}
       </div>
     </nav>`;
     FAB.updateCartBadges();
@@ -254,11 +269,12 @@
             <li><a class="hover:text-bolt" href="/aide">Questions fréquentes</a></li>
           </ul></div>
         <div><h4 class="text-white font-extrabold uppercase tracking-wide border-l-4 border-bolt pl-3 mb-4">Catégories</h4>
-          <ul class="space-y-2.5">${cats.slice(0, 7).map((c) => `<li><a class="hover:text-bolt" href="/boutique?category=${FAB.esc(c.slug)}">${FAB.esc(c.name)}</a></li>`).join('')}</ul></div>
+          <ul class="space-y-2.5">${cats.filter((c) => !c.parent_id).slice(0, 8).map((c) => `<li><a class="hover:text-bolt" href="/boutique?category=${FAB.esc(c.slug)}">${FAB.esc(c.name)}</a></li>`).join('')}</ul></div>
         <div><h4 class="text-white font-extrabold uppercase tracking-wide border-l-4 border-bolt pl-3 mb-4">Paiement</h4>
           <div class="grid grid-cols-2 gap-2">
             <div class="bg-white text-ink rounded-md p-3 text-center"><span class="material-symbols-outlined text-cobalt">payments</span><div class="font-extrabold text-xs mt-1">Cash à la livraison</div></div>
             <div class="bg-white text-ink rounded-md p-3 text-center"><span class="material-symbols-outlined text-[#1DC3F0]">water_drop</span><div class="font-extrabold text-xs mt-1">Wave (acompte)</div></div>
+            <a href="/aide#tranches" class="col-span-2 bg-bolt text-ink rounded-md p-3 text-center hover:bg-bolt-400"><span class="material-symbols-outlined">calendar_month</span><div class="font-extrabold text-xs mt-1">Paiement par tranche : ${FAB.esc(s.installment_percent ?? 30)} % d'acompte</div></a>
           </div>
           <div class="mt-4 rounded-lg border border-ink-700 bg-ink-800 p-4">
             <div class="flex items-center gap-2 text-bolt font-bold"><span class="material-symbols-outlined">verified</span>Payez à la réception</div>
@@ -304,9 +320,11 @@
     const d = FAB.discount(p);
     const url = `/produit?slug=${encodeURIComponent(p.slug)}`;
     const out = p.stock <= 0;
+    const caps = p.variants || [];
     return `<article class="product-card bg-white border border-ink-200 rounded-lg overflow-hidden flex flex-col">
       <a href="${url}" class="relative block aspect-square bg-white p-4 overflow-hidden">
         <div class="absolute top-2 left-2 z-10 flex flex-col items-start gap-1">
+          ${p.flash ? '<span class="bg-bolt text-ink text-[10px] font-extrabold px-1.5 py-0.5 rounded-sm flex items-center gap-0.5"><span class="material-symbols-outlined icon-fill text-[12px]">bolt</span>FLASH</span>' : ''}
           ${d ? `<span class="bg-ink text-bolt text-[11px] font-extrabold px-1.5 py-0.5 rounded-sm">-${d}%</span>` : ''}
           ${FAB.badge(p.badge)}
         </div>
@@ -316,10 +334,11 @@
       <div class="p-3 flex flex-col flex-1">
         ${FAB.stars(p.rating || 5)}
         <a href="${url}" class="mt-1.5 text-[14px] font-semibold leading-snug line-clamp-2 min-h-[2.6em] hover:text-cobalt">${FAB.esc(p.name)}</a>
-        ${p.sku ? `<span class="text-[10px] font-bold tracking-wider text-ink-400 mt-1 uppercase truncate">Réf : ${FAB.esc(p.sku)}</span>` : ''}
+        ${caps.length ? `<span class="text-[11px] font-bold text-cobalt mt-1 truncate">${FAB.esc(caps.map((v) => v.label.replace(' Go + ', '/')).join(' · '))}</span>`
+          : p.sku ? `<span class="text-[10px] font-bold tracking-wider text-ink-400 mt-1 uppercase truncate">Réf : ${FAB.esc(p.sku)}</span>` : ''}
         <div class="mt-auto pt-2">
           ${d ? `<div class="text-[12px] text-ink-400 line-through font-medium">${FAB.fmt(p.old_price)}</div>` : '<div class="h-[18px]"></div>'}
-          <div class="text-[17px] font-extrabold text-ink tracking-tight">${FAB.fmt(p.price)}</div>
+          <div class="text-[17px] font-extrabold text-ink tracking-tight">${caps.length > 1 ? '<span class="text-[11px] font-bold text-ink-500 mr-1">Dès</span>' : ''}${FAB.fmt(p.price)}</div>
           <button data-add="${p.id}" ${out ? 'disabled' : ''} class="btn-press mt-2.5 w-full h-9 rounded-md bg-cobalt hover:bg-cobalt-700 disabled:bg-ink-200 disabled:text-ink-400 text-white text-[12px] font-extrabold tracking-wide flex items-center justify-center gap-1.5">
             <span class="material-symbols-outlined text-[18px]">add_shopping_cart</span>${out ? 'INDISPONIBLE' : 'AJOUTER'}</button>
         </div>
@@ -336,7 +355,10 @@
     if (!btn) return;
     const p = FAB.productsById.get(btn.dataset.add);
     if (!p) return;
-    FAB.cart.add(p, 1);
+    const caps = p.variants || [];
+    // Plusieurs capacités : le client choisit sur la fiche produit
+    if (caps.length > 1) { location.href = `/produit?slug=${encodeURIComponent(p.slug)}`; return; }
+    FAB.cart.add(p, 1, '', caps[0] ? caps[0].label : '');
     FAB.toast(`« ${p.name.slice(0, 40)} » ajouté au panier`);
     btn.classList.add('bg-bolt', 'text-ink');
     setTimeout(() => btn.classList.remove('bg-bolt', 'text-ink'), 600);

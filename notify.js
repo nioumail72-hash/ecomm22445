@@ -206,6 +206,7 @@ function orderMessage(o, publicUrl, pdfUrl) {
     o.discount ? `🎟️ Code ${o.promo_code} : -${fmt(o.discount)}` : null,
     `💰 *Total : ${fmt(o.total)}* (${o.items_count} article${o.items_count > 1 ? 's' : ''})`,
     o.deposit_required ? `💧 Acompte Wave : ${fmt(o.deposit_amount)} — ${o.wave_ref ? `réf. ${o.wave_ref} à vérifier` : 'pas encore payé'}` : '💵 Paiement à la livraison',
+    o.installment ? '🗓️ *Paiement en plusieurs fois demandé* — à rappeler pour fixer l’échéancier' : null,
     o.notes ? `📝 ${o.notes}` : null,
     pdfUrl ? `\n📄 Récap PDF : ${pdfUrl}` : null,
     publicUrl ? `${pdfUrl ? '' : '\n'}🔗 Admin : ${publicUrl.replace(/\/$/, '')}/admin/#commande/${o.ref}` : null,

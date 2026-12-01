@@ -35,7 +35,7 @@
             <div class="space-y-2">
               <h3 class="font-bold text-xs tracking-wider text-ink-500 mb-2">OFFRES</h3>
               <label class="flex items-center gap-2"><input type="checkbox" name="promo" value="1" class="accent-cobalt w-4 h-4">En promotion</label>
-              <label class="flex items-center gap-2"><input type="checkbox" name="featured" value="1" class="accent-cobalt w-4 h-4">Deals du jour</label>
+              <label class="flex items-center gap-2"><input type="checkbox" name="flash" value="1" class="accent-cobalt w-4 h-4">Vente flash</label>
               <label class="flex items-center gap-2"><input type="checkbox" name="is_new" value="1" class="accent-cobalt w-4 h-4">Nouveautés</label>
               <label class="flex items-center gap-2"><input type="checkbox" name="instock" value="1" class="accent-cobalt w-4 h-4">En stock uniquement</label>
             </div>
@@ -70,11 +70,11 @@
   (async function () {
     const { esc, api } = FAB;
     const params = new URLSearchParams(location.search);
-    FAB.init(params.get('featured') ? 'deals' : params.get('is_new') ? 'new' : '');
+    FAB.init(params.get('flash') ? 'deals' : params.get('is_new') ? 'new' : '');
 
     const form = document.getElementById('filter-form');
     for (const k of ['min', 'max']) if (params.get(k)) form.elements[k].value = params.get(k);
-    for (const k of ['promo', 'featured', 'is_new', 'instock']) if (params.get(k)) form.elements[k].checked = true;
+    for (const k of ['promo', 'flash', 'is_new', 'instock']) if (params.get(k)) form.elements[k].checked = true;
     document.getElementById('sort').value = params.get('sort') || '';
 
     const filters = document.getElementById('filters');
@@ -91,7 +91,7 @@
       e.preventDefault();
       const ch = {};
       for (const k of ['min', 'max']) ch[k] = form.elements[k].value;
-      for (const k of ['promo', 'featured', 'is_new', 'instock']) ch[k] = form.elements[k].checked ? '1' : '';
+      for (const k of ['promo', 'flash', 'is_new', 'instock']) ch[k] = form.elements[k].checked ? '1' : '';
       go(ch);
     });
     document.getElementById('sort').onchange = (e) => go({ sort: e.target.value });
@@ -100,7 +100,7 @@
     const cur = params.get('category') || '';
     document.getElementById('f-cats').innerHTML =
       `<a href="#" data-cat="" class="flex justify-between px-2 py-1.5 rounded ${!cur ? 'bg-cobalt-50 text-cobalt font-bold' : 'hover:bg-ink-50'}">Toutes</a>` +
-      cats.map((c) => `<a href="#" data-cat="${esc(c.slug)}" class="flex justify-between px-2 py-1.5 rounded ${cur === c.slug ? 'bg-cobalt-50 text-cobalt font-bold' : 'hover:bg-ink-50'}"><span>${esc(c.name)}</span><span class="text-ink-400 text-xs">${c.product_count}</span></a>`).join('');
+      FAB.catTree(cats).map(({ c, child }) => `<a href="#" data-cat="${esc(c.slug)}" class="flex justify-between ${child ? 'pl-6 pr-2 py-1 text-[13px]' : 'px-2 py-1.5'} rounded ${cur === c.slug ? 'bg-cobalt-50 text-cobalt font-bold' : 'hover:bg-ink-50'}"><span>${child ? '└ ' : ''}${esc(c.name)}</span><span class="text-ink-400 text-xs">${c.product_count}</span></a>`).join('');
     document.getElementById('f-cats').addEventListener('click', (e) => {
       const a = e.target.closest('[data-cat]'); if (!a) return; e.preventDefault(); go({ category: a.dataset.cat });
     });
@@ -108,7 +108,8 @@
     let title = 'Tous nos produits';
     const cat = cats.find((c) => c.slug === cur);
     if (cat) title = cat.name;
-    else if (params.get('featured')) title = 'Deals du Jour';
+    else if (params.get('flash')) title = 'Vente flash';
+    else if (params.get('featured')) title = 'À la une';
     else if (params.get('is_new')) title = 'Nouveautés';
     else if (params.get('promo')) title = 'Flash Promo';
     if (params.get('q')) title = `Résultats pour « ${params.get('q')} »`;
@@ -119,7 +120,7 @@
     const grid = document.getElementById('grid');
     grid.innerHTML = FAB.skeletonCards(8);
     const q = new URLSearchParams();
-    for (const k of ['category', 'q', 'min', 'max', 'promo', 'featured', 'is_new', 'instock', 'sort']) if (params.get(k)) q.set(k, params.get(k));
+    for (const k of ['category', 'q', 'min', 'max', 'promo', 'flash', 'featured', 'is_new', 'instock', 'sort']) if (params.get(k)) q.set(k, params.get(k));
     q.set('limit', '200');
     try {
       const list = await api('/api/products?' + q.toString());

@@ -4,7 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
-const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, DATA_DIR } = require('./db');
+const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, migrateCatalogV5, DATA_DIR } = require('./db');
 const notify = require('./notify');
 const { buildOrderPdf, buildRepairPdf } = require('./pdf');
 
@@ -33,6 +33,8 @@ const v3 = migrateCatalogV3();
 if (v3) console.log(`✓ Catalogue Xiaomi importé : ${v3.added} produit(s) ajouté(s), ${v3.skipped} déjà présent(s)`);
 const v4 = migrateCatalogV4();
 if (v4) console.log(`✓ Produits Apple importés (masqués, photos à ajouter) : ${v4.added} ajouté(s), ${v4.skipped} déjà présent(s)`);
+const v5 = migrateCatalogV5();
+if (v5) console.log(`✓ Catalogue v5 : ${v5.removed} référence(s) retirée(s), ${v5.tablets_added} tablette(s) ajoutée(s), ${v5.variants} produit(s) avec capacités`);
 if (migrated) console.log(`✓ Catalogue v2 : ${migrated.products_removed} produit(s) de démo retiré(s), ${migrated.categories_removed} ancienne(s) catégorie(s) supprimée(s), ${migrated.categories_added} ajoutée(s)`);
 
 const app = express();
@@ -54,11 +56,35 @@ function toInt(v, def = 0) {
 function str(v, max = 500) {
   return v == null ? '' : String(v).trim().slice(0, max);
 }
-function parseProduct(row) {
+// ---------- Vente flash ----------
+// Dates « AAAA-MM-JJTHH:MM » en heure d'Abidjan (= UTC)
+function flashState() {
+  const s = getSettings();
+  const now = new Date().toISOString().slice(0, 16);
+  const live = s.flash_active === '1' && !!s.flash_end && now < s.flash_end && (!s.flash_start || s.flash_start <= now);
+  const items = new Map(db.prepare('SELECT product_id, flash_price FROM flash_items').all().map((r) => [r.product_id, r.flash_price]));
+  return { live, title: s.flash_title || 'Vente flash', start: s.flash_start || '', end: s.flash_end || '', items };
+}
+
+// flash : état de la vente flash à appliquer (prix public) ; absent pour l'admin (prix catalogue)
+function parseProduct(row, flash) {
   if (!row) return row;
   let images = [];
+  let variants = [];
   try { images = JSON.parse(row.images || '[]'); } catch { images = []; }
-  return { ...row, images, featured: !!row.featured, is_new: !!row.is_new, active: !!row.active };
+  try { variants = JSON.parse(row.variants || '[]'); } catch { variants = []; }
+  const out = { ...row, images, variants, featured: !!row.featured, is_new: !!row.is_new, active: !!row.active, flash: false };
+  if (flash && flash.live && flash.items.has(row.id)) {
+    const fp = flash.items.get(row.id);
+    const delta = row.price - fp;
+    if (delta > 0) {
+      out.old_price = Math.max(row.old_price || 0, row.price);
+      out.price = fp;
+      out.variants = variants.map((v) => ({ ...v, old_price: Math.max(v.old_price || 0, v.price), price: Math.max(0, v.price - delta) }));
+      out.flash = true;
+    }
+  }
+  return out;
 }
 function publicSettings() {
   const s = getSettings();
@@ -75,6 +101,8 @@ function publicSettings() {
     wave_link: s.wave_link,
     wave_name: s.wave_name,
     pickup_address: s.pickup_address,
+    installment_percent: toInt(s.installment_percent, 30),
+    flash: (() => { const f = flashState(); return { live: f.live, title: f.title, end: f.end, count: f.live ? f.items.size : 0 }; })(),
     banner_image: s.banner_image,
     // Seuls les modes activés dans les réglages sont proposés (Abidjan toujours actif)
     delivery: Object.fromEntries(Object.entries({
@@ -379,7 +407,9 @@ app.get('/api/repairs/:ref', (req, res) => {
 app.get('/api/settings', (req, res) => res.json(publicSettings()));
 
 app.get('/api/categories', (req, res) => {
-  const rows = db.prepare(`SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.active = 1) AS product_count
+  // product_count d'une catégorie parente inclut ses sous-catégories
+  const rows = db.prepare(`SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.active = 1 AND (p.category_id = c.id
+      OR p.category_id IN (SELECT id FROM categories s WHERE s.parent_id = c.id))) AS product_count
     FROM categories c ORDER BY c.position, c.name`).all();
   res.json(rows);
 });
@@ -387,7 +417,15 @@ app.get('/api/categories', (req, res) => {
 app.get('/api/products', (req, res) => {
   const where = ['p.active = 1'];
   const params = {};
-  if (req.query.category) { where.push('c.slug = @category'); params.category = str(req.query.category, 80); }
+  if (req.query.category) {
+    where.push('(c.slug = @category OR c.parent_id = (SELECT id FROM categories WHERE slug = @category))');
+    params.category = str(req.query.category, 80);
+  }
+  const flash = flashState();
+  if (req.query.flash) {
+    if (!flash.live) return res.json([]);
+    where.push('p.id IN (SELECT product_id FROM flash_items)');
+  }
   if (req.query.q) {
     where.push('(p.name LIKE @q OR p.brand LIKE @q OR p.sku LIKE @q OR p.description LIKE @q)');
     params.q = `%${str(req.query.q, 100)}%`;
@@ -411,7 +449,7 @@ app.get('/api/products', (req, res) => {
   const rows = db.prepare(`SELECT p.*, c.name AS category_name, c.slug AS category_slug
     FROM products p LEFT JOIN categories c ON c.id = p.category_id
     WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ${limit}`).all(params);
-  res.json(rows.map(parseProduct));
+  res.json(rows.map((r) => parseProduct(r, flash)));
 });
 
 app.get('/api/products/:idOrSlug', (req, res) => {
@@ -420,9 +458,10 @@ app.get('/api/products/:idOrSlug', (req, res) => {
     FROM products p LEFT JOIN categories c ON c.id = p.category_id
     WHERE (p.id = ? OR p.slug = ?) AND p.active = 1`).get(toInt(key, -1), key);
   if (!row) return res.status(404).json({ error: 'Produit introuvable' });
-  const related = db.prepare(`SELECT * FROM products WHERE active = 1 AND category_id IS ? AND id != ? ORDER BY RANDOM() LIMIT 6`)
-    .all(row.category_id, row.id).map(parseProduct);
-  res.json({ ...parseProduct(row), related });
+  const flash = flashState();
+  const related = db.prepare(`SELECT * FROM products WHERE active = 1 AND category_id IS ? AND id != ? ORDER BY (stock > 0) DESC, RANDOM() LIMIT 6`)
+    .all(row.category_id, row.id).map((r) => parseProduct(r, flash));
+  res.json({ ...parseProduct(row, flash), related });
 });
 
 // Validation d'un panier (prix réels côté serveur)
@@ -438,11 +477,21 @@ function priceCart(items) {
   const get = db.prepare('SELECT * FROM products WHERE id = ? AND active = 1');
   const lines = [];
   const perProduct = new Map(); // quantité totale par produit (toutes couleurs confondues)
+  const flash = flashState();
   for (const it of items) {
     const qty = toInt(it.qty);
     if (qty < 1 || qty > 999) throw new Error('Quantité invalide.');
-    const p = get.get(toInt(it.id));
-    if (!p) throw new Error('Un produit de votre panier n\'est plus disponible.');
+    const raw = get.get(toInt(it.id));
+    if (!raw) throw new Error('Un produit de votre panier n\'est plus disponible.');
+    const p = parseProduct(raw, flash); // prix effectif (vente flash comprise)
+    // Capacité RAM/ROM : obligatoire si le produit en propose plusieurs
+    let capacity = str(it.capacity, 60);
+    let unitPrice = p.price;
+    if (p.variants.length) {
+      const v = p.variants.find((x) => x.label.toLowerCase() === capacity.toLowerCase()) || (p.variants.length === 1 && !capacity ? p.variants[0] : null);
+      if (!v) throw new Error(capacity ? `Capacité « ${capacity} » indisponible pour « ${p.name} ».` : `Choisissez la capacité de « ${p.name} ».`);
+      capacity = v.label; unitPrice = v.price;
+    } else capacity = '';
     const colors = colorsOf(p);
     let variant = str(it.variant, 80);
     if (variant && !colors.some((c) => c.toLowerCase() === variant.toLowerCase())) throw new Error(`Couleur « ${variant} » indisponible pour « ${p.name} ».`);
@@ -450,8 +499,8 @@ function priceCart(items) {
     const total = (perProduct.get(p.id) || 0) + qty;
     perProduct.set(p.id, total);
     if (p.stock < total) throw new Error(`Stock insuffisant pour « ${p.name} » (reste ${p.stock}).`);
-    const images = JSON.parse(p.images || '[]');
-    lines.push({ product_id: p.id, variant: variant || '', name: variant ? `${p.name} — ${variant}` : p.name, sku: p.sku, image: images[0] || null, price: p.price, qty });
+    const label = [p.name + (capacity ? ` ${capacity}` : ''), variant].filter(Boolean).join(' — ');
+    lines.push({ product_id: p.id, variant: variant || '', capacity, name: label, sku: p.sku, image: p.images[0] || null, price: unitPrice, qty });
   }
   const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
   const itemsCount = lines.reduce((s, l) => s + l.qty, 0);
@@ -517,10 +566,10 @@ app.post('/api/orders', (req, res) => {
       let ref;
       do { ref = makeRef(); } while (db.prepare('SELECT 1 FROM orders WHERE ref = ?').get(ref));
       const info = db.prepare(`INSERT INTO orders (ref, customer_name, phone, city, address, notes, delivery_mode, delivery_fee,
-        subtotal, total, items_count, deposit_required, deposit_amount, wave_ref, wave_phone, deposit_status, status, promo_code, discount)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(ref, customer.name, customer.phone, customer.city, customer.address,
+        subtotal, total, items_count, deposit_required, deposit_amount, wave_ref, wave_phone, deposit_status, status, promo_code, discount, installment)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(ref, customer.name, customer.phone, customer.city, customer.address,
         customer.notes, mode, fee, subtotal, total, itemsCount, deposit.required ? 1 : 0, deposit.amount, waveRef, wavePhone, depositStatus, status,
-        promo ? promo.code : null, discount);
+        promo ? promo.code : null, discount, b.installment ? 1 : 0);
       if (promo) db.prepare('UPDATE promo_codes SET used_count = used_count + 1 WHERE id = ?').run(promo.id);
       const insItem = db.prepare('INSERT INTO order_items (order_id, product_id, name, sku, image, price, qty) VALUES (?,?,?,?,?,?,?)');
       const decStock = db.prepare('UPDATE products SET stock = stock - ? WHERE id = ?');
@@ -610,10 +659,40 @@ admin.get('/products', (req, res) => {
   res.json(rows.map(parseProduct));
 });
 
+// Capacités RAM/ROM : tableau [{label, price, old_price}] ou texte « 6/128=143000 | 8/256=163000 »
+function capLabel(l) {
+  const m = /^\s*(\d+)\s*(?:go|gb)?\s*[/+]\s*(\d+)\s*(?:go|gb|to|tb)?\s*$/i.exec(l);
+  if (!m) return str(l, 60);
+  const rom = Number(m[2]);
+  return `${m[1]} Go + ${rom >= 1024 && rom % 1024 === 0 ? rom / 1024 + ' To' : rom + ' Go'}`;
+}
+function parseVariants(input) {
+  let list = [];
+  if (Array.isArray(input)) list = input;
+  else if (typeof input === 'string' && input.trim()) {
+    list = input.split(/[|\n;]/).map((part) => {
+      const [label, price, old] = part.split('=').map((x) => (x || '').trim());
+      return { label, price, old_price: old };
+    });
+  }
+  const out = [];
+  for (const v of list) {
+    const label = capLabel(String(v.label || ''));
+    const price = parseInt(String(v.price ?? '').replace(/[^\d]/g, ''), 10);
+    if (!label || !Number.isFinite(price) || price <= 0) continue;
+    const old = parseInt(String(v.old_price ?? '').replace(/[^\d]/g, ''), 10);
+    if (out.some((x) => x.label.toLowerCase() === label.toLowerCase())) continue;
+    out.push(Number.isFinite(old) && old > price ? { label, price, old_price: old } : { label, price });
+  }
+  return out.slice(0, 12);
+}
+
 function productFromBody(b, existingId) {
   const name = str(b.name, 200);
   if (!name) throw new Error('Le nom du produit est obligatoire.');
-  const price = toInt(b.price, -1);
+  const variants = parseVariants(b.variants);
+  // Avec des capacités, le prix affiché (« dès ») est celui de la moins chère
+  const price = variants.length ? Math.min(...variants.map((v) => v.price)) : toInt(b.price, -1);
   if (price < 0) throw new Error('Prix invalide.');
   const oldPrice = b.old_price === '' || b.old_price == null ? null : toInt(b.old_price, 0) || null;
   let images = Array.isArray(b.images) ? b.images : [];
@@ -633,6 +712,7 @@ function productFromBody(b, existingId) {
     description: str(b.description, 5000),
     specs: str(b.specs, 5000),
     images: JSON.stringify(images),
+    variants: JSON.stringify(variants),
     featured: b.featured ? 1 : 0,
     is_new: b.is_new ? 1 : 0,
     active: b.active === false ? 0 : 1,
@@ -642,8 +722,8 @@ function productFromBody(b, existingId) {
 admin.post('/products', (req, res) => {
   try {
     const p = productFromBody(req.body);
-    const info = db.prepare(`INSERT INTO products (name, slug, sku, brand, category_id, price, old_price, stock, badge, description, specs, images, featured, is_new, active)
-      VALUES (@name, @slug, @sku, @brand, @category_id, @price, @old_price, @stock, @badge, @description, @specs, @images, @featured, @is_new, @active)`).run(p);
+    const info = db.prepare(`INSERT INTO products (name, slug, sku, brand, category_id, price, old_price, stock, badge, description, specs, images, variants, featured, is_new, active)
+      VALUES (@name, @slug, @sku, @brand, @category_id, @price, @old_price, @stock, @badge, @description, @specs, @images, @variants, @featured, @is_new, @active)`).run(p);
     res.status(201).json({ id: info.lastInsertRowid });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
@@ -654,7 +734,7 @@ admin.put('/products/:id', (req, res) => {
     if (!db.prepare('SELECT 1 FROM products WHERE id = ?').get(id)) return res.status(404).json({ error: 'Produit introuvable' });
     const p = productFromBody(req.body, id);
     db.prepare(`UPDATE products SET name=@name, slug=@slug, sku=@sku, brand=@brand, category_id=@category_id, price=@price, old_price=@old_price,
-      stock=@stock, badge=@badge, description=@description, specs=@specs, images=@images, featured=@featured, is_new=@is_new, active=@active,
+      stock=@stock, badge=@badge, description=@description, specs=@specs, images=@images, variants=@variants, featured=@featured, is_new=@is_new, active=@active,
       updated_at=datetime('now') WHERE id=@id`).run({ ...p, id });
     res.json({ ok: true });
   } catch (e) { res.status(400).json({ error: e.message }); }
@@ -675,10 +755,10 @@ admin.post('/import', (req, res) => {
   const findCat = db.prepare('SELECT id FROM categories WHERE lower(name) = lower(?) OR slug = ?');
   const insCat = db.prepare('INSERT INTO categories (name, slug, icon, position) VALUES (?, ?, ?, (SELECT COALESCE(MAX(position),0)+1 FROM categories))');
   const bySku = db.prepare('SELECT id FROM products WHERE sku = ? COLLATE NOCASE');
-  const ins = db.prepare(`INSERT INTO products (name, slug, sku, brand, category_id, price, old_price, stock, badge, description, specs, images, featured, is_new, active)
-    VALUES (@name, @slug, @sku, @brand, @category_id, @price, @old_price, @stock, @badge, @description, @specs, @images, @featured, @is_new, @active)`);
+  const ins = db.prepare(`INSERT INTO products (name, slug, sku, brand, category_id, price, old_price, stock, badge, description, specs, images, variants, featured, is_new, active)
+    VALUES (@name, @slug, @sku, @brand, @category_id, @price, @old_price, @stock, @badge, @description, @specs, @images, @variants, @featured, @is_new, @active)`);
   const upd = db.prepare(`UPDATE products SET name=@name, slug=@slug, sku=@sku, brand=@brand, category_id=@category_id, price=@price, old_price=@old_price,
-    stock=@stock, badge=@badge, description=@description, specs=@specs, images=@images, featured=@featured, is_new=@is_new, active=@active, updated_at=datetime('now') WHERE id=@id`);
+    stock=@stock, badge=@badge, description=@description, specs=@specs, images=@images, variants=@variants, featured=@featured, is_new=@is_new, active=@active, updated_at=datetime('now') WHERE id=@id`);
   try {
     db.transaction(() => {
       if (replace) report.deleted = db.prepare('DELETE FROM products').run().changes;
@@ -687,7 +767,9 @@ admin.post('/import', (req, res) => {
         try {
           const name = str(r.name, 200);
           if (!name) throw new Error('nom manquant');
-          const base = money(r.price);
+          // Capacités : « 6/128=143000 | 8/256=163000 » (prix fournisseur, la majoration s'applique aussi)
+          const capVariants = parseVariants(r.variants || '').map((v) => ({ ...v, price: v.price + markup, ...(v.old_price ? { old_price: v.old_price + markup } : {}) }));
+          const base = capVariants.length ? Math.min(...capVariants.map((v) => v.price)) - markup : money(r.price);
           if (base == null) throw new Error('prix manquant ou invalide');
           const oldBase = money(r.old_price);
           let categoryId = null;
@@ -710,6 +792,7 @@ admin.post('/import', (req, res) => {
             description: str(r.description, 5000),
             specs: str(String(r.specs || '').split('|').map((x) => x.trim()).filter(Boolean).join('\n'), 5000),
             images: JSON.stringify(images),
+            variants: JSON.stringify(capVariants),
             featured: yes(r.featured) ? 1 : 0, is_new: yes(r.is_new) ? 1 : 0,
             active: r.active === undefined || r.active === '' ? 1 : yes(r.active) ? 1 : 0,
           };
@@ -728,6 +811,8 @@ admin.post('/import', (req, res) => {
               description: has('description') ? row.description : cur.description,
               specs: has('specs') ? row.specs : cur.specs,
               images: has('images') ? row.images : cur.images,
+              variants: has('variants') ? row.variants : cur.variants,
+              price: has('variants') || has('price') ? row.price : cur.price,
               featured: has('featured') ? row.featured : cur.featured,
               is_new: has('is_new') ? row.is_new : cur.is_new,
               active: has('active') ? row.active : cur.active,
@@ -766,16 +851,19 @@ admin.post('/categories', (req, res) => {
   const name = str(req.body.name, 80);
   if (!name) return res.status(400).json({ error: 'Nom requis' });
   const pos = db.prepare('SELECT COALESCE(MAX(position),0)+1 AS n FROM categories').get().n;
-  const info = db.prepare('INSERT INTO categories (name, slug, icon, image, position) VALUES (?,?,?,?,?)')
-    .run(name, uniqueSlug('categories', name), str(req.body.icon, 40) || 'category', str(req.body.image, 1000) || null, pos);
+  const parent = req.body.parent_id ? toInt(req.body.parent_id) : null;
+  const info = db.prepare('INSERT INTO categories (name, slug, icon, image, position, parent_id) VALUES (?,?,?,?,?,?)')
+    .run(name, uniqueSlug('categories', name), str(req.body.icon, 40) || 'category', str(req.body.image, 1000) || null, pos, parent);
   res.status(201).json({ id: info.lastInsertRowid });
 });
 admin.put('/categories/:id', (req, res) => {
   const id = toInt(req.params.id);
   const name = str(req.body.name, 80);
   if (!name) return res.status(400).json({ error: 'Nom requis' });
-  db.prepare('UPDATE categories SET name = ?, icon = ?, image = ? WHERE id = ?')
-    .run(name, str(req.body.icon, 40) || 'category', str(req.body.image, 1000) || null, id);
+  let parent = req.body.parent_id ? toInt(req.body.parent_id) : null;
+  if (parent === id || (parent && db.prepare('SELECT parent_id FROM categories WHERE id = ?').get(parent)?.parent_id)) parent = null; // un seul niveau
+  db.prepare('UPDATE categories SET name = ?, icon = ?, image = ?, parent_id = ? WHERE id = ?')
+    .run(name, str(req.body.icon, 40) || 'category', str(req.body.image, 1000) || null, parent, id);
   res.json({ ok: true });
 });
 admin.delete('/categories/:id', (req, res) => {
@@ -947,13 +1035,50 @@ admin.post('/repairs/:ref/notify', async (req, res) => {
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
 
+// Vente flash : réglages + produits et prix flash
+admin.get('/flash', (req, res) => {
+  const f = flashState();
+  const items = db.prepare(`SELECT f.product_id, f.flash_price, p.name, p.price, p.stock, p.images, p.active FROM flash_items f
+    JOIN products p ON p.id = f.product_id ORDER BY p.name`).all().map((r) => ({ ...r, images: JSON.parse(r.images || '[]') }));
+  const s = getSettings();
+  res.json({ active: s.flash_active === '1', live: f.live, title: f.title, start: f.start, end: f.end, items, now: new Date().toISOString().slice(0, 16) });
+});
+admin.put('/flash', (req, res) => {
+  const b = req.body || {};
+  const dt = (v) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(str(v, 16)) ? str(v, 16) : '');
+  const start = dt(b.start), end = dt(b.end);
+  if (b.active && !end) return res.status(400).json({ error: 'Indiquez la date de fin de la vente flash.' });
+  if (start && end && end <= start) return res.status(400).json({ error: 'La fin doit être après le début.' });
+  const items = (Array.isArray(b.items) ? b.items : []).slice(0, 60);
+  const get = db.prepare('SELECT id, name, price FROM products WHERE id = ?');
+  const clean = [];
+  for (const it of items) {
+    const p = get.get(toInt(it.product_id));
+    if (!p) continue;
+    const fp = toInt(it.flash_price, 0);
+    if (fp <= 0 || fp >= p.price) return res.status(400).json({ error: `Prix flash invalide pour « ${p.name} » : il doit être inférieur au prix normal (${p.price.toLocaleString('fr-FR')} CFA).` });
+    clean.push([p.id, fp]);
+  }
+  const up = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+  db.transaction(() => {
+    up.run('flash_active', b.active ? '1' : '0');
+    up.run('flash_title', str(b.title, 80) || 'Vente flash de la semaine');
+    up.run('flash_start', start);
+    up.run('flash_end', end);
+    db.prepare('DELETE FROM flash_items').run();
+    const ins = db.prepare('INSERT INTO flash_items (product_id, flash_price) VALUES (?, ?)');
+    for (const [id, fp] of clean) ins.run(id, fp);
+  })();
+  res.json({ ok: true, live: flashState().live });
+});
+
 admin.get('/settings', (req, res) => {
   const { secret_key, ...s } = getSettings();
   res.json(s);
 });
 admin.put('/settings', (req, res) => {
   const allowed = ['store_name', 'announcement', 'phone', 'whatsapp', 'email', 'address', 'deposit_threshold', 'deposit_percent',
-    'wave_number', 'wave_link', 'wave_name', 'fee_abidjan', 'fee_interieur', 'fee_retrait', 'pickup_address', 'banner_image', 'enable_retrait', 'enable_interieur',
+    'wave_number', 'wave_link', 'wave_name', 'fee_abidjan', 'fee_interieur', 'fee_retrait', 'pickup_address', 'banner_image', 'enable_retrait', 'enable_interieur', 'installment_percent',
     'repair_agencies', 'repair_days', 'repair_open', 'repair_close', 'repair_slot_minutes', 'repair_slot_capacity', 'repair_days_ahead'];
   const up = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
   db.transaction(() => {
