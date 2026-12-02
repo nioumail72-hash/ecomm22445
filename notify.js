@@ -182,7 +182,10 @@ async function sendDirect(phone, text) {
   const raw = await res.text();
   let body = {};
   try { body = JSON.parse(raw); } catch { /* */ }
-  if (!res.ok || !body.idMessage) throw new Error(`Green-API (HTTP ${res.status}) : ${(body.message || raw || '').toString().slice(0, 160)}`);
+  if (!res.ok || !body.idMessage) {
+    if (res.status === 466) throw new Error('Green-API : quota du forfait gratuit atteint (nombre de contacts limité). Passez à un forfait payant, ou utilisez « Mot de passe provisoire » pour transmettre l’accès depuis votre WhatsApp.');
+    throw new Error(`Green-API (HTTP ${res.status}) : ${(body.message || raw || '').toString().slice(0, 160)}`);
+  }
   return true;
 }
 

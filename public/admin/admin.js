@@ -807,6 +807,7 @@
             <td class="px-4 py-3 text-xs text-ink-500">${u.last_login_at ? date(u.last_login_at) : 'Jamais'}</td>
             <td class="px-4 py-3 text-right whitespace-nowrap">
               <button data-invite="${u.id}" class="material-symbols-outlined text-ink-400 hover:text-[#22C55E] p-1" title="Envoyer l'invitation WhatsApp">send</button>
+              <button data-temp="${u.id}" class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1" title="Mot de passe provisoire (à envoyer depuis votre WhatsApp)">key</button>
               <button data-reset="${u.id}" class="material-symbols-outlined text-ink-400 hover:text-bolt-700 p-1" title="Réinitialiser le mot de passe">lock_reset</button>
               <button data-toggle="${u.id}" data-active="${u.active}" class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1" title="${u.active ? 'Désactiver' : 'Réactiver'}">${u.active ? 'person_off' : 'person_check'}</button>
               <button data-del="${u.id}" class="material-symbols-outlined text-ink-400 hover:text-red-600 p-1" title="Supprimer">delete</button>
@@ -826,7 +827,35 @@
           <p class="text-xs text-ink-500">À sa première connexion, la personne reçoit un code sur WhatsApp puis crée son mot de passe. Chaque connexion vous est signalée par WhatsApp.</p>
         </form>`)}
       </div>`;
-    const act = async (fn, okMsg) => { try { await fn(); toast(okMsg); viewUsers(); } catch (e) { toast(e.message, 'err'); } };
+    // Secours : mot de passe provisoire envoyé depuis le WhatsApp de l'admin (sans Green-API)
+    const tempAccess = async (id, why = '') => {
+      try {
+        const r = await call(`/api/admin/users/${id}/temp-password`, { method: 'POST' });
+        const wa = `https://wa.me/${r.phone}?text=${encodeURIComponent(r.message)}`;
+        const box = document.createElement('div');
+        box.className = 'fixed inset-0 z-[80] bg-black/50 grid place-items-center p-4';
+        box.innerHTML = `<div class="bg-white rounded-xl max-w-md w-full p-5 space-y-4 shadow-xl">
+          <h3 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">key</span>Accès prêt à envoyer</h3>
+          ${why ? `<p class="text-xs rounded-lg bg-red-50 text-red-700 p-3">${esc(why)}</p>` : ''}
+          <p class="text-sm text-ink-600">Mot de passe provisoire (la personne devra le changer à sa première connexion) :</p>
+          <div class="text-2xl font-mono font-extrabold tracking-wider text-center bg-ink-50 rounded-lg py-3 select-all">${esc(r.password)}</div>
+          <a href="${wa}" target="_blank" rel="noopener" class="flex items-center justify-center gap-2 h-11 rounded-md bg-[#22C55E] text-white font-extrabold"><span class="material-symbols-outlined">send</span>Envoyer depuis mon WhatsApp</a>
+          <button data-copy class="w-full h-10 rounded-md border border-ink-200 font-bold text-sm">Copier le message</button>
+          <button data-close class="w-full text-sm text-ink-500">Fermer</button>
+        </div>`;
+        document.body.appendChild(box);
+        box.querySelector('[data-copy]').onclick = async () => { try { await navigator.clipboard.writeText(r.message); toast('Message copié ✓'); } catch { toast('Copie impossible', 'err'); } };
+        box.querySelector('[data-close]').onclick = () => { box.remove(); viewUsers(); };
+      } catch (e) { toast(e.message, 'err'); }
+    };
+    const invite = async (id) => {
+      try { await call(`/api/admin/users/${id}/invite`, { method: 'POST' }); return true; }
+      catch (e) {
+        if (e.data && e.data.fallback && confirm(`${e.message}\n\nCréer un mot de passe provisoire et l'envoyer depuis votre propre WhatsApp ?`)) { await tempAccess(id, e.message); return null; }
+        throw e;
+      }
+    };
+    const act = async (fn, okMsg) => { try { await fn(); toast(okMsg); viewUsers(); } catch (e) { if (!e.silent) toast(e.message, 'err'); } };
     $('#u-form').elements.role.addEventListener('change', (e) => $('#u-tech').classList.toggle('hidden', e.target.value !== 'reparateur'));
     page.querySelectorAll('[data-agency]').forEach((s2) => s2.addEventListener('change', () => act(() => call(`/api/admin/users/${s2.dataset.agency}`, { method: 'PUT', body: { agency: s2.value } }), 'Atelier mis à jour')));
     page.querySelectorAll('[data-notify]').forEach((c) => c.addEventListener('change', () => act(() => call(`/api/admin/users/${c.dataset.notify}`, { method: 'PUT', body: { notify: c.checked } }), c.checked ? 'Alertes activées' : 'Alertes désactivées')));
@@ -835,11 +864,12 @@
       const f = e.target.elements;
       act(async () => {
         const r = await call('/api/admin/users', { method: 'POST', body: { name: f.name.value, phone: f.phone.value, role: f.role.value, agency: f.agency.value, notify: f.notify.checked } });
-        if (f.invite.checked) await call(`/api/admin/users/${r.id}/invite`, { method: 'POST' });
+        if (f.invite.checked && (await invite(r.id)) === null) throw Object.assign(new Error(''), { silent: true });
       }, f.invite.checked ? 'Accès créé et invitation envoyée ✓' : 'Accès créé ✓');
     });
     page.querySelectorAll('[data-role]').forEach((s2) => s2.addEventListener('change', () => act(() => call(`/api/admin/users/${s2.dataset.role}`, { method: 'PUT', body: { role: s2.value } }), 'Rôle mis à jour')));
-    page.querySelectorAll('[data-invite]').forEach((b) => b.addEventListener('click', () => act(() => call(`/api/admin/users/${b.dataset.invite}/invite`, { method: 'POST' }), 'Invitation envoyée sur WhatsApp ✓')));
+    page.querySelectorAll('[data-invite]').forEach((b) => b.addEventListener('click', async () => { try { if (await invite(b.dataset.invite)) { toast('Invitation envoyée sur WhatsApp ✓'); viewUsers(); } } catch (e) { toast(e.message, 'err'); } }));
+    page.querySelectorAll('[data-temp]').forEach((b) => b.addEventListener('click', () => confirm('Créer un mot de passe provisoire ? L’ancien mot de passe ne fonctionnera plus.') && tempAccess(b.dataset.temp)));
     page.querySelectorAll('[data-reset]').forEach((b) => b.addEventListener('click', () => confirm('Réinitialiser ce mot de passe ? La personne sera déconnectée et devra se reconnecter avec un code WhatsApp.') && act(() => call(`/api/admin/users/${b.dataset.reset}/reset`, { method: 'POST' }), 'Mot de passe réinitialisé')));
     page.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('click', () => act(() => call(`/api/admin/users/${b.dataset.toggle}`, { method: 'PUT', body: { active: b.dataset.active !== '1' } }), b.dataset.active === '1' ? 'Accès désactivé' : 'Accès réactivé')));
     page.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => confirm('Supprimer définitivement cet accès ?') && act(() => call(`/api/admin/users/${b.dataset.del}`, { method: 'DELETE' }), 'Accès supprimé')));

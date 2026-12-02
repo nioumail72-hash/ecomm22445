@@ -836,17 +836,32 @@ admin.delete('/users/:id', requireSuper, (req, res) => {
   res.json({ ok: true });
 });
 // Invitation WhatsApp : lien vers l'admin + marche à suivre
+function inviteText(u, link, tempPwd) {
+  const intro = u.role === 'reparateur'
+    ? `👋 Bonjour ${u.name}, votre accès *réparateur* à *${getSettings().store_name}* est prêt. Vous recevrez sur WhatsApp les nouvelles demandes de réparation${u.agency ? ` (${u.agency})` : ''} avec leur fiche PDF.`
+    : `👋 Bonjour ${u.name}, votre accès à l'administration de *${getSettings().store_name}* est prêt.`;
+  const steps = tempPwd
+    ? `1. Ouvrez : ${link}\n2. Numéro : ${u.phone.startsWith('225') ? u.phone.slice(3) : '+' + u.phone}\n3. Mot de passe provisoire : *${tempPwd}*\n4. Créez ensuite votre propre mot de passe.`
+    : `1. Ouvrez : ${link}\n2. Cliquez sur « Première connexion », saisissez ce numéro\n3. Entrez le code reçu ici sur WhatsApp, puis créez votre mot de passe.`;
+  return `${intro}\n\n${steps}\n\nGardez ce lien pour vous.`;
+}
+const linkFor = (req, u) => `${baseUrlOf(req)}${u.role === 'reparateur' ? REPAIR_PATH : ADMIN_PATH}/`;
 admin.post('/users/:id/invite', requireSuper, async (req, res) => {
   const u = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(toInt(req.params.id));
   if (!u) return res.status(404).json({ error: 'Utilisateur introuvable.' });
-  const link = `${baseUrlOf(req)}${u.role === 'reparateur' ? REPAIR_PATH : ADMIN_PATH}/`;
   try {
-    const intro = u.role === 'reparateur'
-      ? `👋 Bonjour ${u.name}, votre accès *réparateur* à *${getSettings().store_name}* est prêt. Vous recevrez ici les nouvelles demandes de réparation${u.agency ? ` (${u.agency})` : ''} avec leur fiche PDF.`
-      : `👋 Bonjour ${u.name}, votre accès à l'administration de *${getSettings().store_name}* est prêt.`;
-    await notify.sendDirect(u.phone, `${intro}\n\n1. Ouvrez : ${link}\n2. Cliquez sur « Première connexion », saisissez ce numéro\n3. Entrez le code reçu ici sur WhatsApp, puis créez votre mot de passe.\n\nGardez ce lien pour vous.`);
+    await notify.sendDirect(u.phone, inviteText(u, linkFor(req, u)));
     res.json({ ok: true });
-  } catch (e) { res.status(502).json({ error: e.message }); }
+  } catch (e) { res.status(502).json({ error: e.message, fallback: true }); }
+});
+// Secours sans Green-API : mot de passe provisoire à transmettre depuis son propre WhatsApp
+admin.post('/users/:id/temp-password', requireSuper, (req, res) => {
+  const u = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(toInt(req.params.id));
+  if (!u) return res.status(404).json({ error: 'Utilisateur introuvable.' });
+  const abc = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+  const pwd = Array.from(crypto.randomBytes(10), (b) => abc[b % abc.length]).join('');
+  db.prepare('UPDATE admin_users SET password_hash = ?, must_change_password = 1, token_version = token_version + 1 WHERE id = ?').run(hashPassword(pwd), u.id);
+  res.json({ ok: true, password: pwd, phone: u.phone, message: inviteText(u, linkFor(req, u), pwd) });
 });
 
 const upload = multer({
