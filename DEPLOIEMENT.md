@@ -57,6 +57,15 @@ Placez ensuite Nginx devant (proxy vers le port 3000) et activez le HTTPS avec C
 5. **Protections incluses** : codes valables 10 minutes (5 essais), blocage après plusieurs erreurs, mots de passe chiffrés (scrypt), sessions de 12 h, déconnexion de toutes les sessions au changement de mot de passe ou à la désactivation, **alerte WhatsApp à chaque connexion**.
 Les codes WhatsApp nécessitent **Green-API** (variables `GREENAPI_*`).
 
+## Vérification IMEI (réparations)
+
+1. Sur **dash.imei.info**, créez un compte, ajoutez du crédit (« Add credits ») et copiez votre clé dans **API Manage**.
+2. Chez l'hébergeur, ajoutez la variable `IMEIINFO_API_KEY` avec cette clé, puis redéployez.
+3. Dans **Admin › Réglages › Vérification IMEI**, listez les services à proposer, un par ligne : `numéro | libellé` (numéros et prix dans la rubrique **Services** d'IMEI.info). Réglez le plafond de vérifications par jour.
+4. Testez : Réparations › **Vérifier un IMEI** (ex. avec l'IMEI d'un téléphone de la boutique, `*#06#`).
+
+Chaque vérification est facturée sur votre compte IMEI.info. Ne partagez jamais la clé (ni en capture d'écran) : en cas de doute, supprimez-la et générez-en une nouvelle.
+
 ## Brancher votre nom de domaine (ex. `frarancesallbiz.ci`)
 
 1. Achetez le domaine chez un registraire. Pour un `.ci`, passez par un revendeur agréé NIC.CI ; pour un `.com`, Namecheap, OVH, etc.

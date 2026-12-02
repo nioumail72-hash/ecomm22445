@@ -223,7 +223,7 @@ function buildRepairPdf(r, settings = {}, variant = 'recu') {
       let yy = y + 26;
       lines.forEach(([t, bold]) => { doc.fillColor(INK).font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(bold ? 12 : 9.5).text(clean(t), x + 12, yy, { width: colW - 24 }); yy = doc.y + 3; });
     };
-    box(L, 'APPAREIL', [[`${r.brand} ${r.model}`, true]]);
+    box(L, 'APPAREIL', [[`${r.brand} ${r.model}`, true], ...(r.imei ? [[`IMEI : ${r.imei}`]] : [])]);
     box(L + colW + 16, 'CLIENT', [[r.customer_name, true], [`Tél. / WhatsApp : ${r.phone}`]]);
     y += 100;
 

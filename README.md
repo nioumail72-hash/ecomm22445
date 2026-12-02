@@ -36,6 +36,8 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 - Créneaux calculés selon les horaires, les jours d'ouverture et la capacité par créneau (réglables dans l'admin), sans double réservation
 - Reçu PDF de réservation pour le client (télécharger, partager, WhatsApp, ajout à l'agenda .ics) ; fiche atelier PDF et alerte WhatsApp pour la boutique
 - Admin › Réparations : rendez-vous à venir / du jour, statuts (diagnostic, réparation, prêt…), devis, déplacement du RDV, notes
+- Admin › Réparations › **Modèles & photos** : ajout / masquage de marques et de modèles, une photo par modèle (glisser-déposer, envoi ou URL) affichée en 3D sur la page Réparation ; sans photo, maquette 3D aux couleurs de la marque
+- **Vérification IMEI** (IMEI.info) : champ IMEI facultatif pour le client (contrôle des 15 chiffres), vérification depuis la fiche réparation ou l'outil « Vérifier un IMEI » (modèle exact, liste noire… selon le service), résultat enregistré sur la réparation, plafond quotidien réglable ; IMEI indiqué sur l'alerte WhatsApp et la fiche PDF
 
 **Vente flash, capacités, paiement par tranche (retours de la patronne)**
 - Admin › Vente flash : titre, début / fin, produits et prix flash ; le site affiche automatiquement la section « Vente flash », les badges FLASH et les comptes à rebours pendant la période, puis les masque

@@ -170,6 +170,37 @@ db.exec(`CREATE TABLE IF NOT EXISTS admin_users (
 addColumn('admin_users', 'agency', 'TEXT'); // réparateur : atelier rattaché (vide = tous)
 addColumn('admin_users', 'notify', 'INTEGER NOT NULL DEFAULT 1'); // réparateur : reçoit les alertes WhatsApp
 addColumn('repairs', 'assigned_to', 'INTEGER'); // réparateur assigné (admin_users.id)
+addColumn('repairs', 'imei', 'TEXT'); // IMEI du téléphone (facultatif, saisi par le client ou l'atelier)
+addColumn('repairs', 'imei_check', 'TEXT'); // résultat JSON de la vérification IMEI.info
+addColumn('repairs', 'imei_checked_at', 'TEXT');
+// Page Réparation : marques et modèles gérés depuis l'admin (photo par modèle)
+db.exec(`CREATE TABLE IF NOT EXISTS repair_brands (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  cam TEXT NOT NULL DEFAULT 'default',   -- style du bloc photo de la maquette 3D
+  color TEXT NOT NULL DEFAULT '#1D4ED8', -- teinte de la maquette 3D
+  sort INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS repair_devices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  brand_id INTEGER NOT NULL REFERENCES repair_brands(id) ON DELETE CASCADE,
+  model TEXT NOT NULL,
+  image TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  sort INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (brand_id, model)
+);
+CREATE TABLE IF NOT EXISTS imei_checks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  imei TEXT NOT NULL,
+  service TEXT,
+  repair_ref TEXT,
+  by_user TEXT,
+  ok INTEGER NOT NULL DEFAULT 0,
+  result TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);`);
 db.exec(`CREATE TABLE IF NOT EXISTS admin_otps (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   phone TEXT NOT NULL,
@@ -215,6 +246,8 @@ const DEFAULT_SETTINGS = {
   repair_slot_minutes: '60',
   repair_slot_capacity: '2',
   repair_days_ahead: '14',
+  imei_services: '',      // services IMEI.info : une ligne « numéro | libellé »
+  imei_daily_limit: '30', // plafond de vérifications IMEI payantes par jour
   enable_retrait: '0', // « Retrait en agence » désactivé par défaut
   enable_interieur: '0', // « Intérieur du pays » désactivé par défaut
   banner_image: '/assets/products/xiaomi-17-pro-1.webp',
@@ -462,4 +495,26 @@ function migrateCatalogV6() {
   return report;
 }
 
-module.exports = { db, getSettings, slugify, uniqueSlug, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, migrateCatalogV5, migrateCatalogV6, DATA_DIR };
+// Remplit la liste des appareils de la page Réparation une seule fois, à partir de public/assets/js/repair-models.js
+function seedRepairDevices() {
+  if (db.prepare('SELECT COUNT(*) AS n FROM repair_brands').get().n) return null;
+  const vm = require('node:vm');
+  const file = path.join(__dirname, 'public', 'assets', 'js', 'repair-models.js');
+  if (!fs.existsSync(file)) return null;
+  const box = { window: {} };
+  vm.runInNewContext(fs.readFileSync(file, 'utf8'), box, { timeout: 1000 });
+  const brands = box.window.REPAIR_BRANDS || [];
+  let models = 0;
+  db.transaction(() => {
+    const ib = db.prepare('INSERT OR IGNORE INTO repair_brands (name, cam, color, sort) VALUES (?,?,?,?)');
+    const id = db.prepare('INSERT OR IGNORE INTO repair_devices (brand_id, model, sort) VALUES (?,?,?)');
+    brands.forEach((b, i) => {
+      ib.run(b.name, b.cam || 'default', b.color || '#1D4ED8', i);
+      const bid = db.prepare('SELECT id FROM repair_brands WHERE name = ?').get(b.name).id;
+      (b.models || []).forEach((m, j) => { models += id.run(bid, m, j).changes; });
+    });
+  })();
+  return { brands: brands.length, models };
+}
+
+module.exports = { db, seedRepairDevices, getSettings, slugify, uniqueSlug, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, migrateCatalogV5, migrateCatalogV6, DATA_DIR };

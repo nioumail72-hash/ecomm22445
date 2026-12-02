@@ -113,12 +113,17 @@
   (async function () {
     const { esc, api, toast } = FAB;
     FAB.init('repair');
-    const [settings, cfg, catalogPhones] = await Promise.all([
+    const [settings, cfg, catalogPhones, dbBrands] = await Promise.all([
       FAB.settings(),
       api('/api/repair/config'),
       api('/api/products?category=smartphones&limit=200').catch(() => []),
+      api('/api/repair/models').catch(() => null),
     ]);
-    const BRANDS = window.REPAIR_BRANDS;
+    // Liste gérée dans l'admin (photo par modèle) ; liste intégrée en secours
+    const PHOTOS = {};
+    const BRANDS = dbBrands && dbBrands.length
+      ? dbBrands.map((b) => { b.models.forEach((m) => { if (m.image) PHOTOS[m.name.toLowerCase()] = m.image; }); return { ...b, models: b.models.map((m) => m.name) }; })
+      : window.REPAIR_BRANDS;
     // Les smartphones Xiaomi / Redmi / POCO du catalogue enrichissent les listes (avec leur vraie photo)
     for (const p of catalogPhones) {
       const b = BRANDS.find((x) => p.name.toLowerCase().startsWith(x.name.toLowerCase()));
@@ -126,6 +131,7 @@
     }
     const photoOf = (model) => {
       const m = model.toLowerCase();
+      if (PHOTOS[m]) return PHOTOS[m];
       const hit = catalogPhones.find((p) => p.name.toLowerCase() === m) || catalogPhones.find((p) => p.name.toLowerCase().startsWith(m + ' ') || m.startsWith(p.name.toLowerCase()));
       return hit && hit.images && hit.images[0];
     };
@@ -362,6 +368,9 @@
         <div class="mt-6 grid sm:grid-cols-2 gap-4">
           <div><label class="label" for="rname">Nom & prénoms *</label><input id="rname" class="field" autocomplete="name" value="${esc(saved.customer_name || '')}"></div>
           <div><label class="label" for="rphone">Téléphone / WhatsApp *</label><input id="rphone" type="tel" class="field" autocomplete="tel" value="${esc(saved.phone || '')}" placeholder="07 00 00 00 00"></div>
+          <div class="sm:col-span-2"><label class="label" for="rimei">Numéro IMEI <span class="font-normal text-ink-500">(facultatif)</span></label>
+            <input id="rimei" inputmode="numeric" maxlength="20" class="field font-mono tracking-wider" placeholder="15 chiffres">
+            <p class="mt-1 text-xs text-ink-500">Tapez <b>*#06#</b> sur le téléphone pour l'afficher. Il nous aide à identifier précisément votre appareil.</p></div>
         </div>
         <p id="err3" class="hidden mt-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-md p-3"></p>
         <div class="mt-7 flex justify-between gap-3">
@@ -387,12 +396,14 @@
         const err = document.getElementById('err3');
         const name = document.getElementById('rname').value.trim();
         const phone = document.getElementById('rphone').value.trim();
-        const msg = !state.time ? 'Choisissez une heure de rendez-vous.' : !name || phone.replace(/\D/g, '').length < 8 ? 'Indiquez votre nom et un numéro de téléphone valide.' : '';
+        const imeiNum = document.getElementById('rimei').value.replace(/\D/g, '');
+        const luhn = (d) => /^\d{15}$/.test(d) && [...d].reduce((a, c, i) => { let n = +c; if (i % 2) { n *= 2; if (n > 9) n -= 9; } return a + n; }, 0) % 10 === 0;
+        const msg = !state.time ? 'Choisissez une heure de rendez-vous.' : !name || phone.replace(/\D/g, '').length < 8 ? 'Indiquez votre nom et un numéro de téléphone valide.' : imeiNum && !luhn(imeiNum) ? 'Numéro IMEI invalide : vérifiez les 15 chiffres (*#06#) ou laissez le champ vide.' : '';
         err.textContent = msg; err.classList.toggle('hidden', !msg);
         if (msg) return;
         const btn = document.getElementById('book'); btn.disabled = true;
         try {
-          const res = await api('/api/repairs', { method: 'POST', body: { brand: state.brandName, model: state.model, issues: state.issues, description: state.description.trim(), customer_name: name, phone, agency: state.agency, date: state.date, time: state.time } });
+          const res = await api('/api/repairs', { method: 'POST', body: { brand: state.brandName, model: state.model, issues: state.issues, description: state.description.trim(), customer_name: name, phone, imei: imeiNum, agency: state.agency, date: state.date, time: state.time } });
           try { const c = JSON.parse(localStorage.getItem('fab_customer') || '{}'); localStorage.setItem('fab_customer', JSON.stringify({ ...c, customer_name: name, phone })); } catch { /* */ }
           state.result = { ...res, name, phone };
           go(3);

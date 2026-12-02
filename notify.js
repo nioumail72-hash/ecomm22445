@@ -272,7 +272,7 @@ function frDate(iso) {
 function repairMessage(r, publicUrl, pdfUrl, space = { path: ADMIN_PATH, label: 'Admin' }) {
   return [
     `🔧 *Nouvelle réparation ${r.ref}*`,
-    `📱 ${r.brand} ${r.model}`,
+    `📱 ${r.brand} ${r.model}${r.imei ? ` — IMEI ${r.imei}` : ''}`,
     r.issue_labels && r.issue_labels.length ? `⚠️ ${r.issue_labels.join(', ')}` : null,
     r.description ? `📝 ${r.description}` : null,
     `👤 ${r.customer_name} — ${r.phone}`,

@@ -209,6 +209,7 @@
     utilisateurs: ['Utilisateurs', viewUsers],
     'mot-de-passe': ['Mon mot de passe', viewMyPassword],
     reparation: ['Réparation', viewRepair],
+    modeles: ['Modèles & photos (réparation)', viewRepairModels],
     import: ['Importer des produits', viewImport],
     reglages: ['Réglages & paiement', viewSettings],
   };
@@ -218,7 +219,7 @@
     const r = routes[key] || routes.dashboard;
     $('#page-title').textContent = r[0];
     document.querySelectorAll('[data-nav]').forEach((a) => {
-      const on = a.dataset.nav === key || (key === 'commande' && a.dataset.nav === 'commandes') || (key === 'reparation' && a.dataset.nav === 'reparations') || (key === 'produit' && arg !== 'new' && a.dataset.nav === 'produits');
+      const on = a.dataset.nav === key || (key === 'commande' && a.dataset.nav === 'commandes') || ((key === 'reparation' || key === 'modeles') && a.dataset.nav === 'reparations') || (key === 'produit' && arg !== 'new' && a.dataset.nav === 'produits');
       const isNewLink = a.dataset.nav === 'produit';
       const active = isNewLink ? key === 'produit' && arg === 'new' : on;
       a.classList.toggle('bg-ink-800', active); a.classList.toggle('text-white', active);
@@ -697,6 +698,10 @@
     const cur = [...f.entries()].filter(([k]) => k !== 'q').map(([k, v]) => `${k}=${v}`).join('&');
     page.innerHTML = `
       <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">${tabs.map(([q, l]) => `<button data-f="${q}" class="shrink-0 rounded-full px-4 h-9 text-sm font-bold ${cur === q ? 'bg-ink text-white' : 'bg-white border border-ink-200 hover:border-ink-400'}">${l}</button>`).join('')}</div>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <button id="imei-tool" class="h-10 px-4 rounded-md bg-ink text-white font-bold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">fingerprint</span>Vérifier un IMEI</button>
+        ${ME && ME.role === 'reparateur' ? '' : '<a href="#modeles" class="h-10 px-4 rounded-md border border-ink-200 hover:border-cobalt hover:text-cobalt font-bold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">add_photo_alternate</span>Modèles & photos de la page Réparation</a>'}
+      </div>
       <form id="r-search" class="mt-4 relative"><span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-ink-400">search</span><input name="q" value="${esc(f.get('q') || '')}" class="field !pl-10 !bg-white" placeholder="Rechercher : référence, client, téléphone, modèle…"></form>
       ${card(`<div class="overflow-x-auto"><table class="w-full text-sm min-w-[860px]">
         <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-4 py-3">RDV</th><th class="px-4 py-3">RÉF.</th><th class="px-4 py-3">APPAREIL</th><th class="px-4 py-3">PROBLÈME(S)</th><th class="px-4 py-3">CLIENT</th><th class="px-4 py-3">ATELIER / RÉPARATEUR</th><th class="px-4 py-3">STATUT</th></tr></thead>
@@ -714,6 +719,157 @@
     page.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => setF(b.dataset.f, f.get('q'))));
     $('#r-search').addEventListener('submit', (e) => { e.preventDefault(); setF(cur, e.target.q.value.trim()); });
     page.querySelectorAll('[data-ref]').forEach((tr) => tr.addEventListener('click', () => (location.hash = `reparation/${tr.dataset.ref}`)));
+    $('#imei-tool').addEventListener('click', () => imeiModal());
+  }
+
+  // ---------- Vérification IMEI ----------
+  const luhn = (d) => /^\d{15}$/.test(d) && [...d].reduce((a, c, i) => { let n = +c; if (i % 2) { n *= 2; if (n > 9) n -= 9; } return a + n; }, 0) % 10 === 0;
+  function imeiResultHTML(x) {
+    if (!x) return '';
+    const head = x.pending ? pill(['En attente', 'bg-bolt-100 text-bolt-700']) : x.ok ? pill(['Vérifié', 'bg-emerald-100 text-emerald-700']) : pill([esc(x.status || 'Échec'), 'bg-red-100 text-red-700']);
+    return `<div class="rounded-lg border border-ink-200 p-3 text-sm space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2"><b>${esc(x.label || 'Vérification')}</b>${head}</div>
+      ${x.brand || x.model ? `<div class="text-base font-extrabold">${esc([x.brand, x.model].filter(Boolean).join(' '))}</div>` : ''}
+      <table class="w-full text-xs"><tbody class="divide-y divide-ink-100">${(x.fields || []).map(([k, v]) => `<tr><td class="py-1 pr-2 text-ink-500 align-top">${esc(k)}</td><td class="py-1 font-semibold break-all">${esc(v)}</td></tr>`).join('')}</tbody></table>
+      <div class="text-[11px] text-ink-400">IMEI ${esc(x.imei)}${x.checked_at ? ` · ${new Date(x.checked_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}${x.checked_by ? ` · ${esc(x.checked_by)}` : ''}</div>
+      ${x.pending ? '<p class="text-xs text-bolt-700">Le résultat n’est pas encore prêt chez IMEI.info : relancez la vérification dans quelques instants.</p>' : ''}
+    </div>`;
+  }
+  // Formulaire IMEI réutilisable (fiche réparation ou outil libre)
+  async function imeiForm(host, { value = '', ref = null, last = null, onDone } = {}) {
+    let cfg = { configured: false, services: [] };
+    try { cfg = await call('/api/admin/repairs-imei/config'); } catch { /* */ }
+    host.innerHTML = `
+      <div class="space-y-3">
+        <div class="flex gap-2"><input data-imei value="${esc(value)}" inputmode="numeric" maxlength="20" class="field font-mono tracking-wider" placeholder="IMEI (15 chiffres, *#06#)">
+          ${ref ? '<button type="button" data-save class="shrink-0 px-3 rounded-md border border-ink-200 hover:border-cobalt text-sm font-bold" title="Enregistrer sans vérifier">OK</button>' : ''}</div>
+        ${!cfg.configured ? '<p class="text-xs text-ink-500">Vérification automatique indisponible : la clé <code>IMEIINFO_API_KEY</code> n’est pas configurée.</p>'
+          : !cfg.services.length ? '<p class="text-xs text-ink-500">Renseignez les services IMEI.info dans Réglages › Vérification IMEI.</p>'
+          : `<div class="flex gap-2"><select data-svc class="field !py-2 text-sm">${cfg.services.map((x) => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select>
+             <button type="button" data-check class="shrink-0 px-4 rounded-md bg-cobalt hover:bg-cobalt-700 text-white font-bold text-sm flex items-center gap-1"><span class="material-symbols-outlined text-lg">fingerprint</span>Vérifier</button></div>
+             <p class="text-[11px] text-ink-400">Vérification payante (IMEI.info) · ${cfg.used_today}/${cfg.limit} aujourd’hui</p>`}
+        <p data-err class="hidden text-xs text-red-700 bg-red-50 rounded p-2"></p>
+        <div data-out>${imeiResultHTML(last)}</div>
+      </div>`;
+    const q = (sel) => host.querySelector(sel);
+    const num = () => q('[data-imei]').value.replace(/\D/g, '');
+    const fail = (m) => { q('[data-err]').textContent = m; q('[data-err]').classList.toggle('hidden', !m); };
+    if (q('[data-save]')) q('[data-save]').addEventListener('click', async () => {
+      if (num() && !luhn(num())) return fail('IMEI invalide : vérifiez les 15 chiffres.');
+      fail('');
+      try { await call(`/api/admin/repairs/${encodeURIComponent(ref)}/imei`, { method: 'POST', body: { imei: num(), save_only: true } }); toast('IMEI enregistré ✓'); }
+      catch (e) { fail(e.message); }
+    });
+    if (q('[data-check]')) q('[data-check]').addEventListener('click', async () => {
+      if (!luhn(num())) return fail('IMEI invalide : 15 chiffres attendus (tapez *#06# sur le téléphone).');
+      fail('');
+      const b = q('[data-check]'); b.disabled = true; b.innerHTML = '<span class="material-symbols-outlined text-lg animate-spin">progress_activity</span>Vérification…';
+      try {
+        const body = { imei: num(), service: q('[data-svc]').value };
+        const out = await call(ref ? `/api/admin/repairs/${encodeURIComponent(ref)}/imei` : '/api/admin/repairs-imei/check', { method: 'POST', body });
+        q('[data-out]').innerHTML = imeiResultHTML(out);
+        if (onDone) onDone(out);
+      } catch (e) { fail(e.message); }
+      finally { b.disabled = false; b.innerHTML = '<span class="material-symbols-outlined text-lg">fingerprint</span>Vérifier'; }
+    });
+  }
+  function imeiModal() {
+    const box = document.createElement('div');
+    box.className = 'fixed inset-0 z-[80] bg-black/50 grid place-items-center p-4';
+    box.innerHTML = `<div class="bg-white rounded-xl max-w-lg w-full p-5 shadow-xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3"><h3 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">fingerprint</span>Vérifier un IMEI</h3><button data-x class="material-symbols-outlined text-ink-400 hover:text-ink">close</button></div>
+      <p class="text-xs text-ink-500 mb-3">Pour un client au comptoir, avant de prendre un téléphone en réparation.</p>
+      <div data-host></div></div>`;
+    document.body.appendChild(box);
+    box.querySelector('[data-x]').onclick = () => box.remove();
+    box.addEventListener('click', (e) => { if (e.target === box) box.remove(); });
+    imeiForm(box.querySelector('[data-host]'));
+  }
+
+  // ---------- Modèles & photos de la page Réparation ----------
+  let rmBrand = null;
+  async function viewRepairModels() {
+    const { brands, cams } = await call('/api/admin/repair-models');
+    if (!brands.some((b) => b.id === rmBrand)) rmBrand = brands[0] ? brands[0].id : null;
+    const b = brands.find((x) => x.id === rmBrand);
+    const onlyMissing = sessionStorage.getItem('fab_rm_missing') === '1';
+    const total = brands.reduce((a, x) => a + x.models.length, 0);
+    const withPhoto = brands.reduce((a, x) => a + x.models.filter((m) => m.image).length, 0);
+    const CAM_LABEL = { apple: 'Apple (3 objectifs en carré)', samsung: 'Samsung (objectifs alignés)', xiaomi: 'Xiaomi (bloc carré)', pixel: 'Pixel (barre)', round: 'Rond (Huawei, Honor…)', default: 'Standard' };
+    const gImg = (m) => `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(`${b.name} ${m.model} png fond blanc`)}`;
+    page.innerHTML = `
+      <a href="#reparations" class="inline-flex items-center gap-1 text-sm font-bold text-ink-500 hover:text-cobalt mb-4"><span class="material-symbols-outlined text-lg">arrow_back</span>Retour aux réparations</a>
+      <p class="text-sm text-ink-600 mb-4 max-w-3xl">Ces marques et modèles sont proposés aux clients sur la page <a href="/reparation" target="_blank" class="text-cobalt font-bold">Réparation</a>. Un modèle avec photo s'affiche en 3D ; sans photo, une maquette 3D aux couleurs de la marque est utilisée. <b>${withPhoto}/${total}</b> modèles ont une photo. Utilisez de préférence les photos officielles des marques (pages produit / espaces presse).</p>
+      <div class="grid lg:grid-cols-[260px_minmax(0,1fr)] gap-6 items-start">
+        <div class="space-y-4">
+          ${card(`<div class="p-2 max-h-[60vh] overflow-y-auto">${brands.map((x) => `<button data-b="${x.id}" class="w-full flex items-center justify-between gap-2 rounded-lg px-3 h-11 text-sm font-bold ${x.id === rmBrand ? 'bg-ink text-white' : 'hover:bg-ink-50'} ${x.active ? '' : 'opacity-50'}">
+              <span class="flex items-center gap-2 truncate"><span class="w-3 h-3 rounded-full shrink-0" style="background:${esc(x.color)}"></span>${esc(x.name)}</span>
+              <span class="text-[11px] font-semibold ${x.id === rmBrand ? 'text-white/70' : 'text-ink-500'}">${x.models.filter((m) => m.image).length}/${x.models.length}</span></button>`).join('') || '<p class="p-3 text-sm text-ink-500">Aucune marque.</p>'}</div>`)}
+          ${card(`<form id="rm-brand-new" class="p-4 space-y-3"><h3 class="font-extrabold text-sm">Ajouter une marque</h3>
+            <input name="name" required class="field" placeholder="Ex. Nothing"><div class="flex gap-2"><input name="color" type="color" value="#1D4ED8" class="h-11 w-14 rounded border border-ink-200"><select name="cam" class="field">${cams.map((c) => `<option value="${c}">${esc(CAM_LABEL[c] || c)}</option>`).join('')}</select></div>
+            <button class="w-full h-10 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold text-sm">Ajouter</button>
+            <p class="text-[11px] text-ink-500">Tecno, itel et Infinix restent exclus (SAV officiel).</p></form>`)}
+        </div>
+        <div class="space-y-4">${!b ? '' : `
+          ${card(`<form id="rm-brand" class="p-4 flex flex-wrap items-end gap-3">
+            <div class="grow min-w-[160px]"><label class="label">Marque</label><input name="name" value="${esc(b.name)}" class="field"></div>
+            <div><label class="label">Couleur</label><input name="color" type="color" value="${esc(b.color)}" class="h-11 w-14 rounded border border-ink-200"></div>
+            <div><label class="label">Maquette 3D</label><select name="cam" class="field">${cams.map((c) => `<option value="${c}" ${c === b.cam ? 'selected' : ''}>${esc(CAM_LABEL[c] || c)}</option>`).join('')}</select></div>
+            <label class="flex items-center gap-2 text-sm h-11"><input type="checkbox" name="active" ${b.active ? 'checked' : ''} class="w-4 h-4 accent-cobalt">Visible</label>
+            <button class="h-11 px-4 rounded-md bg-cobalt text-white font-bold text-sm">Enregistrer</button>
+            <button type="button" id="rm-brand-del" class="h-11 px-3 rounded-md text-red-600 hover:bg-red-50 material-symbols-outlined" title="Supprimer la marque et ses modèles">delete</button>
+          </form>`)}
+          ${card(`<form id="rm-add" class="p-4 grid sm:grid-cols-[minmax(0,1fr)_auto] gap-3 items-end">
+            <div><label class="label">Ajouter des modèles ${esc(b.name)} <span class="font-normal text-ink-500">(un par ligne)</span></label><textarea name="model" rows="2" class="field" placeholder="Ex. Galaxy A57&#10;Galaxy A37"></textarea></div>
+            <button class="h-11 px-5 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold text-sm">Ajouter</button></form>`)}
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="rm-missing" ${onlyMissing ? 'checked' : ''} class="w-4 h-4 accent-cobalt">Afficher seulement les modèles sans photo</label>
+          <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">${b.models.filter((m) => !onlyMissing || !m.image).map((m) => `
+            <div class="bg-white border border-ink-200 rounded-xl p-3 flex flex-col gap-2 ${m.active ? '' : 'opacity-60'}" data-m="${m.id}">
+              <div class="relative h-40 rounded-lg bg-ink-50 grid place-items-center overflow-hidden" data-drop>
+                ${m.image ? `<img src="${esc(m.image)}" alt="" class="max-h-full max-w-full object-contain">` : `<div class="text-center text-ink-400 text-xs"><span class="material-symbols-outlined text-4xl">add_photo_alternate</span><div>Glissez une photo ici</div></div>`}
+              </div>
+              <input data-name value="${esc(m.model)}" class="field !py-1.5 text-sm font-bold">
+              <div class="flex flex-wrap items-center gap-1 text-xs">
+                <label class="cursor-pointer border border-ink-200 hover:border-cobalt rounded-md px-2 h-8 flex items-center gap-1 font-bold"><span class="material-symbols-outlined text-base">upload</span>Photo<input type="file" accept="image/*" data-file class="hidden"></label>
+                <button type="button" data-url class="border border-ink-200 hover:border-cobalt rounded-md px-2 h-8 font-bold" title="Coller l'adresse d'une image">URL</button>
+                <a href="${gImg(m)}" target="_blank" rel="noopener" class="border border-ink-200 hover:border-cobalt rounded-md px-2 h-8 flex items-center font-bold" title="Chercher une photo sur Google Images">Chercher</a>
+                ${m.image ? '<button type="button" data-noimg class="material-symbols-outlined text-ink-400 hover:text-red-600 text-lg px-1" title="Retirer la photo">hide_image</button>' : ''}
+                <button type="button" data-toggle class="material-symbols-outlined text-ink-400 hover:text-cobalt text-lg px-1" title="${m.active ? 'Masquer' : 'Afficher'}">${m.active ? 'visibility' : 'visibility_off'}</button>
+                <button type="button" data-del class="material-symbols-outlined text-ink-400 hover:text-red-600 text-lg px-1 ml-auto" title="Supprimer">delete</button>
+              </div>
+            </div>`).join('') || '<p class="text-sm text-ink-500">Aucun modèle.</p>'}</div>`}
+        </div>
+      </div>`;
+    const reload = () => viewRepairModels();
+    const run = async (fn, ok) => { try { await fn(); if (ok) toast(ok); reload(); } catch (e) { toast(e.message, 'err'); } };
+    page.querySelectorAll('[data-b]').forEach((x) => x.addEventListener('click', () => { rmBrand = +x.dataset.b; reload(); }));
+    $('#rm-brand-new').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target.elements; run(async () => { const r = await call('/api/admin/repair-brands', { method: 'POST', body: { name: f.name.value, color: f.color.value, cam: f.cam.value } }); rmBrand = r.id; }, 'Marque ajoutée ✓'); });
+    if (!b) return;
+    $('#rm-brand').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target.elements; run(() => call(`/api/admin/repair-brands/${b.id}`, { method: 'PUT', body: { name: f.name.value, color: f.color.value, cam: f.cam.value, active: f.active.checked } }), 'Marque enregistrée ✓'); });
+    $('#rm-brand-del').addEventListener('click', () => confirm(`Supprimer ${b.name} et ses ${b.models.length} modèle(s) ?`) && run(() => call(`/api/admin/repair-brands/${b.id}`, { method: 'DELETE' }), 'Marque supprimée'));
+    $('#rm-add').addEventListener('submit', (e) => { e.preventDefault(); run(() => call('/api/admin/repair-devices', { method: 'POST', body: { brand_id: b.id, model: e.target.elements.model.value } }), 'Modèle(s) ajouté(s) ✓'); });
+    $('#rm-missing').addEventListener('change', (e) => { sessionStorage.setItem('fab_rm_missing', e.target.checked ? '1' : '0'); reload(); });
+    const put = (id, body, ok) => run(() => call(`/api/admin/repair-devices/${id}`, { method: 'PUT', body }), ok);
+    const uploadTo = async (id, file) => {
+      if (!file || !file.type.startsWith('image/')) return toast('Choisissez une image.', 'err');
+      const fd = new FormData(); fd.append('images', file);
+      try { const r = await call('/api/admin/upload', { method: 'POST', body: fd }); put(id, { image: r.urls[0] }, 'Photo ajoutée ✓'); }
+      catch (e) { toast(e.message, 'err'); }
+    };
+    page.querySelectorAll('[data-m]').forEach((el) => {
+      const id = el.dataset.m;
+      const m = b.models.find((x) => String(x.id) === id);
+      el.querySelector('[data-name]').addEventListener('change', (e) => put(id, { model: e.target.value }, 'Nom modifié ✓'));
+      el.querySelector('[data-file]').addEventListener('change', (e) => uploadTo(id, e.target.files[0]));
+      el.querySelector('[data-url]').addEventListener('click', () => { const u = prompt('Adresse de l’image (https://…)', m.image && m.image.startsWith('http') ? m.image : ''); if (u !== null && u.trim()) put(id, { image: u.trim() }, 'Photo ajoutée ✓'); });
+      const noimg = el.querySelector('[data-noimg]'); if (noimg) noimg.addEventListener('click', () => put(id, { image: '' }, 'Photo retirée'));
+      el.querySelector('[data-toggle]').addEventListener('click', () => put(id, { active: !m.active }, m.active ? 'Modèle masqué' : 'Modèle visible'));
+      el.querySelector('[data-del]').addEventListener('click', () => confirm(`Supprimer ${m.model} ?`) && run(() => call(`/api/admin/repair-devices/${id}`, { method: 'DELETE' }), 'Modèle supprimé'));
+      const drop = el.querySelector('[data-drop]');
+      drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('ring-2', 'ring-cobalt'); });
+      drop.addEventListener('dragleave', () => drop.classList.remove('ring-2', 'ring-cobalt'));
+      drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('ring-2', 'ring-cobalt'); uploadTo(id, e.dataTransfer.files[0]); });
+    });
   }
 
   async function viewRepair(ref) {
@@ -751,6 +907,7 @@
               <span class="flex items-center gap-1 ${r.notified ? 'text-emerald-700' : 'text-ink-500'}"><span class="material-symbols-outlined text-base">${r.notified ? 'notifications_active' : 'notifications_off'}</span>${r.notified ? 'Alerte envoyée' : 'Alerte non envoyée'}</span>
               ${tech ? '' : '<button id="rnotify" class="font-bold text-cobalt hover:underline">Renvoyer l\'alerte</button>'}
             </div></div>`)}
+          ${card(`<div class="p-5"><h2 class="font-extrabold flex items-center gap-2 mb-3"><span class="material-symbols-outlined text-cobalt">fingerprint</span>IMEI</h2><div id="r-imei"></div></div>`)}
           ${card(`<form id="r-form" class="p-5 space-y-4">
             <h2 class="font-extrabold">Suivi atelier</h2>
             <div><label class="label">Réparateur assigné</label>
@@ -768,6 +925,8 @@
           </form>`)}
         </div>
       </div>`;
+    let lastImei = null; try { lastImei = r.imei_check ? JSON.parse(r.imei_check) : null; } catch { /* */ }
+    imeiForm($('#r-imei'), { value: r.imei || '', ref: r.ref, last: lastImei });
     $('#r-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const body = Object.fromEntries(new FormData(e.target).entries());
@@ -1252,6 +1411,17 @@
             ${f('repair_days_ahead', 'Réservable à (jours)', { type: 'number' })}
           </div></div>`)}
         ${card(`<div class="p-5 md:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">fingerprint</span>Vérification IMEI (IMEI.info)</h2>
+            <span id="imei-status">${pill(['…', 'bg-ink-100 text-ink-600'])}</span>
+          </div>
+          <p class="text-sm text-ink-600 mt-2">Dans une fiche réparation, l'atelier vérifie l'IMEI du téléphone (modèle exact, et selon le service : liste noire, iCloud, opérateur…). Chaque vérification est facturée sur votre compte IMEI.info. La clé API se met chez l'hébergeur : variable <code>IMEIINFO_API_KEY</code>.</p>
+          <div class="grid sm:grid-cols-2 gap-4 mt-4">
+            <div class="sm:col-span-2"><label class="label">Services proposés (un par ligne : <code>numéro | libellé</code>)</label><textarea name="imei_services" rows="3" class="field font-mono text-[13px]" placeholder="1 | Infos de base (marque, modèle)&#10;5 | Liste noire / vol">${esc(s.imei_services || '')}</textarea>
+              <p class="text-xs text-ink-500 mt-1">Les numéros et prix des services sont dans votre tableau de bord IMEI.info, rubrique <b>Services</b>. Le premier est utilisé par défaut.</p></div>
+            ${f('imei_daily_limit', 'Plafond de vérifications par jour', { type: 'number', help: 'Protège votre crédit IMEI.info en cas d’erreur ou d’abus.' })}
+          </div></div>`)}
+        ${card(`<div class="p-5 md:p-6">
           <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">local_shipping</span>Livraison</h2>
           <div class="grid sm:grid-cols-3 gap-4 mt-4">
             ${f('fee_abidjan', 'Frais Abidjan (CFA)', { type: 'number' })}
@@ -1277,6 +1447,12 @@
           </div></div>`)}
         <div class="flex justify-end"><button class="h-12 px-8 rounded-md bg-cobalt hover:bg-cobalt-700 text-white font-extrabold flex items-center gap-2"><span class="material-symbols-outlined">save</span>Enregistrer les réglages</button></div>
       </form>`;
+    call('/api/admin/repairs-imei/config?balance=1').then((c) => {
+      const el = $('#imei-status'); if (!el) return;
+      el.innerHTML = !c.configured ? pill(['Clé API manquante', 'bg-ink-100 text-ink-600'])
+        : c.account_error ? `<span title="${esc(c.account_error)}">${pill(['Clé API refusée ?', 'bg-red-100 text-red-700'])}</span>`
+        : pill([`Actif${c.account && c.account.balance ? ' · solde ' + esc(c.account.balance) : ''} · ${c.used_today}/${c.limit} aujourd’hui`, 'bg-emerald-100 text-emerald-700']);
+    }).catch(() => {});
     const t = $('#test-wa');
     if (t) t.addEventListener('click', async () => {
       t.disabled = true;

@@ -4,9 +4,10 @@ const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
-const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, migrateCatalogV5, migrateCatalogV6, DATA_DIR } = require('./db');
+const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, migrateCatalogV5, migrateCatalogV6, DATA_DIR, seedRepairDevices } = require('./db');
 const notify = require('./notify');
 const { buildOrderPdf, buildRepairPdf } = require('./pdf');
+const imei = require('./imei');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
@@ -37,6 +38,8 @@ if (!process.env.ADMIN_PASSWORD) {
   console.warn('⚠️  ADMIN_PASSWORD non défini : mot de passe admin par défaut « admin123 ». Changez-le dans .env !');
 }
 if (seedIfEmpty()) console.log('✓ Base initialisée (catégories de la boutique)');
+const rd = seedRepairDevices();
+if (rd) console.log(`✓ Réparation : ${rd.brands} marque(s) et ${rd.models} modèle(s) ajoutés à la base`);
 const migrated = migrateCatalogV2();
 const v3 = migrateCatalogV3();
 if (v3) console.log(`✓ Catalogue Xiaomi importé : ${v3.added} produit(s) ajouté(s), ${v3.skipped} déjà présent(s)`);
@@ -508,6 +511,16 @@ app.get('/api/repair/config', (req, res) => {
   const cfg = repairSettings();
   res.json({ excluded: REPAIR_EXCLUDED, issues: REPAIR_ISSUES, agencies: cfg.agencies, days: cfg.days, days_ahead: cfg.daysAhead, open: cfg.open, close: cfg.close, today: todayAbj() });
 });
+// Marques et modèles de la page Réparation (gérés dans Admin › Réparations › Modèles & photos)
+function repairCatalog(all = false) {
+  const brands = db.prepare(`SELECT * FROM repair_brands ${all ? '' : 'WHERE active = 1'} ORDER BY sort, name`).all();
+  const devices = db.prepare(`SELECT * FROM repair_devices ${all ? '' : 'WHERE active = 1'} ORDER BY sort, model`).all();
+  return brands.map((b) => ({ ...b, models: devices.filter((d) => d.brand_id === b.id) }));
+}
+app.get('/api/repair/models', (req, res) => {
+  res.set('Cache-Control', 'public, max-age=60');
+  res.json(repairCatalog().map((b) => ({ name: b.name, cam: b.cam, color: b.color, models: b.models.map((d) => ({ name: d.model, image: d.image || null })) })));
+});
 app.get('/api/repair/slots', (req, res) => {
   const cfg = repairSettings();
   const agency = str(req.query.agency, 120);
@@ -527,6 +540,8 @@ app.post('/api/repairs', (req, res) => {
       throw new Error(`Les téléphones ${brand} sont pris en charge par le service après-vente officiel de la marque.`);
     }
     const issues = (Array.isArray(b.issues) ? b.issues : []).filter((k) => REPAIR_ISSUES[k]).slice(0, 14);
+    const imeiNum = imei.clean(b.imei);
+    if (imeiNum && !imei.valid(imeiNum)) throw new Error('Numéro IMEI invalide : vérifiez les 15 chiffres (tapez *#06# sur le téléphone) ou laissez le champ vide.');
     const description = str(b.description, 1500);
     if (!issues.length && !description) throw new Error('Sélectionnez au moins un problème ou décrivez la panne.');
     if (issues.includes('autre') && !description) throw new Error('Décrivez le problème dans le champ « Autre ».');
@@ -543,8 +558,8 @@ app.post('/api/repairs', (req, res) => {
       if (!slot || !slot.available) throw new Error('Ce créneau vient d’être réservé : choisissez-en un autre.');
       let r;
       do { r = makeRef().replace('FAB-', 'REP-'); } while (db.prepare('SELECT 1 FROM repairs WHERE ref = ?').get(r));
-      db.prepare(`INSERT INTO repairs (ref, brand, model, issues, description, customer_name, phone, agency, appointment_date, appointment_time)
-        VALUES (?,?,?,?,?,?,?,?,?,?)`).run(r, brand, model, JSON.stringify(issues), description, name, phone, agency, date, time);
+      db.prepare(`INSERT INTO repairs (ref, brand, model, issues, description, customer_name, phone, agency, appointment_date, appointment_time, imei)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(r, brand, model, JSON.stringify(issues), description, name, phone, agency, date, time, imeiNum || null);
       return r;
     })();
     const base = baseUrlOf(req);
@@ -561,7 +576,7 @@ app.post('/api/repairs', (req, res) => {
 app.get('/api/repairs/:ref', (req, res) => {
   const r = loadRepair(str(req.params.ref, 20).toUpperCase());
   if (!r || digits(r.phone) !== digits(req.query.phone)) return res.status(404).json({ error: 'Réservation introuvable. Vérifiez la référence et le numéro.' });
-  const { admin_note, notified, ...pub } = r;
+  const { admin_note, notified, imei_check, imei_checked_at, ...pub } = r;
   res.json({ ...pub, receipt_url: repairReceiptPath(r.ref) });
 });
 
@@ -1337,6 +1352,132 @@ admin.put('/flash', (req, res) => {
   res.json({ ok: true, live: flashState().live });
 });
 
+// ---------- Réparation : marques, modèles et photos ----------
+const imgOk = (u) => { const v = str(u, 1000).trim(); return !v ? null : /^(\/uploads\/|\/assets\/|https:\/\/)/.test(v) ? v : undefined; };
+const excludedBrand = (n) => REPAIR_EXCLUDED.some((x) => n.toLowerCase().includes(x));
+const CAMS = ['apple', 'samsung', 'xiaomi', 'pixel', 'round', 'default'];
+admin.get('/repair-models', (req, res) => res.json({ brands: repairCatalog(true), cams: CAMS }));
+admin.post('/repair-brands', (req, res) => {
+  const name = str(req.body.name, 60).trim();
+  if (!name) return res.status(400).json({ error: 'Nom de marque obligatoire.' });
+  if (excludedBrand(name)) return res.status(400).json({ error: `${name} n'est pas pris en charge (SAV officiel de la marque).` });
+  if (db.prepare('SELECT 1 FROM repair_brands WHERE name = ?').get(name)) return res.status(400).json({ error: 'Cette marque existe déjà.' });
+  const sort = db.prepare('SELECT COALESCE(MAX(sort), 0) + 1 AS n FROM repair_brands').get().n;
+  const cam = CAMS.includes(req.body.cam) ? req.body.cam : 'default';
+  const color = /^#[0-9a-f]{6}$/i.test(req.body.color) ? req.body.color : '#1D4ED8';
+  const r = db.prepare('INSERT INTO repair_brands (name, cam, color, sort) VALUES (?,?,?,?)').run(name, cam, color, sort);
+  res.status(201).json({ id: Number(r.lastInsertRowid) });
+});
+admin.put('/repair-brands/:id', (req, res) => {
+  const b = db.prepare('SELECT * FROM repair_brands WHERE id = ?').get(toInt(req.params.id));
+  if (!b) return res.status(404).json({ error: 'Marque introuvable.' });
+  const name = req.body.name !== undefined ? str(req.body.name, 60).trim() : b.name;
+  if (!name) return res.status(400).json({ error: 'Nom de marque obligatoire.' });
+  if (excludedBrand(name)) return res.status(400).json({ error: `${name} n'est pas pris en charge (SAV officiel de la marque).` });
+  if (db.prepare('SELECT 1 FROM repair_brands WHERE name = ? AND id != ?').get(name, b.id)) return res.status(400).json({ error: 'Cette marque existe déjà.' });
+  const cam = CAMS.includes(req.body.cam) ? req.body.cam : b.cam;
+  const color = /^#[0-9a-f]{6}$/i.test(req.body.color || '') ? req.body.color : b.color;
+  const active = req.body.active !== undefined ? (req.body.active ? 1 : 0) : b.active;
+  const sort = req.body.sort !== undefined ? toInt(req.body.sort, b.sort) : b.sort;
+  db.prepare('UPDATE repair_brands SET name = ?, cam = ?, color = ?, active = ?, sort = ? WHERE id = ?').run(name, cam, color, active, sort, b.id);
+  res.json({ ok: true });
+});
+admin.delete('/repair-brands/:id', (req, res) => {
+  db.transaction(() => {
+    db.prepare('DELETE FROM repair_devices WHERE brand_id = ?').run(toInt(req.params.id));
+    db.prepare('DELETE FROM repair_brands WHERE id = ?').run(toInt(req.params.id));
+  })();
+  res.json({ ok: true });
+});
+admin.post('/repair-devices', (req, res) => {
+  const b = db.prepare('SELECT * FROM repair_brands WHERE id = ?').get(toInt(req.body.brand_id));
+  if (!b) return res.status(400).json({ error: 'Choisissez une marque.' });
+  const models = String(req.body.model || '').split(/\n|;/).map((m) => str(m, 80).trim()).filter(Boolean).slice(0, 100);
+  if (!models.length) return res.status(400).json({ error: 'Nom du modèle obligatoire.' });
+  const image = imgOk(req.body.image);
+  if (image === undefined) return res.status(400).json({ error: 'Adresse de photo invalide (https://… ou photo envoyée).' });
+  let added = 0;
+  db.transaction(() => {
+    const ins = db.prepare('INSERT OR IGNORE INTO repair_devices (brand_id, model, image, sort) VALUES (?,?,?,?)');
+    for (const m of models) added += ins.run(b.id, m, models.length === 1 ? image : null, -1).changes;
+  })();
+  if (!added) return res.status(400).json({ error: 'Ce modèle existe déjà pour cette marque.' });
+  res.status(201).json({ ok: true, added });
+});
+admin.put('/repair-devices/:id', (req, res) => {
+  const d = db.prepare('SELECT * FROM repair_devices WHERE id = ?').get(toInt(req.params.id));
+  if (!d) return res.status(404).json({ error: 'Modèle introuvable.' });
+  const model = req.body.model !== undefined ? str(req.body.model, 80).trim() : d.model;
+  if (!model) return res.status(400).json({ error: 'Nom du modèle obligatoire.' });
+  const image = req.body.image !== undefined ? imgOk(req.body.image) : d.image;
+  if (image === undefined) return res.status(400).json({ error: 'Adresse de photo invalide (https://… ou photo envoyée).' });
+  const active = req.body.active !== undefined ? (req.body.active ? 1 : 0) : d.active;
+  if (db.prepare('SELECT 1 FROM repair_devices WHERE brand_id = ? AND model = ? AND id != ?').get(d.brand_id, model, d.id)) return res.status(400).json({ error: 'Ce modèle existe déjà pour cette marque.' });
+  db.prepare('UPDATE repair_devices SET model = ?, image = ?, active = ? WHERE id = ?').run(model, image, active, d.id);
+  res.json({ ok: true });
+});
+admin.delete('/repair-devices/:id', (req, res) => {
+  db.prepare('DELETE FROM repair_devices WHERE id = ?').run(toInt(req.params.id));
+  res.json({ ok: true });
+});
+
+// ---------- Vérification IMEI (IMEI.info) — accessible aux réparateurs (chemins /repairs…) ----------
+function imeiServices() {
+  return String(getSettings().imei_services || '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const [id, ...rest] = l.split('|');
+    return { id: id.trim().replace(/[^\w-]/g, ''), label: rest.join('|').trim() || `Service ${id.trim()}` };
+  }).filter((x) => x.id !== '');
+}
+const imeiUsedToday = () => db.prepare("SELECT COUNT(*) AS n FROM imei_checks WHERE date(created_at, '+0 hours') = date('now')").get().n;
+async function runImeiCheck(req, number, service, ref) {
+  const services = imeiServices();
+  const svc = String(service || (services[0] && services[0].id) || '').replace(/[^\w-]/g, '');
+  if (!svc) throw Object.assign(new Error('Aucun service IMEI configuré : renseignez-les dans Réglages › Vérification IMEI.'), { status: 400 });
+  if (services.length && !services.some((x) => x.id === svc)) throw Object.assign(new Error('Service IMEI non autorisé.'), { status: 400 });
+  const limit = Math.max(toInt(getSettings().imei_daily_limit, 30), 0);
+  if (imeiUsedToday() >= limit) throw Object.assign(new Error(`Plafond de ${limit} vérification(s) IMEI par jour atteint (modifiable dans Réglages).`), { status: 429 });
+  if (!imei.valid(number)) throw Object.assign(new Error('IMEI invalide : 15 chiffres attendus (tapez *#06# sur le téléphone).'), { status: 400 });
+  const who = req.admin.root ? 'Super admin' : req.admin.name;
+  try {
+    const out = await imei.check(number, svc);
+    const label = (services.find((x) => x.id === svc) || {}).label || `Service ${svc}`;
+    const saved = { ...out, label, checked_by: who, checked_at: new Date().toISOString() };
+    delete saved.raw;
+    db.prepare('INSERT INTO imei_checks (imei, service, repair_ref, by_user, ok, result) VALUES (?,?,?,?,?,?)').run(out.imei, svc, ref || null, who, out.ok ? 1 : 0, JSON.stringify(out.raw).slice(0, 20000));
+    return saved;
+  } catch (e) {
+    db.prepare('INSERT INTO imei_checks (imei, service, repair_ref, by_user, ok, result) VALUES (?,?,?,?,0,?)').run(imei.clean(number), svc, ref || null, who, e.message.slice(0, 500));
+    throw Object.assign(e, { status: 502 });
+  }
+}
+admin.get('/repairs-imei/config', async (req, res) => {
+  const limit = Math.max(toInt(getSettings().imei_daily_limit, 30), 0);
+  const out = { configured: !!imei.config(), services: imeiServices(), limit, used_today: imeiUsedToday() };
+  if (out.configured && req.query.balance && req.admin.role !== 'reparateur') {
+    try { out.account = await imei.account(); } catch (e) { out.account_error = e.message; }
+  }
+  res.json(out);
+});
+admin.post('/repairs-imei/check', async (req, res) => {
+  try { res.json(await runImeiCheck(req, imei.clean(req.body.imei), req.body.service)); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+admin.post('/repairs/:ref/imei', async (req, res) => {
+  const r = loadRepair(str(req.params.ref, 20));
+  if (!r || !canSeeRepair(req, r)) return res.status(404).json({ error: 'Réservation introuvable' });
+  const number = imei.clean(req.body.imei !== undefined ? req.body.imei : r.imei);
+  if (number && !imei.valid(number)) return res.status(400).json({ error: 'IMEI invalide : 15 chiffres attendus (tapez *#06# sur le téléphone).' });
+  if (req.body.save_only) {
+    db.prepare("UPDATE repairs SET imei = ?, updated_at = datetime('now') WHERE id = ?").run(number || null, r.id);
+    return res.json({ ok: true });
+  }
+  try {
+    const out = await runImeiCheck(req, number, req.body.service, r.ref);
+    db.prepare("UPDATE repairs SET imei = ?, imei_check = ?, imei_checked_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(number, JSON.stringify(out), r.id);
+    res.json(out);
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+
 admin.get('/settings', (req, res) => {
   const { secret_key, ...s } = getSettings();
   res.json(s);
@@ -1344,10 +1485,10 @@ admin.get('/settings', (req, res) => {
 admin.put('/settings', (req, res) => {
   const allowed = ['store_name', 'announcement', 'phone', 'whatsapp', 'email', 'address', 'deposit_threshold', 'deposit_percent',
     'wave_number', 'wave_link', 'wave_name', 'fee_abidjan', 'fee_interieur', 'fee_retrait', 'pickup_address', 'banner_image', 'enable_retrait', 'enable_interieur', 'installment_percent',
-    'repair_agencies', 'repair_days', 'repair_open', 'repair_close', 'repair_slot_minutes', 'repair_slot_capacity', 'repair_days_ahead'];
+    'repair_agencies', 'repair_days', 'repair_open', 'repair_close', 'repair_slot_minutes', 'repair_slot_capacity', 'repair_days_ahead', 'imei_services', 'imei_daily_limit'];
   const up = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
   db.transaction(() => {
-    for (const k of allowed) if (req.body[k] !== undefined) up.run(k, str(req.body[k], k === 'repair_agencies' ? 2000 : 500));
+    for (const k of allowed) if (req.body[k] !== undefined) up.run(k, str(req.body[k], ['repair_agencies', 'imei_services'].includes(k) ? 2000 : 500));
   })();
   res.json({ ok: true });
 });
