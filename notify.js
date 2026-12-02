@@ -265,7 +265,8 @@ function frDate(iso) {
   return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 
-function repairMessage(r, publicUrl, pdfUrl) {
+// space : espace vers lequel pointe le lien (admin par défaut, atelier pour les réparateurs)
+function repairMessage(r, publicUrl, pdfUrl, space = { path: ADMIN_PATH, label: 'Admin' }) {
   return [
     `🔧 *Nouvelle réparation ${r.ref}*`,
     `📱 ${r.brand} ${r.model}`,
@@ -275,7 +276,7 @@ function repairMessage(r, publicUrl, pdfUrl) {
     `📅 RDV : ${frDate(r.appointment_date)} à ${r.appointment_time.replace(':', 'h')}`,
     `📍 ${r.agency}`,
     pdfUrl ? `\n📄 Bon PDF : ${pdfUrl}` : null,
-    publicUrl ? `${pdfUrl ? '' : '\n'}🔗 Admin : ${publicUrl.replace(/\/$/, '')}${ADMIN_PATH}/#reparation/${r.ref}` : null,
+    publicUrl ? `${pdfUrl ? '' : '\n'}🔗 ${space.label} : ${publicUrl.replace(/\/$/, '')}${space.path}/#reparation/${r.ref}` : null,
   ].filter(Boolean).join('\n');
 }
 

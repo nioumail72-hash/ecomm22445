@@ -20,7 +20,16 @@ function persistentSecret() {
   return v;
 }
 const SESSION_SECRET = process.env.SESSION_SECRET || persistentSecret();
-const PUBLIC_URL = process.env.PUBLIC_URL || '';
+// Adresse publique du site : ignorée si ce n'est pas une vraie URL ou si c'est une valeur d'exemple
+const PUBLIC_URL = (() => {
+  const v = String(process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  if (!v) return '';
+  if (!/^https?:\/\/[^/\s]+\.[^/\s]+/i.test(v) || /votre-domaine|votre-site|example\.(com|ci)|localhost\.invalid/i.test(v)) {
+    console.warn(`⚠️  PUBLIC_URL ignorée (« ${v} » n'est pas l'adresse réelle du site) : l'adresse de la requête sera utilisée.`);
+    return '';
+  }
+  return v;
+})();
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(DATA_DIR, 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
@@ -42,7 +51,10 @@ if (migrated) console.log(`✓ Catalogue v2 : ${migrated.products_removed} produ
 const app = express();
 app.disable('x-powered-by');
 // Adresse de l'espace admin (variable ADMIN_PATH, ex. « espace-fab-7k2x ») : /admin est alors introuvable
-const ADMIN_PATH = (() => { const p = String(process.env.ADMIN_PATH || 'admin').replace(/^\/+|\/+$/g, '').replace(/[^a-zA-Z0-9_-]/g, ''); return p ? '/' + p : '/admin'; })();
+const cleanPath = (v, def) => { const p = String(v || def).replace(/^\/+|\/+$/g, '').replace(/[^a-zA-Z0-9_-]/g, ''); return '/' + (p || def); };
+const ADMIN_PATH = cleanPath(process.env.ADMIN_PATH, 'admin');
+// Espace réservé aux réparateurs (variable REPAIR_PATH, « atelier » par défaut)
+const REPAIR_PATH = cleanPath(process.env.REPAIR_PATH, 'atelier') === ADMIN_PATH ? '/atelier' : cleanPath(process.env.REPAIR_PATH, 'atelier');
 // En-têtes de sécurité
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -477,7 +489,7 @@ async function repairAlert(r, base) {
   const out = await notify.sendWhatsApp(notify.repairMessage(r, base, pdfUrl), file);
   // Les réparateurs de l'atelier concerné reçoivent aussi la demande et la fiche PDF sur leur WhatsApp
   const techs = repairersFor(r.agency).filter((t) => t.notify);
-  if (techs.length) out.repairers = await notify.sendToPhones(techs.map((t) => t.phone), notify.repairMessage(r, base, pdfUrl), file);
+  if (techs.length) out.repairers = await notify.sendToPhones(techs.map((t) => t.phone), notify.repairMessage(r, base, pdfUrl, { path: REPAIR_PATH, label: 'Atelier' }), file);
   return out;
 }
 // Réparateurs actifs rattachés à un atelier (ou à tous les ateliers)
@@ -489,7 +501,7 @@ async function repairerAlert(tech, r, base) {
   const pdfUrl = base ? `${base}/r/${encodeURIComponent(r.ref)}.pdf?k=${pdfToken(r.ref)}` : null;
   let file = null;
   try { file = { buffer: await buildRepairPdf(r, getSettings(), 'bon'), filename: `Reparation-${r.ref}.pdf`, url: pdfUrl && /^https:/.test(pdfUrl) ? pdfUrl : null, caption: `Réparation ${r.ref}` }; } catch { /* */ }
-  return notify.sendToPhones([tech.phone], `👨‍🔧 *${tech.name}, une réparation vous est assignée*\n\n${notify.repairMessage(r, base, pdfUrl)}`, file);
+  return notify.sendToPhones([tech.phone], `👨‍🔧 *${tech.name}, une réparation vous est assignée*\n\n${notify.repairMessage(r, base, pdfUrl, { path: REPAIR_PATH, label: 'Atelier' })}`, file);
 }
 
 app.get('/api/repair/config', (req, res) => {
@@ -827,7 +839,7 @@ admin.delete('/users/:id', requireSuper, (req, res) => {
 admin.post('/users/:id/invite', requireSuper, async (req, res) => {
   const u = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(toInt(req.params.id));
   if (!u) return res.status(404).json({ error: 'Utilisateur introuvable.' });
-  const link = `${baseUrlOf(req)}${ADMIN_PATH}/`;
+  const link = `${baseUrlOf(req)}${u.role === 'reparateur' ? REPAIR_PATH : ADMIN_PATH}/`;
   try {
     const intro = u.role === 'reparateur'
       ? `👋 Bonjour ${u.name}, votre accès *réparateur* à *${getSettings().store_name}* est prêt. Vous recevrez ici les nouvelles demandes de réparation${u.agency ? ` (${u.agency})` : ''} avec leur fiche PDF.`
@@ -1340,6 +1352,15 @@ app.get(ADMIN_PATH, (req, res) => {
   res.sendFile(path.join(adminDir, 'index.html'));
 });
 app.get(ADMIN_PATH + '/admin.js', (req, res) => { noStore(res); res.sendFile(path.join(adminDir, 'admin.js')); });
+// Espace atelier (réparateurs) : même application, en mode « atelier »
+const atelierDir = path.join(__dirname, 'public', 'atelier');
+app.get(REPAIR_PATH, (req, res) => {
+  if (!req.originalUrl.split('?')[0].endsWith('/')) return res.redirect(301, REPAIR_PATH + '/');
+  noStore(res);
+  res.sendFile(path.join(atelierDir, 'index.html'));
+});
+app.get(REPAIR_PATH + '/app.js', (req, res) => { noStore(res); res.sendFile(path.join(adminDir, 'admin.js')); });
+if (REPAIR_PATH !== '/atelier') app.use('/atelier', (req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
 if (ADMIN_PATH !== '/admin') app.use('/admin', (req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], index: 'index.html' }));
 app.use((req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
@@ -1350,4 +1371,4 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Erreur serveur' });
 });
 
-app.listen(PORT, () => console.log(`🚀 Boutique en ligne sur http://localhost:${PORT}  —  admin : http://localhost:${PORT}${ADMIN_PATH}/`));
+app.listen(PORT, () => console.log(`🚀 Boutique en ligne sur http://localhost:${PORT}  —  admin : http://localhost:${PORT}${ADMIN_PATH}/  —  atelier : http://localhost:${PORT}${REPAIR_PATH}/`));

@@ -29,11 +29,22 @@
   };
 
   // ---------- Auth ----------
+  // Même application pour deux espaces : « admin » (boutique) et « atelier » (réparateurs uniquement)
+  const MODE = window.FAB_MODE === 'atelier' ? 'atelier' : 'admin';
   let ME = null;
   async function boot() {
     const me = await api('/api/admin/me').catch(() => ({ authenticated: false }));
     if (!me.authenticated) return showLogin();
     ME = me.user;
+    // Chaque espace n'accepte que ses utilisateurs
+    if (MODE === 'admin' && ME.role === 'reparateur') {
+      await api('/api/admin/logout', { method: 'POST' }); ME = null;
+      return showLogin('password', 'Accès réparateur : connectez-vous depuis l’espace atelier (lien reçu sur WhatsApp).');
+    }
+    if (MODE === 'atelier' && ME.role !== 'reparateur') {
+      await api('/api/admin/logout', { method: 'POST' }); ME = null;
+      return showLogin('password', 'Cet espace est réservé aux réparateurs.');
+    }
     if (ME.must_change_password) return showLogin('newpwd');
     $('#login').classList.add('hidden');
     $('#app').classList.remove('hidden');
@@ -66,7 +77,7 @@
     const err = `<p id="auth-err" class="${msg ? '' : 'hidden'} text-sm text-red-600 mt-3">${esc(msg)}</p>`;
     const btn = (label, icon) => `<button class="mt-5 w-full h-11 rounded-md bg-bolt hover:bg-bolt-400 disabled:opacity-60 font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">${icon}</span>${label}</button>`;
     if (step === 'password') {
-      card.innerHTML = `<form id="f-login">${head('Espace administrateur', 'Connectez-vous avec votre numéro et votre mot de passe.')}
+      card.innerHTML = `<form id="f-login">${MODE === 'atelier' ? head('Espace atelier', 'Réparateurs : connectez-vous avec votre numéro et votre mot de passe.') : head('Espace administrateur', 'Connectez-vous avec votre numéro et votre mot de passe.')}
         <label class="label mt-6" for="a-phone">Numéro WhatsApp</label><input id="a-phone" required autocomplete="username" inputmode="tel" class="field" placeholder="07 00 00 00 00" value="${esc(authPhone)}">
         <label class="label mt-4" for="a-pwd">Mot de passe</label><input id="a-pwd" type="password" required autocomplete="current-password" class="field">
         ${err}${btn('Se connecter', 'login')}
