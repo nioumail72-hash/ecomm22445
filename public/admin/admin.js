@@ -742,12 +742,14 @@
     host.innerHTML = `
       <div class="space-y-3">
         <div class="flex gap-2"><input data-imei value="${esc(value)}" inputmode="numeric" maxlength="20" class="field font-mono tracking-wider" placeholder="IMEI (15 chiffres, *#06#)">
-          ${ref ? '<button type="button" data-save class="shrink-0 px-3 rounded-md border border-ink-200 hover:border-cobalt text-sm font-bold" title="Enregistrer sans vérifier">OK</button>' : ''}</div>
-        ${!cfg.configured ? '<p class="text-xs text-ink-500">Vérification automatique indisponible : la clé <code>IMEIINFO_API_KEY</code> n’est pas configurée.</p>'
-          : !cfg.services.length ? '<p class="text-xs text-ink-500">Renseignez les services IMEI.info dans Réglages › Vérification IMEI.</p>'
-          : `<div class="flex gap-2"><select data-svc class="field !py-2 text-sm">${cfg.services.map((x) => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select>
-             <button type="button" data-check class="shrink-0 px-4 rounded-md bg-cobalt hover:bg-cobalt-700 text-white font-bold text-sm flex items-center gap-1"><span class="material-symbols-outlined text-lg">fingerprint</span>Vérifier</button></div>
-             <p class="text-[11px] text-ink-400">Vérification payante (IMEI.info) · ${cfg.used_today}/${cfg.limit} aujourd’hui</p>`}
+          ${ref ? '<button type="button" data-save class="shrink-0 px-3 rounded-md border border-ink-200 hover:border-cobalt text-sm font-bold" title="Enregistrer l’IMEI sans le vérifier">Enregistrer</button>' : ''}</div>
+        <div class="flex gap-2"><select data-svc class="field !py-2 text-sm" ${cfg.services.length ? '' : 'disabled'}>${cfg.services.map((x) => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('') || '<option>Aucun service configuré</option>'}</select>
+          <button type="button" data-check class="shrink-0 px-4 rounded-md bg-cobalt hover:bg-cobalt-700 text-white font-bold text-sm flex items-center gap-1"><span class="material-symbols-outlined text-lg">fingerprint</span>Vérifier</button></div>
+        ${cfg.configured && cfg.services.length ? `<p class="text-[11px] text-ink-400">Vérification payante (IMEI.info) · ${cfg.used_today}/${cfg.limit} aujourd’hui</p>`
+          : `<div class="text-xs rounded-lg bg-bolt-50 border border-bolt-200 p-3 space-y-1"><b>Vérification pas encore activée :</b>
+              ${!cfg.configured ? '<div>• Ajoutez la variable <code>IMEIINFO_API_KEY</code> (clé IMEI.info) dans Railway › Variables, puis attendez le redéploiement.</div>' : ''}
+              ${!cfg.services.length ? `<div>• Indiquez les services IMEI.info dans ${ME && ME.role !== 'reparateur' ? '<a href="#reglages" class="text-cobalt font-bold underline">Réglages › Vérification IMEI</a>' : 'Réglages › Vérification IMEI (administrateur)'}.</div>` : ''}
+              <div class="text-ink-500">En attendant, « Enregistrer » garde l’IMEI sur la réparation.</div></div>`}
         <p data-err class="hidden text-xs text-red-700 bg-red-50 rounded p-2"></p>
         <div data-out>${imeiResultHTML(last)}</div>
       </div>`;
@@ -762,6 +764,8 @@
     });
     if (q('[data-check]')) q('[data-check]').addEventListener('click', async () => {
       if (!luhn(num())) return fail('IMEI invalide : 15 chiffres attendus (tapez *#06# sur le téléphone).');
+      if (!cfg.configured) return fail('Vérification impossible : la clé IMEIINFO_API_KEY n’est pas encore ajoutée dans Railway.');
+      if (!cfg.services.length) return fail('Vérification impossible : aucun service IMEI.info n’est indiqué dans Réglages › Vérification IMEI.');
       fail('');
       const b = q('[data-check]'); b.disabled = true; b.innerHTML = '<span class="material-symbols-outlined text-lg animate-spin">progress_activity</span>Vérification…';
       try {
