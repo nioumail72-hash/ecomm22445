@@ -170,6 +170,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS admin_users (
 addColumn('admin_users', 'agency', 'TEXT'); // réparateur : atelier rattaché (vide = tous)
 addColumn('admin_users', 'notify', 'INTEGER NOT NULL DEFAULT 1'); // réparateur : reçoit les alertes WhatsApp
 addColumn('repairs', 'assigned_to', 'INTEGER'); // réparateur assigné (admin_users.id)
+addColumn('repairs', 'photos', "TEXT NOT NULL DEFAULT '[]'"); // photos du téléphone envoyées par le client (noms de fichiers)
 addColumn('repairs', 'imei', 'TEXT'); // IMEI du téléphone (facultatif, saisi par le client ou l'atelier)
 addColumn('repairs', 'imei_check', 'TEXT'); // résultat JSON de la vérification IMEI.info
 addColumn('repairs', 'imei_checked_at', 'TEXT');
@@ -216,7 +217,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS flash_items (
 )`);
 
 const DEFAULT_SETTINGS = {
-  store_name: "FAB – Frarance's All Biz",
+  store_name: "FAB – Frarence's All Biz",
   announcement: 'Livraison express partout à Abidjan',
   phone: '07 88 00 86 00 / 05 75 40 75 40',
   whatsapp: '2250788008600',
@@ -227,7 +228,7 @@ const DEFAULT_SETTINGS = {
   deposit_percent: '30', // % du total à payer en acompte via Wave
   wave_number: '07 88 00 86 00',
   wave_link: '', // ex. https://pay.wave.com/m/XXXXXXXX/c/ci/
-  wave_name: "Frarance's All Biz",
+  wave_name: "Frarence's All Biz",
   fee_abidjan: '2000',
   fee_interieur: '3500',
   fee_retrait: '0',
@@ -495,6 +496,14 @@ function migrateCatalogV6() {
   return report;
 }
 
+// Nom officiel de la boutique : « Frarence's All Biz » (corrige l'ancienne orthographe dans les réglages déjà enregistrés)
+function fixBrandName() {
+  if (db.prepare("SELECT 1 FROM settings WHERE key = 'brand_fix_frarence'").get()) return 0;
+  const r = db.prepare("UPDATE settings SET value = REPLACE(REPLACE(value, 'Frarance', 'Frarence'), 'FRARANCE', 'FRARENCE') WHERE key != 'secret_key' AND (value GLOB '*Frarance*' OR value GLOB '*FRARANCE*')").run();
+  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('brand_fix_frarence', '1')").run();
+  return r.changes;
+}
+
 // Remplit la liste des appareils de la page Réparation une seule fois, à partir de public/assets/js/repair-models.js
 function seedRepairDevices() {
   if (db.prepare('SELECT COUNT(*) AS n FROM repair_brands').get().n) return null;
@@ -517,4 +526,4 @@ function seedRepairDevices() {
   return { brands: brands.length, models };
 }
 
-module.exports = { db, seedRepairDevices, getSettings, slugify, uniqueSlug, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, migrateCatalogV5, migrateCatalogV6, DATA_DIR };
+module.exports = { db, seedRepairDevices, fixBrandName, getSettings, slugify, uniqueSlug, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, migrateCatalogV5, migrateCatalogV6, DATA_DIR };

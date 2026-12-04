@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Suivi de commande – FAB Frarance's All Biz</title>
+  <title>Suivi de commande – FAB Frarence's All Biz</title>
   <meta name="theme-color" content="#0B0B0F">
   <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -140,7 +140,7 @@
 
       // Reçu : partage du fichier PDF (menu de partage du téléphone) ou du lien
       const receiptUrl = new URL(o.receipt_url, location.origin).href;
-      const shareText = `Mon reçu de commande ${o.ref} — ${s.store_name || "Frarance's All Biz"} (${fmt(o.total)})`;
+      const shareText = `Mon reçu de commande ${o.ref} — ${s.store_name || "Frarence's All Biz"} (${fmt(o.total)})`;
       document.getElementById('rc-wa').href = `https://wa.me/?text=${encodeURIComponent(`${shareText}\n${receiptUrl}`)}`;
       document.getElementById('rc-share').addEventListener('click', async () => {
         try {

@@ -13,6 +13,8 @@
     api('/api/products?category=smartphones&limit=3').catch(() => []),
     api('/api/products?category=objets-connectes&limit=3').catch(() => []),
   ]);
+  // Affichage par prix croissant (les nouveautés restent les plus récentes, triées par prix)
+  news.splice(5); news.sort((a, b) => a.price - b.price);
   registerProducts([...deals, ...news, ...phones, ...iot]);
 
   // Réglages

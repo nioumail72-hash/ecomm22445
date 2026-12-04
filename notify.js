@@ -275,6 +275,7 @@ function repairMessage(r, publicUrl, pdfUrl, space = { path: ADMIN_PATH, label: 
     `📱 ${r.brand} ${r.model}${r.imei ? ` — IMEI ${r.imei}` : ''}`,
     r.issue_labels && r.issue_labels.length ? `⚠️ ${r.issue_labels.join(', ')}` : null,
     r.description ? `📝 ${r.description}` : null,
+    r.photos && r.photos.length ? `📷 ${r.photos.length} photo(s) du téléphone : voir la fiche PDF (page 2) ou l'espace ${space.label.toLowerCase()}` : null,
     `👤 ${r.customer_name} — ${r.phone}`,
     `📅 RDV : ${frDate(r.appointment_date)} à ${r.appointment_time.replace(':', 'h')}`,
     `📍 ${r.agency}`,

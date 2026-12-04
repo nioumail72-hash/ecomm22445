@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Boutique – FAB Frarance's All Biz</title>
+  <title>Boutique – FAB Frarence's All Biz</title>
   <meta name="theme-color" content="#0B0B0F">
   <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -53,10 +53,10 @@
           <div class="flex items-center gap-2">
             <button id="open-filters" class="lg:hidden flex items-center gap-1 border border-ink-200 rounded-md h-10 px-3 text-sm font-semibold"><span class="material-symbols-outlined text-lg">tune</span>Filtres</button>
             <select id="sort" class="field !w-auto h-10 !py-0" aria-label="Trier">
-              <option value="">Pertinence</option>
-              <option value="recent">Plus récents</option>
-              <option value="price_asc">Prix croissant</option>
+              <option value="">Prix croissant</option>
               <option value="price_desc">Prix décroissant</option>
+              <option value="recent">Plus récents</option>
+              <option value="featured">Pertinence</option>
               <option value="discount">Meilleures remises</option>
             </select>
           </div>
@@ -115,7 +115,7 @@
     if (params.get('q')) title = `Résultats pour « ${params.get('q')} »`;
     document.getElementById('title').textContent = title;
     document.getElementById('crumb').textContent = title;
-    document.title = `${title} – FAB Frarance's All Biz`;
+    document.title = `${title} – FAB Frarence's All Biz`;
 
     const grid = document.getElementById('grid');
     grid.innerHTML = FAB.skeletonCards(8);

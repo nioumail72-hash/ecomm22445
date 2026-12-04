@@ -544,7 +544,7 @@
     const [o, s] = await Promise.all([call(`/api/admin/orders/${encodeURIComponent(ref)}`), FAB.settings()]);
     $('#page-title').textContent = `Commande ${o.ref}`;
     const mode = (s.delivery && s.delivery[o.delivery_mode]) || { label: o.delivery_mode };
-    const msg = `Bonjour ${o.customer_name}, ici ${s.store_name || "Frarance's All Biz"}. Concernant votre commande ${o.ref} (${fmt(o.total)})…`;
+    const msg = `Bonjour ${o.customer_name}, ici ${s.store_name || "Frarence's All Biz"}. Concernant votre commande ${o.ref} (${fmt(o.total)})…`;
     page.innerHTML = `
       <a href="#commandes" class="inline-flex items-center gap-1 text-sm font-bold text-ink-500 hover:text-cobalt mb-4"><span class="material-symbols-outlined text-lg">arrow_back</span>Retour aux commandes</a>
       <div class="grid xl:grid-cols-[1fr_360px] gap-6 items-start">
@@ -709,7 +709,7 @@
           <tr class="hover:bg-ink-50 cursor-pointer" data-ref="${esc(r.ref)}">
             <td class="px-4 py-3 font-extrabold whitespace-nowrap">${rdv(r.appointment_date, r.appointment_time)}</td>
             <td class="px-4 py-3 font-bold whitespace-nowrap">${esc(r.ref)}</td>
-            <td class="px-4 py-3"><div class="font-semibold">${esc(r.brand)} ${esc(r.model)}</div></td>
+            <td class="px-4 py-3"><div class="font-semibold">${esc(r.brand)} ${esc(r.model)}</div>${r.photos && r.photos !== '[]' ? '<div class="text-[11px] text-cobalt font-bold flex items-center gap-1"><span class="material-symbols-outlined text-sm">photo_camera</span>Photos</div>' : ''}</td>
             <td class="px-4 py-3 text-xs text-ink-600 max-w-[240px]">${esc(r.issue_labels.map((x) => x.split(' (')[0]).join(', ') || (r.description || '').slice(0, 60))}</td>
             <td class="px-4 py-3"><div class="font-semibold">${esc(r.customer_name)}</div><div class="text-xs text-ink-500">${esc(r.phone)}</div></td>
             <td class="px-4 py-3 text-xs">${esc(r.agency)}${r.assigned_name ? `<div class="mt-1 font-bold text-cobalt flex items-center gap-1"><span class="material-symbols-outlined text-sm">engineering</span>${esc(r.assigned_name)}</div>` : '<div class="mt-1 text-ink-400">Non assignée</div>'}</td>
@@ -881,7 +881,7 @@
     const [r, s, team] = await Promise.all([call(`/api/admin/repairs/${encodeURIComponent(ref)}`), FAB.settings(), call('/api/admin/repairs-team').catch(() => [])]);
     $('#page-title').textContent = `Réparation ${r.ref}`;
     const receiptUrl = new URL(r.receipt_url, location.origin).href;
-    const msg = `Bonjour ${r.customer_name}, ici l'atelier ${s.store_name || "Frarance's All Biz"}. Votre réparation ${r.ref} (${r.brand} ${r.model}) : `;
+    const msg = `Bonjour ${r.customer_name}, ici l'atelier ${s.store_name || "Frarence's All Biz"}. Votre réparation ${r.ref} (${r.brand} ${r.model}) : `;
     page.innerHTML = `
       <a href="#reparations" class="inline-flex items-center gap-1 text-sm font-bold text-ink-500 hover:text-cobalt mb-4"><span class="material-symbols-outlined text-lg">arrow_back</span>Retour aux réparations</a>
       <div class="grid xl:grid-cols-[1fr_360px] gap-6 items-start">
@@ -896,6 +896,8 @@
             <h3 class="font-extrabold mt-6 mb-2">Problème(s) signalé(s)</h3>
             <div class="flex flex-wrap gap-2">${r.issue_labels.map((l) => `<span class="bg-ink-100 rounded-full px-3 py-1 text-sm font-semibold">${esc(l)}</span>`).join('') || '<span class="text-sm text-ink-500">—</span>'}</div>
             ${r.description ? `<div class="mt-4 bg-bolt-50 rounded-lg p-4 text-sm"><div class="text-xs font-bold text-ink-500 mb-1">DESCRIPTION DU CLIENT</div>${esc(r.description)}</div>` : ''}
+            ${(r.photos || []).length ? `<h3 class="font-extrabold mt-6 mb-2">Photos envoyées par le client</h3>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">${r.photos.map((n) => { const u = `/api/admin/repairs/${encodeURIComponent(r.ref)}/photos/${encodeURIComponent(n)}`; return `<a href="${u}" target="_blank" rel="noopener" class="block aspect-square rounded-lg overflow-hidden border border-ink-200 bg-ink-50"><img src="${u}" alt="Photo du téléphone" class="w-full h-full object-cover hover:scale-105 transition-transform"></a>`; }).join('')}</div>` : ''}
           </div>`)}
         </div>
         <div class="space-y-6">

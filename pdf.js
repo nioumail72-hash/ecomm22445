@@ -42,7 +42,7 @@ function drawLogo(doc, x, y, h) {
 function buildOrderPdf(o, settings = {}, variant = 'bon') {
   const isReceipt = variant === 'recu';
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: `Commande ${o.ref}`, Author: clean(settings.store_name || "Frarance's All Biz") } });
+    const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: `Commande ${o.ref}`, Author: clean(settings.store_name || "Frarence's All Biz") } });
     const chunks = [];
     doc.on('data', (c) => chunks.push(c));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
@@ -56,7 +56,7 @@ function buildOrderPdf(o, settings = {}, variant = 'bon') {
     doc.rect(0, 0, W, 96).fill(INK);
     doc.roundedRect(L, 18, 70, 60, 6).fill('#FFFFFF');
     drawLogo(doc, L + 9, 24, 48);
-    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(15).text("FRARANCE'S ALL BIZ", L + 84, 26);
+    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(15).text("FRARENCE'S ALL BIZ", L + 84, 26);
     doc.fillColor(BOLT).font('Helvetica-Bold').fontSize(8).text('SMARTPHONES  •  TABLETTES  •  TV  •  OBJETS CONNECTÉS', L + 84, 45, { characterSpacing: 1 });
     doc.fillColor('#C4C4CC').font('Helvetica').fontSize(8).text(clean(`${settings.phone || ''}${settings.address ? '  •  ' + settings.address : ''}`), L + 84, 60, { width: 300 });
     doc.fillColor('#FFFFFF').font('Helvetica').fontSize(9).text(isReceipt ? 'REÇU DE COMMANDE' : 'BON DE COMMANDE', R - 200, 26, { width: 200, align: 'right' });
@@ -168,7 +168,7 @@ function buildOrderPdf(o, settings = {}, variant = 'bon') {
 
     // Pied de page
     doc.fillColor(GREY).font('Helvetica').fontSize(7.5).text(
-      clean(`${settings.store_name || "Frarance's All Biz"}  •  ${settings.email || ''}  •  Merci pour votre confiance !`),
+      clean(`${settings.store_name || "Frarence's All Biz"}  •  ${settings.email || ''}  •  Merci pour votre confiance !`),
       L, doc.page.height - 60, { width: R - L, align: 'center', lineBreak: false },
     );
     doc.end();
@@ -184,7 +184,7 @@ const REPAIR_STATUS = { nouvelle: 'Rendez-vous enregistré', confirmee: 'Rendez-
 function buildRepairPdf(r, settings = {}, variant = 'recu') {
   const isReceipt = variant === 'recu';
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: `Réparation ${r.ref}`, Author: clean(settings.store_name || "Frarance's All Biz") } });
+    const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: `Réparation ${r.ref}`, Author: clean(settings.store_name || "Frarence's All Biz") } });
     const chunks = [];
     doc.on('data', (c) => chunks.push(c));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
@@ -194,7 +194,7 @@ function buildRepairPdf(r, settings = {}, variant = 'recu') {
     doc.rect(0, 0, W, 96).fill(INK);
     doc.roundedRect(L, 18, 70, 60, 6).fill('#FFFFFF');
     drawLogo(doc, L + 9, 24, 48);
-    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(15).text("FRARANCE'S ALL BIZ", L + 84, 26);
+    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(15).text("FRARENCE'S ALL BIZ", L + 84, 26);
     doc.fillColor(BOLT).font('Helvetica-Bold').fontSize(8).text('ATELIER RÉPARATION SMARTPHONES', L + 84, 45, { characterSpacing: 1 });
     doc.fillColor('#C4C4CC').font('Helvetica').fontSize(8).text(clean(settings.phone || ''), L + 84, 60, { width: 300 });
     doc.fillColor('#FFFFFF').font('Helvetica').fontSize(9).text(isReceipt ? 'BON DE RÉSERVATION' : 'FICHE ATELIER', R - 200, 26, { width: 200, align: 'right' });
@@ -271,8 +271,21 @@ function buildRepairPdf(r, settings = {}, variant = 'recu') {
       });
     }
     doc.fillColor(GREY).font('Helvetica').fontSize(7.5).text(
-      clean(`${settings.store_name || "Frarance's All Biz"}  •  Réparation toutes marques (hors Tecno, itel, Infinix)  •  ${settings.email || ''}`),
+      clean(`${settings.store_name || "Frarence's All Biz"}  •  Réparation toutes marques (hors Tecno, itel, Infinix)  •  ${settings.email || ''}`),
       L, doc.page.height - 60, { width: R - L, align: 'center', lineBreak: false });
+    // Fiche atelier : photos du téléphone envoyées par le client (page 2)
+    const pics = isReceipt ? [] : (r.photo_paths || []).filter((f) => /\.(jpe?g|png)$/i.test(f));
+    if (pics.length) {
+      doc.addPage();
+      doc.fillColor(INK).font('Helvetica-Bold').fontSize(14).text(clean(`Photos envoyées par le client — ${r.ref}`), L, 40);
+      doc.fillColor(GREY).font('Helvetica').fontSize(9).text(clean(`${r.brand} ${r.model} · ${r.customer_name}`), L, 60);
+      const cw = (R - L - 16) / 2, ch = 330;
+      pics.forEach((f, i) => {
+        const x = L + (i % 2) * (cw + 16), y0 = 86 + Math.floor(i / 2) * (ch + 16);
+        try { doc.image(f, x, y0, { fit: [cw, ch], align: 'center', valign: 'center' }); } catch { /* image illisible */ }
+        doc.roundedRect(x, y0, cw, ch, 6).lineWidth(0.6).stroke('#E4E4E9');
+      });
+    }
     doc.end();
   });
 }

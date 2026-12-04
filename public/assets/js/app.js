@@ -1,4 +1,4 @@
-/* FAB – Frarance's All Biz : script commun (en-tête, pied de page, panier, utilitaires) */
+/* FAB – Frarence's All Biz : script commun (en-tête, pied de page, panier, utilitaires) */
 (function () {
   const FAB = (window.FAB = {});
 
@@ -94,18 +94,18 @@
   FAB.logoSVG = ({ tagline = false, cls = '', dark = false } = {}) => {
     const ink = dark ? '#FFFFFF' : '#0B0B0F';
     const vb = tagline ? '440 100 1120 1190' : '440 100 1120 1060';
-    return `<svg class="${cls}" viewBox="${vb}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="FAB – Frarance's All Biz">
+    return `<svg class="${cls}" viewBox="${vb}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="FAB – Frarence's All Biz">
       <path class="l l-f" d="${LETTER_F}" fill="${ink}"/>
       <path class="l l-a" d="${LETTER_A}" fill="${ink}"/>
       <path class="l l-b" d="${LETTER_B}" fill="${ink}" fill-rule="evenodd"/>
       <path class="bolt" d="${BOLT}" fill="#FBA92B"/>
-      ${tagline ? `<text class="tagline" x="1000" y="1262" text-anchor="middle" font-family="'Plus Jakarta Sans',Arial,sans-serif" font-weight="800" font-size="104" textLength="1060" lengthAdjust="spacingAndGlyphs" fill="${ink}">FRARANCE’S ALL BIZ</text>` : ''}
+      ${tagline ? `<text class="tagline" x="1000" y="1262" text-anchor="middle" font-family="'Plus Jakarta Sans',Arial,sans-serif" font-weight="700" font-size="104" textLength="1060" lengthAdjust="spacingAndGlyphs" fill="${ink}">FRARENCE’S ALL BIZ</text>` : ''}
     </svg>`;
   };
   FAB.logoLink = (dark = false) => `<a href="/" class="logo-mark flex items-center gap-2.5 shrink-0" aria-label="Accueil">
       ${FAB.logoSVG({ cls: 'h-9 md:h-11 w-auto', dark })}
       <span class="leading-none hidden sm:block">
-        <span class="block font-extrabold text-[15px] tracking-tight ${dark ? 'text-white' : 'text-ink'}">FRARANCE’S</span>
+        <span class="block font-extrabold text-[15px] tracking-tight ${dark ? 'text-white' : 'text-ink'}">FRARENCE’S</span>
         <span class="block font-bold text-[10px] tracking-[.18em] text-bolt-600">ALL BIZ STORE</span>
       </span></a>`;
 
@@ -285,7 +285,7 @@
       </div>
       <div class="border-t border-ink-700">
         <div class="max-w-site mx-auto px-4 md:px-10 py-5 pb-24 md:pb-5 flex flex-col md:flex-row gap-3 justify-between text-xs text-ink-400">
-          <span>© ${year} ${FAB.esc(s.store_name || "Frarance's All Biz")}. Tous droits réservés.</span>
+          <span>© ${year} ${FAB.esc(s.store_name || "Frarence's All Biz")}. Tous droits réservés.</span>
           <span class="flex gap-5"><a href="/aide#cgv" class="hover:text-white">Conditions générales de vente</a><a href="/aide#confidentialite" class="hover:text-white">Confidentialité</a></span>
         </div>
       </div>

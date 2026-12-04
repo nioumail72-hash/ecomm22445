@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Réparation smartphones à Abidjan – FAB Frarance's All Biz</title>
+  <title>Réparation smartphones à Abidjan – FAB Frarence's All Biz</title>
   <meta name="theme-color" content="#0B0B0F">
   <meta name="description" content="Réparation de smartphones à Abidjan : écran, batterie, charge, caméra. Diagnostic gratuit, rendez-vous en ligne en 1 minute.">
   <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
@@ -136,7 +136,7 @@
       return hit && hit.images && hit.images[0];
     };
 
-    const state = { step: 0, brand: null, brandName: '', model: '', issues: [], description: '', agency: cfg.agencies[0] && cfg.agencies[0].name, date: '', time: '', result: null };
+    const state = { step: 0, brand: null, brandName: '', model: '', issues: [], description: '', photos: [], agency: cfg.agencies[0] && cfg.agencies[0].name, date: '', time: '', result: null };
     const STEPS = ['Téléphone', 'Panne', 'Rendez-vous', 'Confirmation'];
     const pane = document.getElementById('pane');
 
@@ -278,6 +278,50 @@
 
     // ---------- Étape 2 : panne ----------
     const ISSUE_ICONS = { ecran: 'screenshot_monitor', batterie: 'battery_alert', charge: 'power', allumage: 'power_settings_new', camera: 'photo_camera', son: 'volume_up', micro: 'mic', boutons: 'radio_button_checked', eau: 'water_drop', biometrie: 'fingerprint', vitre_arriere: 'flip_to_back', reseau: 'signal_cellular_alt', logiciel: 'settings_suggest', autre: 'more_horiz' };
+    // ---------- Photos du téléphone : compressées dans le navigateur (JPEG, 1280 px max) ----------
+    function compressPhoto(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const k = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+          const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          const tryQ = (q) => c.toBlob((b) => {
+            if (!b) return reject(new Error('Photo illisible.'));
+            if (b.size > 450 * 1024 && q > 0.45) return tryQ(q - 0.1);
+            resolve(b);
+          }, 'image/jpeg', q);
+          tryQ(0.72);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Format de photo non reconnu : prenez la photo en JPEG ou faites une capture d’écran.')); };
+        img.src = url;
+      });
+    }
+    function drawPics() {
+      const box = document.getElementById('pics'); if (!box) return;
+      box.innerHTML = state.photos.map((p, i) => `<div class="relative w-24 h-24 rounded-lg overflow-hidden border border-ink-200 bg-ink-50">
+          <img src="${p.url}" alt="" class="w-full h-full object-cover">
+          <button type="button" data-rm="${i}" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/70 text-white grid place-items-center" aria-label="Retirer"><span class="material-symbols-outlined text-sm">close</span></button>
+          <span class="absolute bottom-0 inset-x-0 bg-black/60 text-white text-[10px] text-center">${Math.round(p.blob.size / 1024)} Ko</span></div>`).join('')
+        + (state.photos.length < 3 ? `<label class="w-24 h-24 rounded-lg border-2 border-dashed border-ink-300 hover:border-cobalt text-ink-500 hover:text-cobalt grid place-items-center cursor-pointer text-center text-[11px] font-bold">
+            <span><span class="material-symbols-outlined text-3xl block">add_a_photo</span>Ajouter</span>
+            <input id="pic-in" type="file" accept="image/*" multiple class="hidden"></label>` : '');
+      box.querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', () => { const [p] = state.photos.splice(+b.dataset.rm, 1); URL.revokeObjectURL(p.url); drawPics(); }));
+      const inp = document.getElementById('pic-in');
+      if (inp) inp.addEventListener('change', async () => {
+        const err = document.getElementById('err2');
+        for (const f of [...inp.files].slice(0, 3 - state.photos.length)) {
+          try { const blob = await compressPhoto(f); state.photos.push({ blob, url: URL.createObjectURL(blob) }); }
+          catch (e) { err.textContent = e.message; err.classList.remove('hidden'); }
+        }
+        drawPics();
+      });
+    }
+
     function stepIssue() {
       pane.innerHTML = `<div class="step-pane">
         <h2 class="text-xl font-extrabold">Quel est le problème ?</h2>
@@ -288,6 +332,9 @@
         </div>
         <div class="mt-5"><label class="label" for="desc">Décrivez le problème <span id="desc-req" class="font-normal text-ink-500">(facultatif)</span></label>
           <textarea id="desc" rows="3" class="field" placeholder="Ex. l'écran est fissuré en bas et ne réagit plus au toucher depuis une chute.">${esc(state.description)}</textarea></div>
+        <div class="mt-5"><div class="label">Photos du téléphone <span class="font-normal text-ink-500">(facultatif, 3 maximum)</span></div>
+          <div id="pics" class="flex flex-wrap gap-3"></div>
+          <p class="mt-1 text-xs text-ink-500">Montrez les dégâts (écran, dos, prise…) : notre technicien prépare le diagnostic avant votre venue.</p></div>
         <p id="err2" class="hidden mt-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-md p-3"></p>
         <div class="mt-7 flex justify-between gap-3">
           <button id="back2" class="h-12 px-5 rounded-md border border-ink-200 font-bold">Retour</button>
@@ -304,6 +351,7 @@
         if (k === 'autre' && state.issues.includes('autre')) document.getElementById('desc').focus();
       });
       document.getElementById('desc').addEventListener('input', (e) => (state.description = e.target.value));
+      drawPics();
       document.getElementById('back2').addEventListener('click', () => go(0));
       document.getElementById('next2').addEventListener('click', () => {
         const err = document.getElementById('err2');
@@ -403,7 +451,14 @@
         if (msg) return;
         const btn = document.getElementById('book'); btn.disabled = true;
         try {
-          const res = await api('/api/repairs', { method: 'POST', body: { brand: state.brandName, model: state.model, issues: state.issues, description: state.description.trim(), customer_name: name, phone, imei: imeiNum, agency: state.agency, date: state.date, time: state.time } });
+          const data = { brand: state.brandName, model: state.model, issues: state.issues, description: state.description.trim(), customer_name: name, phone, imei: imeiNum, agency: state.agency, date: state.date, time: state.time };
+          let body = data;
+          if (state.photos.length) {
+            body = new FormData();
+            body.append('data', JSON.stringify(data));
+            state.photos.forEach((p, i) => body.append('photos', p.blob, `photo-${i + 1}.jpg`));
+          }
+          const res = await api('/api/repairs', { method: 'POST', body });
           try { const c = JSON.parse(localStorage.getItem('fab_customer') || '{}'); localStorage.setItem('fab_customer', JSON.stringify({ ...c, customer_name: name, phone })); } catch { /* */ }
           state.result = { ...res, name, phone };
           go(3);

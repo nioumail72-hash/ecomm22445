@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Produit – FAB Frarance's All Biz</title>
+  <title>Produit – FAB Frarence's All Biz</title>
   <meta name="theme-color" content="#0B0B0F">
   <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -41,7 +41,7 @@
       root.outerHTML = `<div class="bg-white border border-ink-200 rounded-xl py-20 text-center"><span class="material-symbols-outlined text-6xl text-ink-300">inventory_2</span><h1 class="text-xl font-extrabold mt-3">Produit introuvable</h1><a href="/boutique" class="inline-block mt-4 bg-cobalt text-white font-bold rounded-md px-5 py-2.5">Retour à la boutique</a></div>`;
       return;
     }
-    document.title = `${p.name} – FAB Frarance's All Biz`;
+    document.title = `${p.name} – FAB Frarence's All Biz`;
     FAB.registerProducts([p, ...p.related]);
     const crumbs = document.getElementById('crumbs');
     if (p.category_slug) crumbs.insertAdjacentHTML('beforeend', `<span>/</span><a href="/boutique?category=${esc(p.category_slug)}" class="hover:text-cobalt">${esc(p.category_name)}</a>`);

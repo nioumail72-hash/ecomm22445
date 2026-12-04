@@ -1,4 +1,4 @@
-# FAB – Frarance's All Biz · Boutique en ligne
+# FAB – Frarence's All Biz · Boutique en ligne
 
 Site e-commerce complet (boutique + panier + suivi de commande + back-office) inspiré des maquettes Google Stitch, aux couleurs de la marque : **jaune, blanc, noir et bleu**.
 
@@ -11,7 +11,7 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 **Boutique**
 - Intro animée du logo FAB (lettres + éclair), une fois par session. Ajoutez `?intro=1` à l'URL pour la revoir.
 - Accueil : hero avec compte à rebours, rayons, meilleures catégories, Deals du jour, nouveautés, sections thématiques
-- Catalogue avec recherche, filtres (catégorie, prix, promo, stock) et tri
+- Catalogue avec recherche, filtres (catégorie, prix, promo, stock) et tri ; produits affichés **par prix croissant** par défaut (les ruptures de stock en dernier)
 - Fiche produit : galerie, caractéristiques, stock, produits similaires, bouton de commande WhatsApp
 - Panier et commande en 3 étapes : récapitulatif, livraison (Abidjan / retrait / intérieur), paiement
 - Page de suivi de commande (référence + téléphone)
@@ -37,6 +37,7 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 - Reçu PDF de réservation pour le client (télécharger, partager, WhatsApp, ajout à l'agenda .ics) ; fiche atelier PDF et alerte WhatsApp pour la boutique
 - Admin › Réparations : rendez-vous à venir / du jour, statuts (diagnostic, réparation, prêt…), devis, déplacement du RDV, notes
 - Admin › Réparations › **Modèles & photos** : ajout / masquage de marques et de modèles, une photo par modèle (glisser-déposer, envoi ou URL) affichée en 3D sur la page Réparation ; sans photo, maquette 3D aux couleurs de la marque
+- **Photos du téléphone** : le client peut joindre jusqu'à 3 photos des dégâts, compressées dans son navigateur (JPEG 1280 px, environ 100 à 400 Ko) ; stockées hors du dossier public (`data/repair-photos/`), visibles dans l'admin / l'atelier et en page 2 de la fiche PDF
 - **Vérification IMEI** (IMEI.info) : champ IMEI facultatif pour le client (contrôle des 15 chiffres), vérification depuis la fiche réparation ou l'outil « Vérifier un IMEI » (modèle exact, liste noire… selon le service), résultat enregistré sur la réparation, plafond quotidien réglable ; IMEI indiqué sur l'alerte WhatsApp et la fiche PDF
 
 **Vente flash, capacités, paiement par tranche (retours de la patronne)**

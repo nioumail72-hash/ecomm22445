@@ -4,7 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
-const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, migrateCatalogV5, migrateCatalogV6, DATA_DIR, seedRepairDevices } = require('./db');
+const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, migrateCatalogV5, migrateCatalogV6, DATA_DIR, seedRepairDevices, fixBrandName } = require('./db');
 const notify = require('./notify');
 const { buildOrderPdf, buildRepairPdf } = require('./pdf');
 const imei = require('./imei');
@@ -33,11 +33,15 @@ const PUBLIC_URL = (() => {
 })();
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(DATA_DIR, 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+// Photos des téléphones à réparer : hors du dossier public, visibles seulement depuis l'admin / l'atelier
+const REPAIR_PHOTO_DIR = path.join(DATA_DIR, 'repair-photos');
+fs.mkdirSync(REPAIR_PHOTO_DIR, { recursive: true });
 
 if (!process.env.ADMIN_PASSWORD) {
   console.warn('⚠️  ADMIN_PASSWORD non défini : mot de passe admin par défaut « admin123 ». Changez-le dans .env !');
 }
 if (seedIfEmpty()) console.log('✓ Base initialisée (catégories de la boutique)');
+if (fixBrandName()) console.log('✓ Nom de la boutique corrigé : Frarence’s All Biz');
 const rd = seedRepairDevices();
 if (rd) console.log(`✓ Réparation : ${rd.brands} marque(s) et ${rd.models} modèle(s) ajoutés à la base`);
 const migrated = migrateCatalogV2();
@@ -465,6 +469,8 @@ function loadRepair(ref) {
   if (!r) return null;
   try { r.issues = JSON.parse(r.issues || '[]'); } catch { r.issues = []; }
   r.issue_labels = r.issues.map((k) => REPAIR_ISSUES[k] || k);
+  try { r.photos = JSON.parse(r.photos || '[]'); } catch { r.photos = []; }
+  r.photo_paths = r.photos.map((f) => path.join(REPAIR_PHOTO_DIR, f)).filter((f) => fs.existsSync(f));
   const ag = repairSettings().agencies.find((x) => x.name === r.agency);
   r.agency_address = ag ? ag.address : '';
   return r;
@@ -529,9 +535,25 @@ app.get('/api/repair/slots', (req, res) => {
   if (!repairDateAllowed(date, cfg)) return res.json({ date, closed: true, slots: [] });
   res.json({ date, slots: repairSlots(agency, date, cfg) });
 });
-app.post('/api/repairs', (req, res) => {
+// Photos du client : 3 au maximum, déjà compressées par le navigateur (JPEG ~1280 px)
+const repairPhotoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 3, fields: 5 } }).array('photos', 3);
+const photoType = (buf) => buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff ? 'jpg'
+  : buf.slice(0, 4).toString('hex') === '89504e47' ? 'png'
+  : buf.slice(0, 4).toString() === 'RIFF' && buf.slice(8, 12).toString() === 'WEBP' ? 'webp' : null;
+app.post('/api/repairs', (req, res, next) => {
+  if (!req.is('multipart/form-data')) return next();
+  repairPhotoUpload(req, res, (err) => {
+    if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'Photo trop lourde (2 Mo maximum).' : err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE' ? '3 photos maximum.' : 'Envoi des photos impossible.' });
+    try { req.body = JSON.parse(req.body.data || '{}'); } catch { return res.status(400).json({ error: 'Demande invalide.' }); }
+    next();
+  });
+}, (req, res) => {
   try {
+    const ipKey = `rep:${req.ip}`;
+    if (tooMany(ipKey, 8, 60)) throw new Error('Trop de demandes envoyées : réessayez dans une heure ou contactez-nous sur WhatsApp.');
     const b = req.body || {};
+    const files = (req.files || []).map((f) => ({ buf: f.buffer, ext: photoType(f.buffer) }));
+    if (files.some((f) => !f.ext)) throw new Error('Format de photo non accepté (JPEG, PNG ou WebP).');
     const cfg = repairSettings();
     const brand = str(b.brand, 60);
     const model = str(b.model, 80);
@@ -562,6 +584,11 @@ app.post('/api/repairs', (req, res) => {
         VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(r, brand, model, JSON.stringify(issues), description, name, phone, agency, date, time, imeiNum || null);
       return r;
     })();
+    hit(ipKey);
+    if (files.length) {
+      const names = files.map((f, i) => { const n = `${ref}-${i + 1}-${crypto.randomBytes(4).toString('hex')}.${f.ext}`; fs.writeFileSync(path.join(REPAIR_PHOTO_DIR, n), f.buf); return n; });
+      db.prepare('UPDATE repairs SET photos = ? WHERE ref = ?').run(JSON.stringify(names), ref);
+    }
     const base = baseUrlOf(req);
     setImmediate(async () => {
       try {
@@ -576,7 +603,7 @@ app.post('/api/repairs', (req, res) => {
 app.get('/api/repairs/:ref', (req, res) => {
   const r = loadRepair(str(req.params.ref, 20).toUpperCase());
   if (!r || digits(r.phone) !== digits(req.query.phone)) return res.status(404).json({ error: 'Réservation introuvable. Vérifiez la référence et le numéro.' });
-  const { admin_note, notified, imei_check, imei_checked_at, ...pub } = r;
+  const { admin_note, notified, imei_check, imei_checked_at, photos, photo_paths, ...pub } = r;
   res.json({ ...pub, receipt_url: repairReceiptPath(r.ref) });
 });
 
@@ -619,14 +646,22 @@ app.get('/api/products', (req, res) => {
     price_desc: 'p.price DESC',
     discount: '(CAST(COALESCE(p.old_price, p.price) - p.price AS REAL) / COALESCE(p.old_price, p.price)) DESC',
     name: 'p.name ASC',
+    featured: 'p.featured DESC, p.is_new DESC, p.id DESC',
   };
-  // Les produits disponibles passent toujours avant les ruptures de stock
-  const order = `(p.stock > 0) DESC, ${sorts[req.query.sort] || 'p.featured DESC, p.is_new DESC, p.id DESC'}`;
+  // Par défaut : prix croissant (les produits disponibles passent toujours avant les ruptures de stock)
+  const sortKey = sorts[req.query.sort] ? req.query.sort : 'price_asc';
+  const order = `(p.stock > 0) DESC, ${sorts[sortKey]}, p.id DESC`;
   const limit = Math.min(Math.max(toInt(req.query.limit, 60), 1), 200);
   const rows = db.prepare(`SELECT p.*, c.name AS category_name, c.slug AS category_slug
     FROM products p LEFT JOIN categories c ON c.id = p.category_id
     WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ${limit}`).all(params);
-  res.json(rows.map((r) => parseProduct(r, flash)));
+  const list = rows.map((r) => parseProduct(r, flash));
+  // Prix réellement affiché (vente flash comprise)
+  if (sortKey === 'price_asc' || sortKey === 'price_desc') {
+    const dir = sortKey === 'price_asc' ? 1 : -1;
+    list.sort((a, b) => ((b.stock > 0) - (a.stock > 0)) || dir * (a.price - b.price));
+  }
+  res.json(list);
 });
 
 app.get('/api/products/:idOrSlug', (req, res) => {
@@ -636,7 +671,7 @@ app.get('/api/products/:idOrSlug', (req, res) => {
     WHERE (p.id = ? OR p.slug = ?) AND p.active = 1`).get(toInt(key, -1), key);
   if (!row) return res.status(404).json({ error: 'Produit introuvable' });
   const flash = flashState();
-  const related = db.prepare(`SELECT * FROM products WHERE active = 1 AND category_id IS ? AND id != ? ORDER BY (stock > 0) DESC, RANDOM() LIMIT 6`)
+  const related = db.prepare(`SELECT * FROM products WHERE active = 1 AND category_id IS ? AND id != ? ORDER BY (stock > 0) DESC, price ASC LIMIT 6`)
     .all(row.category_id, row.id).map((r) => parseProduct(r, flash));
   res.json({ ...parseProduct(row, flash), related });
 });
@@ -1269,10 +1304,17 @@ admin.get('/repairs/:ref/pdf', async (req, res) => {
   res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="Reparation-${r.ref}.pdf"`);
   res.send(pdf);
 });
+admin.get('/repairs/:ref/photos/:name', (req, res) => {
+  const r = loadRepair(str(req.params.ref, 20));
+  if (!r || !canSeeRepair(req, r) || !r.photos.includes(req.params.name)) return res.status(404).end();
+  res.set('Cache-Control', 'private, max-age=86400');
+  res.sendFile(path.join(REPAIR_PHOTO_DIR, req.params.name));
+});
 admin.get('/repairs/:ref', (req, res) => {
   const r = loadRepair(str(req.params.ref, 20));
   if (!r || !canSeeRepair(req, r)) return res.status(404).json({ error: 'Réservation introuvable' });
-  res.json({ ...r, receipt_url: repairReceiptPath(r.ref) });
+  const { photo_paths, ...out } = r;
+  res.json({ ...out, receipt_url: repairReceiptPath(r.ref) });
 });
 admin.put('/repairs/:ref', async (req, res) => {
   const r = loadRepair(str(req.params.ref, 20));

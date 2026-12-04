@@ -1,7 +1,7 @@
 {
   "name": "ecomm",
   "version": "1.0.0",
-  "description": "Boutique en ligne FAB – Frarance's All Biz (Express + SQLite)",
+  "description": "Boutique en ligne FAB – Frarence's All Biz (Express + SQLite)",
   "main": "server.js",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server.js",
