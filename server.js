@@ -1207,6 +1207,41 @@ admin.put('/orders/:ref', (req, res) => {
   res.json({ ok: true });
 });
 
+// Suppression définitive (super admin) : commandes et réparations de test
+// Une commande non annulée remet ses articles en stock et libère son code promo (comme une annulation).
+admin.post('/orders/delete', requireSuper, (req, res) => {
+  const refs = (Array.isArray(req.body.refs) ? req.body.refs : []).map((r) => str(r, 20)).filter(Boolean).slice(0, 500);
+  const restock = req.body.restock !== false;
+  let deleted = 0;
+  db.transaction(() => {
+    for (const ref of refs) {
+      const o = loadOrder(ref);
+      if (!o) continue;
+      if (restock && o.status !== 'annulee') {
+        for (const it of o.items) if (it.product_id) db.prepare('UPDATE products SET stock = stock + ? WHERE id = ?').run(it.qty, it.product_id);
+        if (o.promo_code) db.prepare('UPDATE promo_codes SET used_count = MAX(used_count - 1, 0) WHERE code = ?').run(o.promo_code);
+      }
+      db.prepare('DELETE FROM order_items WHERE order_id = ?').run(o.id);
+      deleted += db.prepare('DELETE FROM orders WHERE id = ?').run(o.id).changes;
+    }
+  })();
+  console.log(`🗑  ${deleted} commande(s) supprimée(s) par ${req.admin.name}`);
+  res.json({ ok: true, deleted });
+});
+admin.post('/repairs-delete', requireSuper, (req, res) => {
+  const refs = (Array.isArray(req.body.refs) ? req.body.refs : []).map((r) => str(r, 20)).filter(Boolean).slice(0, 500);
+  let deleted = 0;
+  for (const ref of refs) {
+    const r = loadRepair(ref);
+    if (!r) continue;
+    deleted += db.prepare('DELETE FROM repairs WHERE id = ?').run(r.id).changes;
+    db.prepare('DELETE FROM imei_checks WHERE repair_ref = ?').run(r.ref);
+    for (const f of r.photo_paths) { try { fs.unlinkSync(f); } catch { /* déjà absente */ } }
+  }
+  console.log(`🗑  ${deleted} réparation(s) supprimée(s) par ${req.admin.name}`);
+  res.json({ ok: true, deleted });
+});
+
 // Codes promo
 function promoFromBody(b) {
   const code = str(b.code, 40).toUpperCase().replace(/\s+/g, '');

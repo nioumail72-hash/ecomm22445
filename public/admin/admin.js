@@ -504,6 +504,35 @@
   }
 
   // ---------- Commandes ----------
+  // ---------- Suppression (super admin) : commandes et réparations de test ----------
+  const isSuper = () => !!ME && ME.role === 'superadmin';
+  const selCell = (ref) => (isSuper() ? `<td class="pl-4 py-3" onclick="event.stopPropagation()"><input type="checkbox" data-sel="${esc(ref)}" class="w-4 h-4 accent-red-600"></td>` : '');
+  async function deleteRefs(kind, refs) {
+    const orders = kind === 'commandes';
+    const msg = `Supprimer DÉFINITIVEMENT ${refs.length} ${kind} ?\n\n${refs.slice(0, 8).join(', ')}${refs.length > 8 ? '…' : ''}\n\n${orders ? 'Les articles des commandes non annulées sont remis en stock. ' : 'Les photos sont aussi effacées. '}Cette action est irréversible.`;
+    if (!confirm(msg)) return false;
+    const out = await call(orders ? '/api/admin/orders/delete' : '/api/admin/repairs-delete', { method: 'POST', body: { refs } });
+    toast(`${out.deleted} ${kind} supprimée(s) ✓`);
+    refreshBadge();
+    return true;
+  }
+  function bulkDelete(kind, reload) {
+    if (!isSuper()) return;
+    const boxes = [...page.querySelectorAll('[data-sel]')];
+    if (!boxes.length) return;
+    const bar = document.createElement('div');
+    bar.className = 'hidden fixed bottom-4 left-1/2 -translate-x-1/2 lg:ml-32 z-[70] bg-ink text-white rounded-xl shadow-xl px-4 py-3 flex items-center gap-4';
+    bar.innerHTML = `<span data-n class="text-sm font-bold"></span><button data-go class="h-9 px-4 rounded-md bg-red-600 hover:bg-red-700 font-bold text-sm flex items-center gap-1"><span class="material-symbols-outlined text-lg">delete</span>Supprimer</button><button data-cancel class="text-sm text-white/70 hover:text-white">Annuler</button>`;
+    page.appendChild(bar);
+    const sel = () => boxes.filter((b) => b.checked).map((b) => b.dataset.sel);
+    const sync = () => { const n = sel().length; bar.classList.toggle('hidden', !n); bar.querySelector('[data-n]').textContent = `${n} ${kind} sélectionnée(s)`; };
+    boxes.forEach((b) => b.addEventListener('change', sync));
+    const all = page.querySelector('[data-all]');
+    if (all) all.addEventListener('change', () => { boxes.forEach((b) => (b.checked = all.checked)); sync(); });
+    bar.querySelector('[data-cancel]').onclick = () => { boxes.forEach((b) => (b.checked = false)); if (all) all.checked = false; sync(); };
+    bar.querySelector('[data-go]').onclick = async () => { try { if (await deleteRefs(kind, sel())) reload(); } catch (e) { toast(e.message, 'err'); } };
+  }
+
   async function viewOrders() {
     const params = new URLSearchParams(sessionStorage.getItem('fab_admin_orders_filter') || '');
     const status = params.get('status') || '';
@@ -522,9 +551,10 @@
       </div>
       <form id="o-search" class="mt-4 relative"><span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-ink-400">search</span><input name="q" value="${esc(q)}" class="field !pl-10 !bg-white" placeholder="Rechercher : référence, nom, téléphone…"></form>
       ${card(`<div class="overflow-x-auto"><table class="w-full text-sm min-w-[820px]">
-        <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-4 py-3">RÉF.</th><th class="px-4 py-3">CLIENT</th><th class="px-4 py-3">ARTICLES</th><th class="px-4 py-3">TOTAL</th><th class="px-4 py-3">STATUT</th><th class="px-4 py-3">ACOMPTE WAVE</th><th class="px-4 py-3">DATE</th></tr></thead>
+        <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr>${isSuper() ? '<th class="pl-4 py-3 w-8"><input type="checkbox" data-all class="w-4 h-4 accent-red-600" title="Tout sélectionner"></th>' : ''}<th class="px-4 py-3">RÉF.</th><th class="px-4 py-3">CLIENT</th><th class="px-4 py-3">ARTICLES</th><th class="px-4 py-3">TOTAL</th><th class="px-4 py-3">STATUT</th><th class="px-4 py-3">ACOMPTE WAVE</th><th class="px-4 py-3">DATE</th></tr></thead>
         <tbody class="divide-y divide-ink-100">${list.map((o) => `
           <tr class="hover:bg-ink-50 cursor-pointer" data-ref="${esc(o.ref)}">
+            ${selCell(o.ref)}
             <td class="px-4 py-3 font-extrabold whitespace-nowrap">${esc(o.ref)} <a href="/api/admin/orders/${encodeURIComponent(o.ref)}/pdf" target="_blank" onclick="event.stopPropagation()" class="material-symbols-outlined text-base text-ink-400 hover:text-cobalt align-middle" title="Récap PDF">picture_as_pdf</a></td>
             <td class="px-4 py-3"><div class="font-semibold">${esc(o.customer_name)}</div><div class="text-xs text-ink-500">${esc(o.phone)} · ${esc(o.city)}</div>${o.installment ? '<span class="inline-block mt-1 bg-bolt text-ink text-[10px] font-extrabold rounded px-1.5">PAR TRANCHE</span>' : ''}</td>
             <td class="px-4 py-3">${o.items_count}</td>
@@ -532,12 +562,13 @@
             <td class="px-4 py-3">${pill(STATUS[o.status] || [o.status, ''])}</td>
             <td class="px-4 py-3">${o.deposit_required ? `${pill(DEPOSIT[o.deposit_status])}<div class="text-[11px] text-ink-500 mt-1">${fmt(o.deposit_amount)}</div>` : '<span class="text-ink-300">—</span>'}</td>
             <td class="px-4 py-3 text-ink-500 whitespace-nowrap">${date(o.created_at)}</td>
-          </tr>`).join('') || '<tr><td colspan="7" class="px-4 py-12 text-center text-ink-500">Aucune commande.</td></tr>'}</tbody></table></div>`, 'mt-4')}`;
+          </tr>`).join('') || '<tr><td colspan="8" class="px-4 py-12 text-center text-ink-500">Aucune commande.</td></tr>'}</tbody></table></div>`, 'mt-4')}`;
     const setFilter = (o) => { sessionStorage.setItem('fab_admin_orders_filter', new URLSearchParams(o).toString()); viewOrders(); };
     page.querySelectorAll('[data-status]').forEach((b) => b.addEventListener('click', () => setFilter({ status: b.dataset.status, q })));
     page.querySelector('[data-deposit]').addEventListener('click', () => setFilter(deposit ? { q } : { deposit: 'a_verifier', q }));
     $('#o-search').addEventListener('submit', (e) => { e.preventDefault(); setFilter({ status, deposit, q: e.target.q.value }); });
     page.querySelectorAll('[data-ref]').forEach((tr) => tr.addEventListener('click', () => (location.hash = `commande/${tr.dataset.ref}`)));
+    bulkDelete('commandes', viewOrders);
   }
 
   async function viewOrder(ref) {
@@ -555,6 +586,7 @@
               ${pill(STATUS[o.status] || [o.status, ''])}
               <a href="/api/admin/orders/${encodeURIComponent(o.ref)}/pdf" target="_blank" class="border border-ink-200 hover:border-cobalt hover:text-cobalt rounded-md px-3 h-9 flex items-center gap-1.5 text-sm font-bold"><span class="material-symbols-outlined text-lg">picture_as_pdf</span>Voir le PDF</a>
               <a href="/api/admin/orders/${encodeURIComponent(o.ref)}/pdf?download=1" class="border border-ink-200 hover:border-cobalt hover:text-cobalt rounded-md w-9 h-9 grid place-items-center" title="Télécharger le PDF"><span class="material-symbols-outlined text-lg">download</span></a>
+              ${isSuper() ? `<button type="button" id="del-one" class="border border-red-200 text-red-600 hover:bg-red-50 rounded-md w-9 h-9 grid place-items-center" title="Supprimer définitivement (super admin)"><span class="material-symbols-outlined text-lg">delete</span></button>` : ''}
             </div></div>
             <div class="divide-y divide-ink-100 mt-4">${o.items.map((i) => `
               <div class="flex gap-3 py-3 items-center"><div class="w-14 h-14 shrink-0 border border-ink-100 rounded p-1 bg-white">${FAB.img(i.image, '', 'w-full h-full object-contain')}</div>
@@ -607,6 +639,7 @@
           </form>`)}
         </div>
       </div>`;
+    if ($('#del-one')) $('#del-one').addEventListener('click', async () => { try { if (await deleteRefs('commandes', [o.ref])) location.hash = 'commandes'; } catch (err) { toast(err.message, 'err'); } });
 
     const save = async (body, msgOk) => {
       await call(`/api/admin/orders/${encodeURIComponent(o.ref)}`, { method: 'PUT', body });
@@ -704,9 +737,10 @@
       </div>
       <form id="r-search" class="mt-4 relative"><span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-ink-400">search</span><input name="q" value="${esc(f.get('q') || '')}" class="field !pl-10 !bg-white" placeholder="Rechercher : référence, client, téléphone, modèle…"></form>
       ${card(`<div class="overflow-x-auto"><table class="w-full text-sm min-w-[860px]">
-        <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-4 py-3">RDV</th><th class="px-4 py-3">RÉF.</th><th class="px-4 py-3">APPAREIL</th><th class="px-4 py-3">PROBLÈME(S)</th><th class="px-4 py-3">CLIENT</th><th class="px-4 py-3">ATELIER / RÉPARATEUR</th><th class="px-4 py-3">STATUT</th></tr></thead>
+        <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr>${isSuper() ? '<th class="pl-4 py-3 w-8"><input type="checkbox" data-all class="w-4 h-4 accent-red-600" title="Tout sélectionner"></th>' : ''}<th class="px-4 py-3">RDV</th><th class="px-4 py-3">RÉF.</th><th class="px-4 py-3">APPAREIL</th><th class="px-4 py-3">PROBLÈME(S)</th><th class="px-4 py-3">CLIENT</th><th class="px-4 py-3">ATELIER / RÉPARATEUR</th><th class="px-4 py-3">STATUT</th></tr></thead>
         <tbody class="divide-y divide-ink-100">${list.map((r) => `
           <tr class="hover:bg-ink-50 cursor-pointer" data-ref="${esc(r.ref)}">
+            ${selCell(r.ref)}
             <td class="px-4 py-3 font-extrabold whitespace-nowrap">${rdv(r.appointment_date, r.appointment_time)}</td>
             <td class="px-4 py-3 font-bold whitespace-nowrap">${esc(r.ref)}</td>
             <td class="px-4 py-3"><div class="font-semibold">${esc(r.brand)} ${esc(r.model)}</div>${r.photos && r.photos !== '[]' ? '<div class="text-[11px] text-cobalt font-bold flex items-center gap-1"><span class="material-symbols-outlined text-sm">photo_camera</span>Photos</div>' : ''}</td>
@@ -714,12 +748,13 @@
             <td class="px-4 py-3"><div class="font-semibold">${esc(r.customer_name)}</div><div class="text-xs text-ink-500">${esc(r.phone)}</div></td>
             <td class="px-4 py-3 text-xs">${esc(r.agency)}${r.assigned_name ? `<div class="mt-1 font-bold text-cobalt flex items-center gap-1"><span class="material-symbols-outlined text-sm">engineering</span>${esc(r.assigned_name)}</div>` : '<div class="mt-1 text-ink-400">Non assignée</div>'}</td>
             <td class="px-4 py-3">${pill(REPAIR_STATUS[r.status] || [r.status, ''])}${r.quote_amount ? `<div class="text-[11px] text-ink-500 mt-1">Devis ${fmt(r.quote_amount)}</div>` : ''}</td>
-          </tr>`).join('') || '<tr><td colspan="7" class="px-4 py-12 text-center text-ink-500">Aucune réparation.</td></tr>'}</tbody></table></div>`, 'mt-4')}`;
+          </tr>`).join('') || '<tr><td colspan="8" class="px-4 py-12 text-center text-ink-500">Aucune réparation.</td></tr>'}</tbody></table></div>`, 'mt-4')}`;
     const setF = (q, search) => { const p = new URLSearchParams(q); if (search) p.set('q', search); sessionStorage.setItem('fab_admin_repairs_filter', p.toString()); viewRepairs(); };
     page.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => setF(b.dataset.f, f.get('q'))));
     $('#r-search').addEventListener('submit', (e) => { e.preventDefault(); setF(cur, e.target.q.value.trim()); });
     page.querySelectorAll('[data-ref]').forEach((tr) => tr.addEventListener('click', () => (location.hash = `reparation/${tr.dataset.ref}`)));
     $('#imei-tool').addEventListener('click', () => imeiModal());
+    bulkDelete('réparations', viewRepairs);
   }
 
   // ---------- Vérification IMEI ----------
@@ -890,7 +925,7 @@
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div><div class="text-2xl font-extrabold">${esc(r.brand)} ${esc(r.model)}</div><div class="text-xs text-ink-500">${esc(r.ref)} · demandé le ${date(r.created_at)}</div></div>
               <div class="flex flex-wrap items-center gap-2">${pill(REPAIR_STATUS[r.status] || [r.status, ''])}
-                <a href="/api/admin/repairs/${encodeURIComponent(r.ref)}/pdf" target="_blank" class="border border-ink-200 hover:border-cobalt hover:text-cobalt rounded-md px-3 h-9 flex items-center gap-1.5 text-sm font-bold"><span class="material-symbols-outlined text-lg">picture_as_pdf</span>Fiche atelier</a></div>
+                <a href="/api/admin/repairs/${encodeURIComponent(r.ref)}/pdf" target="_blank" class="border border-ink-200 hover:border-cobalt hover:text-cobalt rounded-md px-3 h-9 flex items-center gap-1.5 text-sm font-bold"><span class="material-symbols-outlined text-lg">picture_as_pdf</span>Fiche atelier</a>${isSuper() ? `<button type="button" id="del-one" class="border border-red-200 text-red-600 hover:bg-red-50 rounded-md w-9 h-9 grid place-items-center" title="Supprimer définitivement (super admin)"><span class="material-symbols-outlined text-lg">delete</span></button>` : ''}</div>
             </div>
             <div class="mt-5 rounded-xl bg-bolt p-4 flex items-center gap-3"><span class="material-symbols-outlined text-3xl">event</span><div><div class="text-[11px] font-extrabold tracking-wider">RENDEZ-VOUS</div><div class="text-lg font-extrabold">${rdv(r.appointment_date, r.appointment_time)}</div><div class="text-sm">${esc(r.agency)}${r.agency_address ? ' — ' + esc(r.agency_address) : ''}</div></div></div>
             <h3 class="font-extrabold mt-6 mb-2">Problème(s) signalé(s)</h3>
@@ -931,6 +966,7 @@
           </form>`)}
         </div>
       </div>`;
+    if ($('#del-one')) $('#del-one').addEventListener('click', async () => { try { if (await deleteRefs('réparations', [r.ref])) location.hash = 'reparations'; } catch (err) { toast(err.message, 'err'); } });
     let lastImei = null; try { lastImei = r.imei_check ? JSON.parse(r.imei_check) : null; } catch { /* */ }
     imeiForm($('#r-imei'), { value: r.imei || '', ref: r.ref, last: lastImei });
     $('#r-form').addEventListener('submit', async (e) => {

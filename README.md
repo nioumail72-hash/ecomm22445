@@ -80,6 +80,7 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 - Gestion des catégories
 - Réglages : paiement, frais et modes de livraison (Retrait en agence et Intérieur du pays activables, désactivés par défaut), coordonnées, bandeau, bannière
 - Bouton « Voir le PDF » / téléchargement sur chaque commande
+- **Suppression des commandes et réparations de test** (super admin uniquement) : cases à cocher dans les listes (ou bouton 🗑 dans la fiche), articles remis en stock et code promo libéré pour les commandes non annulées, photos effacées pour les réparations
 
 ## Installation
 
