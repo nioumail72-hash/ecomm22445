@@ -204,9 +204,73 @@ async function sendToPhones(phones, text, file) {
 }
 
 // file (facultatif) : { buffer, filename, url, caption } — joint en document quand le fournisseur le permet
+// ---------- Telegram (alertes du super admin) : TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID ----------
+function telegramConfig() {
+  const token = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  if (!token) return null;
+  return { token, chats: String(process.env.TELEGRAM_CHAT_ID || '').split(',').map((x) => x.trim()).filter((x) => /^-?\d+$/.test(x)) };
+}
+async function tgCall(method, body) {
+  const cfg = telegramConfig();
+  let res;
+  try {
+    res = await fetch(`${(process.env.TELEGRAM_API_URL || 'https://api.telegram.org').replace(/\/$/, '')}/bot${cfg.token}/${method}`, body instanceof FormData ? { method: 'POST', body, signal: AbortSignal.timeout(30000) }
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(TIMEOUT) });
+  } catch (e) { throw new Error(`Telegram injoignable : ${e.message}`); }
+  const data = await res.json().catch(() => ({}));
+  if (!data.ok) {
+    const hint = res.status === 401 ? ' — vérifiez TELEGRAM_BOT_TOKEN' : res.status === 400 && /chat not found/i.test(data.description || '') ? ' — envoyez d’abord un message à votre bot, puis vérifiez TELEGRAM_CHAT_ID' : res.status === 403 ? ' — le bot est bloqué : ouvrez-le dans Telegram et appuyez sur Démarrer' : '';
+    throw new Error(`Telegram (HTTP ${res.status})${hint} : ${data.description || 'erreur'}`);
+  }
+  return data.result;
+}
+// Le gras WhatsApp (*texte*) devient du gras Telegram (HTML)
+const tgHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\*([^*\n]+)\*/g, '<b>$1</b>');
+async function sendTelegram(text, file) {
+  const cfg = telegramConfig();
+  if (!cfg || !cfg.chats.length) return null;
+  let fileSent = false;
+  for (const chat of cfg.chats) {
+    await tgCall('sendMessage', { chat_id: chat, text: tgHtml(text).slice(0, 4000), parse_mode: 'HTML', disable_web_page_preview: true });
+    if (file && file.buffer) {
+      const fd = new FormData();
+      fd.append('chat_id', chat);
+      if (file.caption) fd.append('caption', file.caption);
+      fd.append('document', new Blob([file.buffer], { type: 'application/pdf' }), file.filename || 'document.pdf');
+      try { await tgCall('sendDocument', fd); fileSent = true; } catch (e) { console.error('✗ PDF Telegram :', e.message); }
+    }
+  }
+  return { ok: true, chats: cfg.chats.length, fileSent };
+}
+// Conversations récentes du bot : pour trouver son « chat ID »
+async function telegramChats() {
+  if (!telegramConfig()) throw new Error('Ajoutez d’abord la variable TELEGRAM_BOT_TOKEN.');
+  const me = await tgCall('getMe');
+  const updates = await tgCall('getUpdates', { limit: 100 });
+  const chats = new Map();
+  for (const u of updates) {
+    const c = (u.message || u.edited_message || u.channel_post || u.my_chat_member || {}).chat;
+    if (c) chats.set(String(c.id), { id: String(c.id), name: [c.first_name, c.last_name].filter(Boolean).join(' ') || c.title || c.username || '', type: c.type });
+  }
+  return { bot: me.username, chats: [...chats.values()] };
+}
+
+// Alerte « boutique » : WhatsApp (fournisseur configuré) + Telegram, en parallèle
 async function sendWhatsApp(text, file) {
+  const tg = telegramConfig() && telegramConfig().chats.length;
+  if (!provider() && !tg) return { skipped: true, reason: 'Aucun service d’alerte configuré (WhatsApp ou Telegram)' };
+  const [wa, tgr] = await Promise.allSettled([provider() ? sendWA(text, file) : Promise.resolve(null), tg ? sendTelegram(text, file) : Promise.resolve(null)]);
+  if (wa.status === 'rejected' && (!tg || tgr.status === 'rejected')) throw wa.reason;
+  if (!provider() && tgr.status === 'rejected') throw tgr.reason;
+  if (wa.status === 'rejected') console.error('✗ Alerte WhatsApp :', wa.reason.message);
+  if (tgr.status === 'rejected') console.error('✗ Alerte Telegram :', tgr.reason.message);
+  const w = wa.status === 'fulfilled' && wa.value ? wa.value : {};
+  const t = tgr.status === 'fulfilled' ? tgr.value : null;
+  return { ...w, provider: w.provider || 'telegram', fileSent: !!(w.fileSent || (t && t.fileSent)), whatsapp_error: wa.status === 'rejected' ? wa.reason.message : null, telegram: t, telegram_error: tgr.status === 'rejected' ? tgr.reason.message : null };
+}
+
+async function sendWA(text, file) {
   const p = provider();
-  if (!p) return { skipped: true, reason: 'Aucun fournisseur WhatsApp configuré' };
   const results = p === 'greenapi' ? await sendGreen(text) : p === 'callmebot' ? await sendCallMeBot(text) : await sendMeta(text);
   let fileSent = false, fileError = null;
   if (file && p === 'greenapi') {
@@ -218,10 +282,13 @@ async function sendWhatsApp(text, file) {
 
 function status() {
   const p = provider();
+  const tg = telegramConfig();
   return {
     provider: p,
     label: p ? LABELS[p] : null,
-    configured: !!p,
+    configured: !!p || !!(tg && tg.chats.length),
+    whatsapp: !!p,
+    telegram: tg ? { token: true, chats: tg.chats.length } : null,
     recipients: p === 'greenapi' ? greenConfig().to.map((t) => '+' + t) : p === 'callmebot' ? callmebotRecipients().map((r) => r.phone) : p === 'meta' ? metaConfig().to : [],
     template: p === 'meta' ? metaConfig().template || null : null,
   };
@@ -284,4 +351,4 @@ function repairMessage(r, publicUrl, pdfUrl, space = { path: ADMIN_PATH, label: 
   ].filter(Boolean).join('\n');
 }
 
-module.exports = { sendWhatsApp, sendDirect, sendToPhones, intl, canSendDirect: () => !!greenConfig(), status, orderMessage, depositMessage, repairMessage, frDate };
+module.exports = { sendWhatsApp, sendTelegram, telegramChats, sendDirect, sendToPhones, intl, canSendDirect: () => !!greenConfig(), status, orderMessage, depositMessage, repairMessage, frDate };

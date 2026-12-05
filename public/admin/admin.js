@@ -1407,9 +1407,9 @@
       <div class="max-w-4xl mb-6">${card(`<div class="p-5 md:p-6">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-[#22C55E]">notifications_active</span>Alertes WhatsApp des nouvelles commandes</h2>
-          ${n.configured ? pill([`Actif · ${esc(n.label || n.provider)}`, 'bg-emerald-100 text-emerald-700']) : pill(['Non configuré', 'bg-ink-100 text-ink-600'])}
+          ${n.whatsapp ? pill([`Actif · ${esc(n.label || n.provider)}`, 'bg-emerald-100 text-emerald-700']) : pill(['Non configuré', 'bg-ink-100 text-ink-600'])}
         </div>
-        ${n.configured
+        ${n.whatsapp
           ? `<p class="text-sm text-ink-600 mt-2">Chaque nouvelle commande (et chaque acompte Wave déclaré) est envoyée sur WhatsApp à : <b>${n.recipients.map(esc).join(', ')}</b>.</p>
              ${n.public_url ? '' : '<p class="text-xs text-bolt-700 mt-1">Astuce : définissez <code>PUBLIC_URL</code> pour inclure un lien direct vers la commande dans l’alerte.</p>'}
              <button id="test-wa" type="button" class="mt-4 bg-[#22C55E] hover:brightness-95 text-white font-bold rounded-md px-4 h-10 flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">send</span>Envoyer un message de test</button>`
@@ -1428,6 +1428,24 @@
                  </ol></div>
              </div>
              <p class="text-xs text-ink-500 mt-2">Alternative officielle : WhatsApp Cloud API de Meta (voir le guide DEPLOIEMENT.md).</p>`}
+      </div>`)}</div>
+      <div class="max-w-4xl mb-6">${card(`<div class="p-5 md:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-[#229ED9]">send</span>Alertes Telegram (super admin)</h2>
+          ${n.telegram && n.telegram.chats ? pill([`Actif · ${n.telegram.chats} destinataire(s)`, 'bg-emerald-100 text-emerald-700']) : n.telegram ? pill(['Chat ID manquant', 'bg-bolt-100 text-bolt-700']) : pill(['Non configuré', 'bg-ink-100 text-ink-600'])}
+        </div>
+        <p class="text-sm text-ink-600 mt-2">Recevez les mêmes alertes que sur WhatsApp (commandes, acomptes, réparations, connexions) avec les PDF, sur Telegram : gratuit et sans limite.</p>
+        <ol class="list-decimal pl-5 mt-3 space-y-1 text-[13px] text-ink-700">
+          <li>Dans Telegram, ouvrez <b>@BotFather</b>, envoyez <code class="bg-ink-100 px-1 rounded">/newbot</code>, choisissez un nom (ex. « FAB Alertes ») : il vous donne un <b>token</b>.</li>
+          <li>Railway › Variables : <code class="bg-ink-100 px-1 rounded">TELEGRAM_BOT_TOKEN</code> = ce token. Attendez le redéploiement.</li>
+          <li>Ouvrez votre bot dans Telegram, appuyez sur <b>Démarrer</b> et envoyez-lui « bonjour ».</li>
+          <li>Cliquez ci-dessous sur « Trouver mon chat ID », puis ajoutez <code class="bg-ink-100 px-1 rounded">TELEGRAM_CHAT_ID</code> = ce numéro (plusieurs : séparés par des virgules).</li>
+        </ol>
+        <div class="mt-4 flex flex-wrap gap-2">
+          ${n.telegram ? '<button id="tg-chats" type="button" class="border border-ink-200 hover:border-[#229ED9] font-bold rounded-md px-4 h-10 text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">badge</span>Trouver mon chat ID</button>' : ''}
+          ${n.telegram && n.telegram.chats ? '<button id="test-tg" type="button" class="bg-[#229ED9] hover:brightness-95 text-white font-bold rounded-md px-4 h-10 text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">send</span>Tester Telegram</button>' : ''}
+        </div>
+        <div id="tg-out" class="mt-3 text-sm"></div>
       </div>`)}</div>
       <form id="s-form" class="space-y-6 max-w-4xl">
         ${card(`<div class="p-5 md:p-6">
@@ -1495,6 +1513,22 @@
         : c.account_error ? `<span title="${esc(c.account_error)}">${pill(['Clé API refusée ?', 'bg-red-100 text-red-700'])}</span>`
         : pill([`Actif${c.account && c.account.balance ? ' · solde ' + esc(c.account.balance) : ''} · ${c.used_today}/${c.limit} aujourd’hui`, 'bg-emerald-100 text-emerald-700']);
     }).catch(() => {});
+    const tgc = $('#tg-chats');
+    if (tgc) tgc.addEventListener('click', async () => {
+      const out = $('#tg-out');
+      try {
+        const r = await call('/api/admin/notifications/telegram-chats');
+        out.innerHTML = r.chats.length
+          ? `<div class="rounded-lg bg-ink-50 p-3">Bot <b>@${esc(r.bot)}</b> — conversations trouvées :<ul class="mt-2 space-y-1">${r.chats.map((c) => `<li><code class="bg-white px-2 py-0.5 rounded font-bold select-all">${esc(c.id)}</code> ${esc(c.name)} <span class="text-ink-400">(${esc(c.type)})</span></li>`).join('')}</ul><p class="text-xs text-ink-500 mt-2">Copiez votre numéro dans la variable <code>TELEGRAM_CHAT_ID</code> sur Railway.</p></div>`
+          : `<p class="text-bolt-700">Aucune conversation : ouvrez <b>@${esc(r.bot)}</b> dans Telegram, appuyez sur Démarrer, envoyez « bonjour », puis recliquez.</p>`;
+      } catch (e) { out.innerHTML = `<p class="text-red-600">${esc(e.message)}</p>`; }
+    });
+    const tgt = $('#test-tg');
+    if (tgt) tgt.addEventListener('click', async () => {
+      tgt.disabled = true;
+      try { await call('/api/admin/notifications/test-telegram', { method: 'POST' }); toast('Message Telegram envoyé ✓'); }
+      catch (e) { toast(e.message, 'err'); } finally { tgt.disabled = false; }
+    });
     const t = $('#test-wa');
     if (t) t.addEventListener('click', async () => {
       t.disabled = true;

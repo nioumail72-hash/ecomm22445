@@ -114,6 +114,13 @@ Problèmes fréquents avec CallMeBot :
 ### Option 3 : API officielle WhatsApp Cloud de Meta
 Il faut un compte Meta Business, un numéro dédié et un **modèle de message approuvé** avec une variable `{{1}}`. Variables : `META_WA_TOKEN`, `META_WA_PHONE_ID`, `META_WA_TO`, `META_WA_TEMPLATE`, `META_WA_LANG` (`fr`).
 
+### En plus : Telegram (pour le super admin, gratuit)
+Les mêmes alertes (commandes, acomptes, réparations, connexions, avec les PDF) peuvent aussi partir sur Telegram, en parallèle de WhatsApp :
+1. Dans Telegram, ouvrez **@BotFather**, envoyez `/newbot` et choisissez un nom : il vous donne un **token**.
+2. Variable `TELEGRAM_BOT_TOKEN` = ce token, puis redéployez.
+3. Ouvrez votre bot, appuyez sur **Démarrer** et envoyez-lui un message.
+4. Admin › Réglages › **Trouver mon chat ID**, puis variable `TELEGRAM_CHAT_ID` = ce numéro (plusieurs : séparés par des virgules). Testez avec **Tester Telegram**.
+
 Si plusieurs services sont configurés, l'ordre de priorité est Green-API, puis CallMeBot, puis Meta. `WHATSAPP_PROVIDER=greenapi|callmebot|meta` permet de forcer le choix.
 
 ---

@@ -1296,9 +1296,19 @@ admin.delete('/promos/:id', (req, res) => {
 admin.get('/notifications', (req, res) => res.json({ ...notify.status(), public_url: PUBLIC_URL || null }));
 admin.post('/notifications/test', async (req, res) => {
   try {
-    const r = await notify.sendWhatsApp(`✅ Test d'alerte WhatsApp — ${getSettings().store_name}\nLes nouvelles commandes vous seront notifiées ici, avec le récap PDF.`);
+    const r = await notify.sendWhatsApp(`✅ Test d'alerte — ${getSettings().store_name}\nLes nouvelles commandes vous seront notifiées ici, avec le récap PDF.`);
     if (r.skipped) return res.status(400).json({ error: r.reason });
     res.json({ ok: true, ...r });
+  } catch (e) { res.status(502).json({ error: e.message }); }
+});
+admin.get('/notifications/telegram-chats', requireSuper, async (req, res) => {
+  try { res.json(await notify.telegramChats()); } catch (e) { res.status(502).json({ error: e.message }); }
+});
+admin.post('/notifications/test-telegram', requireSuper, async (req, res) => {
+  try {
+    const r = await notify.sendTelegram(`✅ *Test d'alerte Telegram* — ${getSettings().store_name}\nVous recevrez ici les commandes, acomptes, réparations et connexions, avec les PDF.`);
+    if (!r) return res.status(400).json({ error: 'Telegram non configuré (TELEGRAM_BOT_TOKEN et TELEGRAM_CHAT_ID).' });
+    res.json(r);
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
 admin.post('/orders/:ref/notify', async (req, res) => {
