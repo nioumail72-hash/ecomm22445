@@ -1411,6 +1411,11 @@
         </div>
         ${n.whatsapp
           ? `<p class="text-sm text-ink-600 mt-2">Chaque nouvelle commande (et chaque acompte Wave déclaré) est envoyée sur WhatsApp à : <b>${n.recipients.map(esc).join(', ')}</b>.</p>
+             ${n.green ? (n.green.error
+               ? `<p class="text-xs text-red-700 bg-red-50 rounded p-2 mt-2">Instance Green-API ${esc(n.green.instance)} injoignable (${esc(n.green.error)}) : vérifiez GREENAPI_ID_INSTANCE, GREENAPI_API_TOKEN et GREENAPI_URL.</p>`
+               : `<p class="text-sm text-ink-600 mt-1">Expéditeur : <b>${n.green.sender ? '+' + esc(n.green.sender) : 'numéro inconnu'}</b> <span class="text-ink-400">(instance ${esc(n.green.instance)} · ${n.green.state === 'authorized' ? '<span class="text-emerald-700 font-bold">connectée</span>' : `<span class="text-red-600 font-bold">${esc(n.green.state || 'état inconnu')}</span>`})</span></p>
+                  ${n.green.state && n.green.state !== 'authorized' ? '<p class="text-xs text-red-700 bg-red-50 rounded p-2 mt-2">L’instance n’est pas connectée : scannez à nouveau le QR code dans la console Green-API.</p>' : ''}
+                  ${n.green.self ? `<p class="text-xs text-bolt-700 bg-bolt-50 border border-bolt-200 rounded p-2 mt-2"><b>Attention :</b> +${esc(n.green.sender)} est à la fois l’expéditeur et un destinataire. WhatsApp range alors les alertes dans la discussion « Moi / Vous » de ce numéro, <b>sans notification</b>. Mettez dans <code>GREENAPI_TO</code> un autre numéro (celui qui doit recevoir), ou reliez à Green-API un numéro dédié à la boutique.</p>` : ''}`) : ''}
              ${n.public_url ? '' : '<p class="text-xs text-bolt-700 mt-1">Astuce : définissez <code>PUBLIC_URL</code> pour inclure un lien direct vers la commande dans l’alerte.</p>'}
              <button id="test-wa" type="button" class="mt-4 bg-[#22C55E] hover:brightness-95 text-white font-bold rounded-md px-4 h-10 flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">send</span>Envoyer un message de test</button>`
           : `<p class="text-sm text-ink-600 mt-2">Pour recevoir chaque commande sur votre WhatsApp, configurez un des services ci-dessous (variables à ajouter chez l'hébergeur, puis redémarrer) :</p>

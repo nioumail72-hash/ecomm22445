@@ -280,6 +280,19 @@ async function sendWA(text, file) {
   return { provider: p, results, fileSent, fileError };
 }
 
+// Green-API : numéro WhatsApp relié à l'instance (l'expéditeur) et état de la connexion
+async function greenInfo() {
+  const cfg = greenConfig();
+  if (!cfg) return null;
+  try {
+    const res = await fetch(`${cfg.url}/waInstance${encodeURIComponent(cfg.id)}/getWaSettings/${encodeURIComponent(cfg.token)}`, { signal: AbortSignal.timeout(8000) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) return { instance: cfg.id, error: `HTTP ${res.status}` };
+    const sender = String(d.phone || '').replace(/\D/g, '');
+    return { instance: cfg.id, sender, state: d.stateInstance || '', self: !!sender && cfg.to.includes(sender) };
+  } catch (e) { return { instance: cfg.id, error: e.message }; }
+}
+
 function status() {
   const p = provider();
   const tg = telegramConfig();
@@ -351,4 +364,4 @@ function repairMessage(r, publicUrl, pdfUrl, space = { path: ADMIN_PATH, label: 
   ].filter(Boolean).join('\n');
 }
 
-module.exports = { sendWhatsApp, sendTelegram, telegramChats, sendDirect, sendToPhones, intl, canSendDirect: () => !!greenConfig(), status, orderMessage, depositMessage, repairMessage, frDate };
+module.exports = { greenInfo, sendWhatsApp, sendTelegram, telegramChats, sendDirect, sendToPhones, intl, canSendDirect: () => !!greenConfig(), status, orderMessage, depositMessage, repairMessage, frDate };

@@ -1293,7 +1293,7 @@ admin.delete('/promos/:id', (req, res) => {
 });
 
 // Alertes WhatsApp
-admin.get('/notifications', (req, res) => res.json({ ...notify.status(), public_url: PUBLIC_URL || null }));
+admin.get('/notifications', async (req, res) => res.json({ ...notify.status(), green: await notify.greenInfo(), public_url: PUBLIC_URL || null }));
 admin.post('/notifications/test', async (req, res) => {
   try {
     const r = await notify.sendWhatsApp(`✅ Test d'alerte — ${getSettings().store_name}\nLes nouvelles commandes vous seront notifiées ici, avec le récap PDF.`);
