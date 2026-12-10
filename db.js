@@ -8,12 +8,15 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 
 const raw = new DatabaseSync(path.join(DATA_DIR, 'boutique.db'));
 raw.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+// Réglages de performance : écritures rapides et sûres en WAL, cache mémoire plus grand, fichiers temporaires en mémoire
+raw.exec('PRAGMA synchronous = NORMAL; PRAGMA cache_size = -20000; PRAGMA temp_store = MEMORY; PRAGMA mmap_size = 134217728;');
 
 // Petite surcouche : prepare / exec / transaction (même usage que better-sqlite3)
 let txDepth = 0;
 const db = {
   prepare: (sql) => raw.prepare(sql),
   exec: (sql) => raw.exec(sql),
+  close: () => raw.close(),
   transaction(fn) {
     return (...args) => {
       if (txDepth > 0) return fn(...args);
@@ -700,5 +703,22 @@ function seedRepairDevices() {
   })();
   return { brands: brands.length, models };
 }
+
+// Index des filtres les plus fréquents (listes, tableau de bord, points de caisse)
+for (const sql of [
+  'CREATE INDEX IF NOT EXISTS idx_repairs_status ON repairs(status)',
+  'CREATE INDEX IF NOT EXISTS idx_repairs_created ON repairs(created_at)',
+  'CREATE INDEX IF NOT EXISTS idx_repairs_source ON repairs(source, status)',
+  'CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status, updated_at)',
+  'CREATE INDEX IF NOT EXISTS idx_orders_updated ON orders(updated_at)',
+  'CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id)',
+  'CREATE INDEX IF NOT EXISTS idx_sales_created ON sales(created_at)',
+  'CREATE INDEX IF NOT EXISTS idx_sales_user ON sales(user_id, day)',
+  'CREATE INDEX IF NOT EXISTS idx_expenses_created ON expenses(created_at)',
+  'CREATE INDEX IF NOT EXISTS idx_payments_user ON payments(user_id, at)',
+  'CREATE INDEX IF NOT EXISTS idx_cash_points_user ON cash_points(user_id, until)',
+  'CREATE INDEX IF NOT EXISTS idx_statements_paid ON partner_statements(paid_at)',
+]) { try { db.exec(sql); } catch (e) { console.error('✗ index :', e.message); } }
+try { db.exec('PRAGMA optimize'); } catch { /* */ }
 
 module.exports = { db, seedRepairDevices, fixBrandName, getSettings, slugify, uniqueSlug, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, migrateCatalogV5, migrateCatalogV6, DATA_DIR };

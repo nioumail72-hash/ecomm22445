@@ -4,6 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
+const compression = require('compression');
 const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, migrateCatalogV5, migrateCatalogV6, DATA_DIR, seedRepairDevices, fixBrandName } = require('./db');
 const notify = require('./notify');
 const pdfLib = require('./pdf');
@@ -81,6 +82,11 @@ app.use((req, res, next) => {
   next();
 });
 app.set('trust proxy', 1); // derrière l'hébergeur (Render, Railway, Nginx…)
+// Compression gzip des pages, scripts et données (5 à 10 fois moins lourd sur mobile)
+app.use(compression({ threshold: 1024 }));
+// Compteur de modifications : les calculs mis en cache (tableau de bord) sont refaits dès qu'une donnée change
+let dataVersion = 0;
+app.use((req, res, next) => { if (req.method !== 'GET' && req.method !== 'HEAD') res.on('finish', () => { dataVersion++; }); next(); });
 const jsonSmall = express.json({ limit: '1mb' });
 const jsonLarge = express.json({ limit: '15mb' }); // import de catalogue
 app.use((req, res, next) => (req.path === '/api/admin/import' ? jsonLarge : jsonSmall)(req, res, next));
@@ -873,7 +879,7 @@ app.post('/api/orders/:ref/deposit', (req, res) => {
 const admin = express.Router();
 admin.use(requireAdmin);
 // CRM : SAV boutique, partenaires, journal d'activité
-const crmApi = { db, str, toInt, todayAbj, loadRepair, getSettings, REPAIR_ISSUES, repairSettings, pdf: pdfLib, DATA_DIR, pdfToken };
+const crmApi = { db, str, toInt, todayAbj, loadRepair, getSettings, REPAIR_ISSUES, repairSettings, pdf: pdfLib, DATA_DIR, pdfToken, dataVersion: () => dataVersion };
 crm.mount(admin, crmApi);
 stock.mount(admin, crmApi); // stock de pièces, caisse boutique, dépenses
 report.mount(admin, crmApi); // tableau de bord de la patronne
@@ -1801,14 +1807,16 @@ ${urls.map((u) => `  <url><loc>${x(u.loc)}</loc>${u.mod ? `<lastmod>${u.mod}</la
 // Espace admin servi uniquement à son adresse (jamais indexé, jamais en cache)
 const adminDir = path.join(__dirname, 'public', 'admin');
 const noStore = (res) => { res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Robots-Tag', 'noindex, nofollow'); };
+// Scripts de l'admin / du CRM : toujours vérifiés (ETag), mais re-téléchargés seulement s'ils ont changé
+const noCache = (res) => { res.setHeader('Cache-Control', 'no-cache'); res.setHeader('X-Robots-Tag', 'noindex, nofollow'); };
 // (Express ne distingue pas « /x » et « /x/ » : un seul gestionnaire, redirection vers la version avec « / »)
 app.get(ADMIN_PATH, (req, res) => {
   if (!req.originalUrl.split('?')[0].endsWith('/')) return res.redirect(301, ADMIN_PATH + '/');
   noStore(res);
   res.sendFile(path.join(adminDir, 'index.html'));
 });
-app.get(ADMIN_PATH + '/admin.js', (req, res) => { noStore(res); res.sendFile(path.join(adminDir, 'admin.js')); });
-for (const f of ['crm.js', 'crm-stock.js', 'crm-dashboard.js', 'crm-cash.js', 'crm-import.js']) app.get([ADMIN_PATH + '/' + f, REPAIR_PATH + '/' + f, CRM_PATH + '/' + f], (req, res) => { noStore(res); res.sendFile(path.join(adminDir, f)); });
+app.get(ADMIN_PATH + '/admin.js', (req, res) => { noCache(res); res.sendFile(path.join(adminDir, 'admin.js')); });
+for (const f of ['crm.js', 'crm-stock.js', 'crm-dashboard.js', 'crm-cash.js', 'crm-import.js']) app.get([ADMIN_PATH + '/' + f, REPAIR_PATH + '/' + f, CRM_PATH + '/' + f], (req, res) => { noCache(res); res.sendFile(path.join(adminDir, f)); });
 // Espace atelier (réparateurs) : même application, en mode « atelier »
 const atelierDir = path.join(__dirname, 'public', 'atelier');
 app.get(REPAIR_PATH, (req, res) => {
@@ -1816,7 +1824,7 @@ app.get(REPAIR_PATH, (req, res) => {
   noStore(res);
   res.sendFile(path.join(atelierDir, 'index.html'));
 });
-app.get(REPAIR_PATH + '/app.js', (req, res) => { noStore(res); res.sendFile(path.join(adminDir, 'admin.js')); });
+app.get(REPAIR_PATH + '/app.js', (req, res) => { noCache(res); res.sendFile(path.join(adminDir, 'admin.js')); });
 // Super CRM : même application, en mode « crm » (tableau de bord, SAV, partenaires, stock, caisse, dépenses)
 const crmDir = path.join(__dirname, 'public', 'crm');
 app.get(CRM_PATH, (req, res) => {
@@ -1824,10 +1832,11 @@ app.get(CRM_PATH, (req, res) => {
   noStore(res);
   res.sendFile(path.join(crmDir, 'index.html'));
 });
-app.get(CRM_PATH + '/app.js', (req, res) => { noStore(res); res.sendFile(path.join(adminDir, 'admin.js')); });
+app.get(CRM_PATH + '/app.js', (req, res) => { noCache(res); res.sendFile(path.join(adminDir, 'admin.js')); });
 if (CRM_PATH !== '/crm') app.use('/crm', (req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
 if (REPAIR_PATH !== '/atelier') app.use('/atelier', (req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
 if (ADMIN_PATH !== '/admin') app.use('/admin', (req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
+app.use('/assets/products', express.static(path.join(__dirname, 'public', 'assets', 'products'), { maxAge: '7d' }));
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], index: 'index.html' }));
 app.use((req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
 
@@ -1837,4 +1846,19 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Erreur serveur' });
 });
 
-app.listen(PORT, () => console.log(`🚀 Boutique en ligne sur http://localhost:${PORT}  —  admin : http://localhost:${PORT}${ADMIN_PATH}/  —  atelier : http://localhost:${PORT}${REPAIR_PATH}/  —  CRM : http://localhost:${PORT}${CRM_PATH}/`));
+// Une erreur imprévue ne doit jamais arrêter le site pour tout le monde : on la journalise et on continue
+process.on('unhandledRejection', (e) => console.error('✗ Promesse rejetée non gérée :', e && e.stack ? e.stack : e));
+process.on('uncaughtException', (e) => console.error('✗ Erreur imprévue :', e && e.stack ? e.stack : e));
+const server = app.listen(PORT, () => console.log(`🚀 Boutique en ligne sur http://localhost:${PORT}  —  admin : http://localhost:${PORT}${ADMIN_PATH}/  —  atelier : http://localhost:${PORT}${REPAIR_PATH}/  —  CRM : http://localhost:${PORT}${CRM_PATH}/`));
+// Connexions gardées ouvertes un peu plus longtemps que le proxy de l'hébergeur (évite des erreurs 502 aléatoires)
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
+server.requestTimeout = 120000;
+// Redéploiement : on termine les requêtes en cours puis on ferme proprement la base
+const shutdown = (sig) => {
+  console.log(`↩︎ ${sig} : arrêt propre…`);
+  server.close(() => { try { db.exec('PRAGMA optimize'); db.close(); } catch { /* */ } process.exit(0); });
+  setTimeout(() => process.exit(0), 10000).unref();
+};
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
