@@ -85,13 +85,21 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 - Ajustement de prix en masse (par catégorie ou sur tout le catalogue)
 
 **Back-office (`/admin`)**
-- Tableau de bord : commandes en cours, acomptes à vérifier, chiffre d'affaires, stock faible
+- **Tableau de bord de la patronne** : chiffre d'affaires par activité (SAV particuliers, SAV partenaires, ventes boutique, ventes site), bénéfice net, dépenses, « reste », comparaison avec la période précédente, CA des 12 dernières semaines, jour par jour, classements (produits les plus vendus, modèles les plus réparés, pannes, pièces, réparations les plus chères), dépenses par catégorie, activité de l'équipe, points à surveiller, journal d'activité, export Excel (CSV) et impression
 - **Ajout et modification de produits** : photos par glisser-déposer (ou URL), image principale et ordre des photos, prix barré avec remise calculée, stock, badge, Deal du jour / Nouveauté / en ligne, aperçu en direct de la carte produit, duplication
 - Commandes : filtres par statut, recherche, détail, changement de statut, validation ou refus de l'acompte Wave, appel ou message WhatsApp au client
 - Gestion des catégories
 - Réglages : paiement, frais et modes de livraison (Retrait en agence et Intérieur du pays activables, désactivés par défaut), coordonnées, bandeau, bannière
 - Bouton « Voir le PDF » / téléchargement sur chaque commande
 - **Suppression des commandes et réparations de test** (super admin uniquement) : cases à cocher dans les listes (ou bouton 🗑 dans la fiche), articles remis en stock et code promo libéré pour les commandes non annulées, photos effacées pour les réparations
+
+**CRM (SAV, partenaires, stock, caisse)**
+- Rôles : super admin, admin, réparateur, **vendeuse** (dépôts SAV, partenaires, caisse, dépenses, stock — sans accès aux chiffres globaux)
+- **Client en boutique** : fiche SAV (client, numéro, panne, prix indicatif « à partir de 10 000 F »), remise du téléphone avec Réparé / Pas réparé, pièce + main d'œuvre = total, mode de paiement, signature à l'écran et reçu de prestation PDF
+- **Partenaires** (entreprises qui déposent des téléphones) : dépôt de plusieurs téléphones d'un coup (déposant, modèle, IMEI, panne, carte mère ou non), récupération signée, **point hebdomadaire** en PDF (comme la fiche papier) et suivi des paiements
+- **Stock de pièces** : entrées, sorties par réparation et par réparateur, pièces achetées dans un autre magasin, corrections d'inventaire, alertes de stock bas
+- **Caisse boutique** : ventes en magasin (stock ou commande), prix d'achat → bénéfice, acomptes et crédits, dépenses par catégorie
+- WhatsApp n'est utilisé que pour les clients du site ; tout le reste apparaît dans le tableau de bord
 
 ## Installation
 

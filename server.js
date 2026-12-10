@@ -10,6 +10,7 @@ const pdfLib = require('./pdf');
 const { buildOrderPdf, buildRepairPdf } = pdfLib;
 const crm = require('./crm');
 const stock = require('./stock');
+const report = require('./report');
 const imei = require('./imei');
 const seo = require('./seo');
 
@@ -855,6 +856,7 @@ admin.use(requireAdmin);
 const crmApi = { db, str, toInt, todayAbj, loadRepair, getSettings, REPAIR_ISSUES, repairSettings, pdf: pdfLib, DATA_DIR };
 crm.mount(admin, crmApi);
 stock.mount(admin, crmApi); // stock de pièces, caisse boutique, dépenses
+report.mount(admin, crmApi); // tableau de bord de la patronne
 
 // Mon mot de passe (création à la première connexion, ou changement)
 admin.post('/password', (req, res) => {
