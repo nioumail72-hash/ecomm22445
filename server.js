@@ -67,6 +67,8 @@ const cleanPath = (v, def) => { const p = String(v || def).replace(/^\/+|\/+$/g,
 const ADMIN_PATH = cleanPath(process.env.ADMIN_PATH, 'admin');
 // Espace réservé aux réparateurs (variable REPAIR_PATH, « atelier » par défaut)
 const REPAIR_PATH = cleanPath(process.env.REPAIR_PATH, 'atelier') === ADMIN_PATH ? '/atelier' : cleanPath(process.env.REPAIR_PATH, 'atelier');
+// Super CRM de la patronne et de la vendeuse (variable CRM_PATH, « supercrm » par défaut) : mêmes comptes, même session
+const CRM_PATH = [ADMIN_PATH, REPAIR_PATH].includes(cleanPath(process.env.CRM_PATH, 'supercrm')) ? '/supercrm' : cleanPath(process.env.CRM_PATH, 'supercrm');
 // En-têtes de sécurité
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -338,7 +340,9 @@ app.post('/api/admin/logout', (req, res) => {
 });
 app.get('/api/admin/me', (req, res) => {
   const a = currentAdmin(req);
-  res.json({ authenticated: !!a, user: a, defaultPassword: !process.env.ADMIN_PASSWORD, otp_available: notify.canSendDirect() });
+  // Liens entre espaces : l'adresse (secrète) du back-office n'est donnée qu'aux administrateurs connectés
+  const links = a ? { crm: CRM_PATH + '/', admin: ['superadmin', 'admin'].includes(a.role) ? ADMIN_PATH + '/' : null } : {};
+  res.json({ authenticated: !!a, user: a, links, defaultPassword: !process.env.ADMIN_PASSWORD, otp_available: notify.canSendDirect() });
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
@@ -922,7 +926,7 @@ function inviteText(u, link, tempPwd) {
     : `1. Ouvrez : ${link}\n2. Cliquez sur « Première connexion », saisissez ce numéro\n3. Entrez le code reçu ici sur WhatsApp, puis créez votre mot de passe.`;
   return `${intro}\n\n${steps}\n\nGardez ce lien pour vous.`;
 }
-const linkFor = (req, u) => `${baseUrlOf(req)}${u.role === 'reparateur' ? REPAIR_PATH : ADMIN_PATH}/`;
+const linkFor = (req, u) => `${baseUrlOf(req)}${u.role === 'reparateur' ? REPAIR_PATH : u.role === 'vendeur' ? CRM_PATH : ADMIN_PATH}/`;
 admin.post('/users/:id/invite', requireSuper, async (req, res) => {
   const u = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(toInt(req.params.id));
   if (!u) return res.status(404).json({ error: 'Utilisateur introuvable.' });
@@ -1781,7 +1785,7 @@ app.get(ADMIN_PATH, (req, res) => {
   res.sendFile(path.join(adminDir, 'index.html'));
 });
 app.get(ADMIN_PATH + '/admin.js', (req, res) => { noStore(res); res.sendFile(path.join(adminDir, 'admin.js')); });
-for (const f of ['crm.js', 'crm-stock.js', 'crm-dashboard.js']) app.get([ADMIN_PATH + '/' + f, REPAIR_PATH + '/' + f], (req, res) => { noStore(res); res.sendFile(path.join(adminDir, f)); });
+for (const f of ['crm.js', 'crm-stock.js', 'crm-dashboard.js']) app.get([ADMIN_PATH + '/' + f, REPAIR_PATH + '/' + f, CRM_PATH + '/' + f], (req, res) => { noStore(res); res.sendFile(path.join(adminDir, f)); });
 // Espace atelier (réparateurs) : même application, en mode « atelier »
 const atelierDir = path.join(__dirname, 'public', 'atelier');
 app.get(REPAIR_PATH, (req, res) => {
@@ -1790,6 +1794,15 @@ app.get(REPAIR_PATH, (req, res) => {
   res.sendFile(path.join(atelierDir, 'index.html'));
 });
 app.get(REPAIR_PATH + '/app.js', (req, res) => { noStore(res); res.sendFile(path.join(adminDir, 'admin.js')); });
+// Super CRM : même application, en mode « crm » (tableau de bord, SAV, partenaires, stock, caisse, dépenses)
+const crmDir = path.join(__dirname, 'public', 'crm');
+app.get(CRM_PATH, (req, res) => {
+  if (!req.originalUrl.split('?')[0].endsWith('/')) return res.redirect(301, CRM_PATH + '/');
+  noStore(res);
+  res.sendFile(path.join(crmDir, 'index.html'));
+});
+app.get(CRM_PATH + '/app.js', (req, res) => { noStore(res); res.sendFile(path.join(adminDir, 'admin.js')); });
+if (CRM_PATH !== '/crm') app.use('/crm', (req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
 if (REPAIR_PATH !== '/atelier') app.use('/atelier', (req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
 if (ADMIN_PATH !== '/admin') app.use('/admin', (req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], index: 'index.html' }));
@@ -1801,4 +1814,4 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Erreur serveur' });
 });
 
-app.listen(PORT, () => console.log(`🚀 Boutique en ligne sur http://localhost:${PORT}  —  admin : http://localhost:${PORT}${ADMIN_PATH}/  —  atelier : http://localhost:${PORT}${REPAIR_PATH}/`));
+app.listen(PORT, () => console.log(`🚀 Boutique en ligne sur http://localhost:${PORT}  —  admin : http://localhost:${PORT}${ADMIN_PATH}/  —  atelier : http://localhost:${PORT}${REPAIR_PATH}/  —  CRM : http://localhost:${PORT}${CRM_PATH}/`));

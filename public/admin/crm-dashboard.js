@@ -209,5 +209,6 @@
     if (d.daily.length > 1) hover('#dy-wrap', '#dy-tip', '[data-di]', (el) => { const x = d.daily[+el.dataset.di]; return `<div class="font-bold mb-1">${dfr(x.day, { weekday: 'long', day: 'numeric', month: 'long' })}</div>${STREAMS.filter(([k]) => x.streams[k]).map(([k, l]) => `<div class="flex justify-between gap-3"><span class="text-ink-300">${l}</span><b>${fmt(x.streams[k])}</b></div>`).join('')}<div class="mt-1 pt-1 border-t border-ink-700 flex justify-between"><span>Total</span><b class="text-bolt">${fmt(x.ca)}</b></div>`; });
   }
 
-  routes.dashboard = ['Tableau de bord', viewBoard];
+  // Le tableau de bord complet vit dans le Super CRM ; le back-office garde son tableau de bord boutique
+  if (A.mode === 'crm') routes.dashboard = ['Tableau de bord', viewBoard];
 })();

@@ -30,8 +30,15 @@
 
   // ---------- Auth ----------
   // Même application pour deux espaces : « admin » (boutique) et « atelier » (réparateurs uniquement)
-  const MODE = window.FAB_MODE === 'atelier' ? 'atelier' : 'admin';
+  // Même application pour trois espaces : « admin » (boutique en ligne), « crm » (Super CRM) et « atelier »
+  const MODE = ['atelier', 'crm'].includes(window.FAB_MODE) ? window.FAB_MODE : 'admin';
   let ME = null;
+  let LINKS = {};
+  // Pages du Super CRM (les autres restent dans le back-office)
+  const CRM_PAGES = ['dashboard', 'reparations', 'reparation', 'sav-depot', 'partenaires', 'partenaire', 'stock', 'caisse', 'depenses', 'mot-de-passe'];
+  // Lien vers une page du back-office depuis le Super CRM (et inversement)
+  const adminHref = (hash) => (MODE === 'crm' && !CRM_PAGES.includes(hash.replace('#', '').split('/')[0]) ? (LINKS.admin ? LINKS.admin + hash : null) : hash);
+  const crmHref = (hash) => (MODE === 'crm' ? hash : (LINKS.crm || '/supercrm/') + hash);
   // Pages accessibles par rôle limité (les autres rôles voient tout)
   const ROLE_PAGES = {
     reparateur: ['reparations', 'reparation', 'mot-de-passe', 'sav-depot', 'stock'],
@@ -41,6 +48,13 @@
     const me = await api('/api/admin/me').catch(() => ({ authenticated: false }));
     if (!me.authenticated) return showLogin();
     ME = me.user;
+    LINKS = me.links || {};
+    // La vendeuse travaille dans le Super CRM : elle y est envoyée automatiquement (même session)
+    if (MODE === 'admin' && ME.role === 'vendeur' && LINKS.crm) return location.replace(LINKS.crm + location.hash);
+    if (MODE === 'crm' && ME.role === 'reparateur') {
+      await api('/api/admin/logout', { method: 'POST' }); ME = null;
+      return showLogin('password', 'Réparateurs : connectez-vous depuis l’espace atelier (lien reçu sur WhatsApp).');
+    }
     // Chaque espace n'accepte que ses utilisateurs
     if (MODE === 'admin' && ME.role === 'reparateur') {
       await api('/api/admin/logout', { method: 'POST' }); ME = null;
@@ -66,6 +80,10 @@
     if (newBtn) newBtn.classList.toggle('hidden', tech);
     document.querySelectorAll('[data-super]').forEach((el) => el.classList.toggle('hidden', ME.role !== 'superadmin'));
     $('#me-pwd').classList.toggle('hidden', !!ME.root);
+    // Liens entre le back-office et le Super CRM
+    const la = $('#link-admin'), lc = $('#link-crm');
+    if (la) { la.classList.toggle('hidden', !LINKS.admin); if (LINKS.admin) la.href = LINKS.admin; }
+    if (lc && LINKS.crm) lc.href = LINKS.crm;
     // Page réservée au super admin : retour au tableau de bord pour les autres
     if (ME.role !== 'superadmin' && location.hash.startsWith('#utilisateurs')) history.replaceState(null, '', '#dashboard');
     route();
@@ -83,7 +101,7 @@
     const err = `<p id="auth-err" class="${msg ? '' : 'hidden'} text-sm text-red-600 mt-3">${esc(msg)}</p>`;
     const btn = (label, icon) => `<button class="mt-5 w-full h-11 rounded-md bg-bolt hover:bg-bolt-400 disabled:opacity-60 font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">${icon}</span>${label}</button>`;
     if (step === 'password') {
-      card.innerHTML = `<form id="f-login">${MODE === 'atelier' ? head('Espace atelier', 'Réparateurs : connectez-vous avec votre numéro et votre mot de passe.') : head('Espace administrateur', 'Connectez-vous avec votre numéro et votre mot de passe.')}
+      card.innerHTML = `<form id="f-login">${MODE === 'atelier' ? head('Espace atelier', 'Réparateurs : connectez-vous avec votre numéro et votre mot de passe.') : MODE === 'crm' ? head('Super CRM', 'SAV, partenaires, stock, caisse et tableau de bord. Mêmes numéro et mot de passe que l’administration.') : head('Espace administrateur', 'Connectez-vous avec votre numéro et votre mot de passe.')}
         <label class="label mt-6" for="a-phone">Numéro WhatsApp</label><input id="a-phone" required autocomplete="username" inputmode="tel" class="field" placeholder="07 00 00 00 00" value="${esc(authPhone)}">
         <label class="label mt-4" for="a-pwd">Mot de passe</label><input id="a-pwd" type="password" required autocomplete="current-password" class="field">
         ${err}${btn('Se connecter', 'login')}
@@ -194,8 +212,8 @@
       const s = await call('/api/admin/stats');
       const n = s.pending;
       const b = $('#badge-orders');
-      b.textContent = n; b.classList.toggle('hidden', !n);
-      call('/api/admin/flash').then((f) => $('#badge-flash').classList.toggle('hidden', !f.live)).catch(() => {});
+      if (b) { b.textContent = n; b.classList.toggle('hidden', !n); }
+      if ($('#badge-flash')) call('/api/admin/flash').then((f) => $('#badge-flash').classList.toggle('hidden', !f.live)).catch(() => {});
       const br = $('#badge-repairs');
       br.textContent = s.repairs_pending; br.classList.toggle('hidden', !s.repairs_pending);
     } catch { /* */ }
@@ -222,6 +240,11 @@
   async function route() {
     let [key, arg] = (location.hash.slice(1) || 'dashboard').split('/');
     if (ME && ROLE_PAGES[ME.role] && !ROLE_PAGES[ME.role].includes(key)) { history.replaceState(null, '', '#reparations'); key = 'reparations'; arg = undefined; }
+    // Super CRM : les pages de la boutique en ligne s'ouvrent dans le back-office
+    if (MODE === 'crm' && !CRM_PAGES.includes(key)) {
+      if (ME && LINKS.admin && routes[key]) return location.assign(LINKS.admin + location.hash);
+      history.replaceState(null, '', '#dashboard'); key = 'dashboard'; arg = undefined;
+    }
     const r = routes[key] || routes.dashboard;
     $('#page-title').textContent = r[0];
     document.querySelectorAll('[data-nav]').forEach((a) => {
@@ -243,10 +266,15 @@
   // ---------- Tableau de bord ----------
   async function viewDashboard() {
     const s = await call('/api/admin/stats');
+    const crmBanner = ME && ['superadmin', 'admin'].includes(ME.role) ? `<a href="${esc(crmHref(''))}" class="mb-4 rounded-2xl bg-ink text-white p-5 flex flex-wrap items-center gap-4 hover:shadow-pop transition">
+      <span class="w-12 h-12 rounded-xl bg-bolt text-ink grid place-items-center"><span class="material-symbols-outlined text-2xl">monitoring</span></span>
+      <span class="flex-1 min-w-[200px]"><b class="block text-lg">Super CRM</b><span class="text-sm text-ink-300">Chiffre d'affaires, SAV, partenaires, stock de pièces, caisse et dépenses : tout le suivi est sur un lien à part.</span></span>
+      <span class="h-10 px-4 rounded-md bg-bolt text-ink font-extrabold text-sm flex items-center gap-1.5">Ouvrir<span class="material-symbols-outlined text-lg">open_in_new</span></span></a>` : '';
     const kpi = (icon, label, value, tone, href) => `<a href="${href}" class="bg-white border border-ink-200 rounded-xl p-5 hover:shadow-card transition block">
       <div class="flex items-center justify-between"><span class="text-xs font-bold text-ink-500">${label}</span><span class="w-9 h-9 rounded-lg ${tone} grid place-items-center"><span class="material-symbols-outlined text-xl">${icon}</span></span></div>
       <div class="text-2xl font-extrabold mt-2 tracking-tight">${value}</div></a>`;
     page.innerHTML = `
+      ${crmBanner}
       <div class="grid grid-cols-2 xl:grid-cols-4 gap-4">
         ${kpi('pending_actions', 'COMMANDES EN COURS', s.pending, 'bg-cobalt-50 text-cobalt', '#commandes')}
         ${kpi('build', 'RÉPARATIONS EN COURS', s.repairs_pending, 'bg-bolt-100 text-bolt-700', '#reparations')}
@@ -1632,7 +1660,7 @@
   // Modules complémentaires (CRM : SAV boutique, partenaires, caisse, stock…) : ils ajoutent leurs pages ici
   window.FABA = {
     routes, call, card, pill, esc, fmt, toast, $, page, date, waLink, isSuper, refreshBadge, rdv,
-    REPAIR_STATUS, me: () => ME, route: () => route(),
+    REPAIR_STATUS, me: () => ME, route: () => route(), mode: MODE, adminHref, crmHref, links: () => LINKS,
     hooks: { repairList: [], repairDetail: [], settings: [] },
   };
   // Démarrage après le chargement des modules (scripts « defer » éventuels)
