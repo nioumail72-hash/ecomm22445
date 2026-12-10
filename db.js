@@ -188,6 +188,8 @@ addColumn('repairs', 'picked_by', 'TEXT'); // nom de la personne qui récupère
 addColumn('repairs', 'signature', 'TEXT'); // fichier PNG de la signature au retrait
 addColumn('repairs', 'payment_method', 'TEXT'); // especes · wave · orange · mtn · moov · compte (partenaire)
 addColumn('repairs', 'created_by', 'INTEGER'); // compte qui a enregistré le dépôt
+addColumn('repairs', 'deposit_ref', 'TEXT'); // dépôt groupé : plusieurs téléphones enregistrés ensemble (DEP-…)
+db.exec('CREATE INDEX IF NOT EXISTS idx_repairs_deposit ON repairs(deposit_ref)');
 addColumn('repairs', 'out_by', 'INTEGER'); // compte qui a rendu le téléphone
 addColumn('repairs', 'statement_id', 'INTEGER'); // partenaire : relevé (point) dans lequel la réparation est facturée
 db.exec(`CREATE TABLE IF NOT EXISTS partners (

@@ -28,7 +28,7 @@ function mount(admin, d) {
     const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let r;
     do { r = prefix + '-' + Array.from({ length: 6 }, () => abc[crypto.randomInt(abc.length)]).join(''); }
-    while (db.prepare('SELECT 1 FROM repairs WHERE ref = ? UNION SELECT 1 FROM partner_statements WHERE ref = ?').get(r, r));
+    while (db.prepare('SELECT 1 FROM repairs WHERE ref = ? OR deposit_ref = ? UNION SELECT 1 FROM partner_statements WHERE ref = ?').get(r, r, r));
     return r;
   };
   const log = (req, kind, refv, text, amount = null) => {
@@ -93,7 +93,7 @@ function mount(admin, d) {
       if (!name) return res.status(400).json({ error: 'Nom du client obligatoire.' });
       if (phone && phone.replace(/\D/g, '').length < 8) return res.status(400).json({ error: 'Numéro du client invalide.' });
     }
-    const items = (Array.isArray(b.items) ? b.items : []).slice(0, source === 'partenaire' ? 40 : 1);
+    const items = (Array.isArray(b.items) ? b.items : []).slice(0, source === 'partenaire' ? 40 : 20);
     if (!items.length) return res.status(400).json({ error: 'Ajoutez au moins un téléphone.' });
     const clean = [];
     for (const [i, it] of items.entries()) {
@@ -109,45 +109,113 @@ function mount(admin, d) {
     const assigned = b.assigned_to ? toInt(b.assigned_to) : null;
     if (assigned && !db.prepare("SELECT 1 FROM admin_users WHERE id = ? AND role = 'reparateur' AND active = 1").get(assigned)) return res.status(400).json({ error: 'Réparateur inconnu.' });
     const ins = db.prepare(`INSERT INTO repairs (ref, brand, model, issues, description, customer_name, phone, agency, appointment_date, appointment_time, status, quote_amount,
-      notified, assigned_to, imei, source, partner_id, depositor, motherboard, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,'en_diagnostic',?,1,?,?,?,?,?,?,?)`);
+      notified, assigned_to, imei, source, partner_id, depositor, motherboard, created_by, deposit_ref) VALUES (?,?,?,?,?,?,?,?,?,?,'en_diagnostic',?,1,?,?,?,?,?,?,?,?)`);
+    // Un même dépôt (un ou plusieurs téléphones, mêmes marques ou non) = une référence de dépôt commune
+    const depRef = ref('DEP');
     const refs = db.transaction(() => clean.map((c) => {
       const r = ref(source === 'partenaire' ? 'PAR' : 'SAV');
       ins.run(r, c.brand, c.model, JSON.stringify(c.issues), c.desc || null, name, phone, agency, todayAbj(), nowHHMM(), c.quote, assigned, c.imei, source,
-        partner ? partner.id : null, source === 'partenaire' ? str(b.depositor, 80).trim() || null : null, c.mb, req.admin.id || null);
+        partner ? partner.id : null, source === 'partenaire' ? str(b.depositor, 80).trim() || null : null, c.mb, req.admin.id || null, depRef);
       return r;
     }))();
-    if (source === 'partenaire') log(req, 'partner_in', refs[0], `${refs.length} téléphone(s) déposé(s) par ${partner.name}${b.depositor ? ` (${str(b.depositor, 80)})` : ''}`);
-    else log(req, 'sav_in', refs[0], `Dépôt en boutique : ${clean[0].brand} ${clean[0].model} — ${name}`, clean[0].quote);
-    res.status(201).json({ refs });
+    const devices = clean.map((c) => `${c.brand} ${c.model}`).join(', ');
+    if (source === 'partenaire') log(req, 'partner_in', refs.length > 1 ? depRef : refs[0], `${refs.length} téléphone(s) déposé(s) par ${partner.name}${b.depositor ? ` (${str(b.depositor, 80)})` : ''} : ${devices}`.slice(0, 300));
+    else log(req, 'sav_in', refs.length > 1 ? depRef : refs[0], `Dépôt en boutique${refs.length > 1 ? ` (${refs.length} téléphones)` : ''} : ${devices} — ${name}`.slice(0, 300), clean.reduce((a, c) => a + (c.quote || 0), 0) || null);
+    res.status(201).json({ refs, deposit_ref: depRef });
   });
 
   // ---------- Sortie : téléphone rendu (résultat, montants, signature) ----------
+  const saveSignature = (dataUrl, name) => {
+    if (!dataUrl) return null;
+    const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl));
+    const buf = m ? Buffer.from(m[1], 'base64') : null;
+    if (!buf || buf.length > 300000 || buf.slice(0, 8).toString('hex') !== '89504e470d0a1a0a') throw Object.assign(new Error('Signature illisible : recommencez.'), { status: 400 });
+    const file = `${name}-${crypto.randomBytes(4).toString('hex')}.png`;
+    fs.writeFileSync(path.join(SIG_DIR, file), buf);
+    return file;
+  };
+  // Remise d'un téléphone (seul ou dans un dépôt groupé)
+  const outOne = (req, r, o) => {
+    const part = money(o.part_amount) || 0, labor = money(o.labor_amount) || 0;
+    const total = o.total_amount !== undefined && o.total_amount !== '' && !part && !labor ? money(o.total_amount) || 0 : part + labor;
+    const outcome = o.outcome === 'non_repare' ? 'non_repare' : 'repare';
+    const method = PAYMENTS[o.payment_method] ? o.payment_method : (r.source === 'partenaire' ? 'compte' : (total ? 'especes' : null));
+    db.prepare(`UPDATE repairs SET status = 'recuperee', outcome = ?, part_amount = ?, labor_amount = ?, total_amount = ?, picked_by = ?, signature = COALESCE(?, signature),
+      payment_method = ?, out_at = datetime('now'), out_by = ?, updated_at = datetime('now'), motherboard = COALESCE(?, motherboard) WHERE id = ?`)
+      .run(outcome, part || null, labor || null, total, o.picked || r.customer_name, o.sig || null, method, req.admin.id || null, o.motherboard === undefined ? null : (o.motherboard ? 1 : 0), r.id);
+    d.removePayments(['sav'], r.ref);
+    if (r.source !== 'partenaire') d.recordPayment(req, 'sav', r.ref, `SAV : ${r.brand} ${r.model} — ${r.customer_name}`, total, method);
+    return { total, outcome };
+  };
   admin.post('/sav/repairs/:ref/out', (req, res) => {
     const r = loadRepair(str(req.params.ref, 20));
     if (!r) return res.status(404).json({ error: 'Réparation introuvable.' });
     if (r.status === 'recuperee') return res.status(400).json({ error: 'Ce téléphone a déjà été rendu.' });
     const b = req.body || {};
-    const outcome = b.outcome === 'non_repare' ? 'non_repare' : 'repare';
-    const part = money(b.part_amount) || 0, labor = money(b.labor_amount) || 0;
-    const total = b.total_amount !== undefined && b.total_amount !== '' && !part && !labor ? money(b.total_amount) || 0 : part + labor;
     const picked = str(b.picked_by, 80).trim();
     if (r.source === 'partenaire' && !picked) return res.status(400).json({ error: 'Indiquez le nom de la personne qui récupère.' });
-    const method = PAYMENTS[b.payment_method] ? b.payment_method : (r.source === 'partenaire' ? 'compte' : (total ? 'especes' : null));
-    let sig = null;
-    if (b.signature) {
-      const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(b.signature));
-      const buf = m ? Buffer.from(m[1], 'base64') : null;
-      if (!buf || buf.length > 300000 || buf.slice(0, 8).toString('hex') !== '89504e470d0a1a0a') return res.status(400).json({ error: 'Signature illisible : recommencez.' });
-      sig = `${r.ref}-${crypto.randomBytes(4).toString('hex')}.png`;
-      fs.writeFileSync(path.join(SIG_DIR, sig), buf);
-    }
-    db.prepare(`UPDATE repairs SET status = 'recuperee', outcome = ?, part_amount = ?, labor_amount = ?, total_amount = ?, picked_by = ?, signature = COALESCE(?, signature),
-      payment_method = ?, out_at = datetime('now'), out_by = ?, updated_at = datetime('now') WHERE id = ?`)
-      .run(outcome, part || null, labor || null, total, picked || r.customer_name, sig, method, req.admin.id || null, r.id);
-    d.removePayments(['sav'], r.ref);
-    if (r.source !== 'partenaire') d.recordPayment(req, 'sav', r.ref, `SAV : ${r.brand} ${r.model} — ${r.customer_name}`, total, method);
+    let sig;
+    try { sig = saveSignature(b.signature, r.ref); } catch (e) { return res.status(400).json({ error: e.message }); }
+    const { total, outcome } = outOne(req, r, { ...b, picked, sig });
     log(req, r.source === 'partenaire' ? 'partner_out' : 'sav_out', r.ref, `${outcome === 'repare' ? 'Réparé et rendu' : 'Rendu sans réparation'} : ${r.brand} ${r.model} — ${r.customer_name}${picked ? ` (récupéré par ${picked})` : ''}`, total);
     res.json({ ok: true, total });
+  });
+
+  // ---------- Dépôt groupé : plusieurs téléphones enregistrés ensemble ----------
+  const loadDeposit = (dep) => {
+    const items = db.prepare('SELECT * FROM repairs WHERE deposit_ref = ? ORDER BY id').all(dep).map(repairRow);
+    if (!items.length) return null;
+    const f = items[0];
+    const partner = f.partner_id ? db.prepare('SELECT id, name, phone FROM partners WHERE id = ?').get(f.partner_id) : null;
+    const back = items.filter((r) => r.status === 'recuperee');
+    const lastOut = back.slice().sort((a, b) => String(b.out_at).localeCompare(String(a.out_at)))[0];
+    return {
+      deposit_ref: dep, source: f.source, customer_name: f.customer_name, phone: f.phone, partner, depositor: f.depositor, created_at: f.created_at, agency: f.agency,
+      items: items.map(({ signature, imei_check, ...x }) => ({ ...x, has_signature: !!signature })),
+      count: items.length, at_shop: items.length - back.length, returned: back.length,
+      quote_total: items.reduce((a, r) => a + (r.quote_amount || 0), 0), total: back.reduce((a, r) => a + (r.total_amount || 0), 0),
+      payment_method: lastOut ? lastOut.payment_method : null, picked_by: lastOut ? lastOut.picked_by : null,
+      signature_file: lastOut ? items.find((r) => r.id === lastOut.id).signature : null,
+    };
+  };
+  d.loadDeposit = loadDeposit;
+  d.depositPdf = (dep, type) => {
+    const g = loadDeposit(dep);
+    if (!g) return null;
+    return pdf.buildDepositPdf({ ...g, signature_path: g.signature_file ? path.join(SIG_DIR, g.signature_file) : null }, getSettings(), type);
+  };
+  const depLinks = (dep) => (d.pdfToken ? { depot_url: `/r/${dep}.pdf?k=${d.pdfToken(dep)}&type=depot`, prestation_url: `/r/${dep}.pdf?k=${d.pdfToken(dep)}&type=prestation` } : {});
+  admin.get('/sav/deposits/:dep', (req, res) => {
+    const g = loadDeposit(str(req.params.dep, 20).toUpperCase());
+    if (!g) return res.status(404).json({ error: 'Dépôt introuvable.' });
+    const { signature_file, ...out } = g;
+    res.json({ ...out, ...depLinks(g.deposit_ref) });
+  });
+  admin.get('/sav/deposits/:dep/pdf', async (req, res) => {
+    const dep = str(req.params.dep, 20).toUpperCase();
+    const buf = await d.depositPdf(dep, req.query.type === 'prestation' ? 'prestation' : 'depot');
+    if (!buf) return res.status(404).json({ error: 'Dépôt introuvable.' });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${req.query.type === 'prestation' ? 'Recu-prestation' : 'Bon-de-depot'}-${dep}.pdf"`);
+    res.send(buf);
+  });
+  // Rendre plusieurs téléphones d'un coup : une seule signature, un seul règlement
+  admin.post('/sav/deposits/:dep/out', (req, res) => {
+    const g = loadDeposit(str(req.params.dep, 20).toUpperCase());
+    if (!g) return res.status(404).json({ error: 'Dépôt introuvable.' });
+    const b = req.body || {};
+    const wanted = (Array.isArray(b.items) ? b.items : []).slice(0, 40);
+    const todo = wanted.map((w) => ({ w, r: g.items.find((x) => x.ref === w.ref && x.status !== 'recuperee') })).filter((x) => x.r);
+    if (!todo.length) return res.status(400).json({ error: 'Cochez au moins un téléphone encore à l’atelier.' });
+    const picked = str(b.picked_by, 80).trim();
+    if (g.source === 'partenaire' && !picked) return res.status(400).json({ error: 'Indiquez le nom de la personne qui récupère.' });
+    let sig;
+    try { sig = saveSignature(b.signature, g.deposit_ref); } catch (e) { return res.status(400).json({ error: e.message }); }
+    let total = 0;
+    db.transaction(() => { for (const { w, r } of todo) total += outOne(req, r, { ...w, payment_method: b.payment_method, picked, sig }).total; })();
+    const label = g.partner ? g.partner.name : g.customer_name;
+    log(req, g.source === 'partenaire' ? 'partner_out' : 'sav_out', g.deposit_ref, `${todo.length} téléphone(s) rendu(s) : ${todo.map((x) => `${x.r.brand} ${x.r.model}`).join(', ')} — ${label}${picked ? ` (récupéré par ${picked})` : ''}`.slice(0, 300), total);
+    res.json({ ok: true, total, count: todo.length });
   });
   // Annuler une sortie enregistrée par erreur (administration)
   admin.post('/sav/repairs/:ref/reopen', (req, res) => {

@@ -134,37 +134,65 @@
       ${role() === 'reparateur' ? '' : `<a href="#sav-depot/partenaire" class="px-4 h-9 leading-9 rounded-md text-sm font-bold ${partner ? 'bg-violet-600 text-white' : 'text-ink-500'}">Partenaire</a>`}</div>`;
     const h = CFG.hints;
     if (!partner) {
+      // Un client peut déposer un ou plusieurs téléphones (mêmes marques ou non) : un seul enregistrement
       page.innerHTML = `${switcher}${devList}
         <form id="d-form" class="grid xl:grid-cols-[1fr_340px] gap-6 items-start">
-          ${card(`<div class="p-5 md:p-6 space-y-5">
-            <div class="grid sm:grid-cols-2 gap-4">
+          <div class="space-y-4 min-w-0">
+            ${card(`<div class="p-5 md:p-6 grid sm:grid-cols-2 gap-4">
               <div><label class="label">Nom du client *</label><input name="customer_name" required class="field" placeholder="Ex. M. Kadio" autocomplete="off"></div>
-              <div><label class="label">Numéro du client</label><input name="phone" inputmode="tel" class="field" placeholder="07 00 00 00 00"><p class="text-[11px] text-ink-500 mt-1">Pour le prévenir et lui envoyer le reçu.</p></div>
-              <div><label class="label">Téléphone à réparer *</label><input name="device" list="dev-list" required class="field" placeholder="Ex. Redmi Note 14" autocomplete="off"></div>
-              <div><label class="label">IMEI</label><input name="imei" inputmode="numeric" maxlength="15" class="field font-mono" placeholder="15 chiffres (*#06#)"></div>
-            </div>
-            <div><div class="label">Panne(s)</div><div class="flex flex-wrap gap-2">${Object.entries(CFG.issues).map(([k, v]) => `<label class="cursor-pointer"><input type="checkbox" name="issues" value="${k}" class="peer sr-only"><span class="inline-block rounded-full border border-ink-200 px-3 py-1.5 text-sm font-semibold peer-checked:bg-ink peer-checked:text-white peer-checked:border-ink">${esc(v.split(' (')[0])}</span></label>`).join('')}</div></div>
-            <div><label class="label">Détails de la panne</label><textarea name="description" rows="2" class="field" placeholder="Ex. écran cassé en bas à gauche, tactile OK"></textarea></div>
-          </div>`)}
-          <div class="space-y-6">
+              <div><label class="label">Numéro du client</label><input name="phone" inputmode="tel" class="field" placeholder="07 00 00 00 00"><p class="text-[11px] text-ink-500 mt-1">Pour le prévenir et lui envoyer le bon de dépôt et le reçu.</p></div>
+            </div>`)}
+            <div id="d-phones" class="space-y-4"></div>
+            <button type="button" id="d-addp" class="w-full h-12 rounded-xl border-2 border-dashed border-ink-300 hover:border-bolt-700 hover:text-bolt-700 font-bold flex items-center justify-center gap-2"><span class="material-symbols-outlined">add_circle</span>Ajouter un autre téléphone du même client</button>
+          </div>
+          <div class="space-y-6 xl:sticky xl:top-20">
             ${card(`<div class="p-5 space-y-4">
-              <div class="rounded-lg bg-bolt-50 border border-bolt-200 p-3 text-sm"><div class="font-extrabold flex items-center gap-1"><span class="material-symbols-outlined text-bolt-700">sell</span>Prix de la prestation</div><p class="text-ink-700 mt-1">${esc(h.boutique_hint || '')}</p><p class="mt-1 font-extrabold">À partir de ${fmt(h.boutique_min)}</p></div>
-              <div><label class="label">Prix annoncé au client</label><input name="estimate" type="number" min="0" step="500" inputmode="numeric" class="field text-lg font-extrabold" placeholder="${h.boutique_min}"><p id="d-hint" class="text-[11px] mt-1 text-ink-500"></p></div>
+              <div class="rounded-lg bg-bolt-50 border border-bolt-200 p-3 text-sm"><div class="font-extrabold flex items-center gap-1"><span class="material-symbols-outlined text-bolt-700">sell</span>Prix de la prestation</div><p class="text-ink-700 mt-1">${esc(h.boutique_hint || '')}</p><p class="mt-1 font-extrabold">À partir de ${fmt(h.boutique_min)} par téléphone</p></div>
+              <div class="rounded-lg bg-ink text-white px-4 py-3"><div class="flex items-center justify-between"><span class="text-sm font-bold"><span id="d-count">1</span> téléphone(s)</span><span class="text-xs text-ink-300">Total annoncé</span></div><div id="d-total" class="text-2xl font-extrabold text-bolt text-right">0 CFA</div></div>
               ${agencies}${techSel}
               <button class="w-full h-12 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">save</span>Enregistrer le dépôt</button>
             </div>`)}
           </div>
         </form>`;
-      const f = $('#d-form');
-      f.estimate.addEventListener('input', () => { const v = +f.estimate.value || 0; const el = $('#d-hint'); el.textContent = v && v < h.boutique_min ? `⚠️ En dessous du prix de départ (${fmt(h.boutique_min)}).` : ''; el.className = `text-[11px] mt-1 ${v && v < h.boutique_min ? 'text-red-600 font-bold' : 'text-ink-500'}`; });
+      const f = $('#d-form'), list = $('#d-phones');
+      const renum = () => {
+        [...list.children].forEach((c, i) => { c.querySelector('[data-n]').textContent = `Téléphone ${i + 1}`; c.querySelector('[data-rm]').classList.toggle('hidden', list.children.length < 2); });
+        $('#d-count').textContent = list.children.length;
+        $('#d-total').textContent = fmt([...list.querySelectorAll('[data-k=estimate]')].reduce((a, x) => a + (+x.value || 0), 0));
+      };
+      const addPhone = () => {
+        const div = document.createElement('div');
+        div.className = 'bg-white border border-ink-200 rounded-xl shadow-card';
+        div.innerHTML = `<div class="p-5 md:p-6 space-y-4">
+          <div class="flex items-center justify-between"><h3 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-bolt-700">smartphone</span><span data-n></span></h3><button type="button" data-rm class="text-sm font-bold text-ink-400 hover:text-red-600 flex items-center gap-1"><span class="material-symbols-outlined text-lg">delete</span>Retirer</button></div>
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div><label class="label">Téléphone à réparer *</label><input data-k="device" list="dev-list" required class="field" placeholder="Ex. Redmi Note 14" autocomplete="off"></div>
+            <div><label class="label">IMEI</label><input data-k="imei" inputmode="numeric" maxlength="15" class="field font-mono" placeholder="15 chiffres (*#06#)"></div>
+          </div>
+          <div><div class="label">Panne(s)</div><div class="flex flex-wrap gap-2">${Object.entries(CFG.issues).map(([k, v]) => `<label class="cursor-pointer"><input type="checkbox" data-issue value="${k}" class="peer sr-only"><span class="inline-block rounded-full border border-ink-200 px-3 py-1.5 text-sm font-semibold peer-checked:bg-ink peer-checked:text-white peer-checked:border-ink">${esc(v.split(' (')[0])}</span></label>`).join('')}</div></div>
+          <div class="grid sm:grid-cols-[1fr_200px] gap-4">
+            <div><label class="label">Détails de la panne</label><textarea data-k="description" rows="2" class="field" placeholder="Ex. écran cassé en bas à gauche, tactile OK"></textarea></div>
+            <div><label class="label">Prix annoncé</label><input data-k="estimate" type="number" min="0" step="500" inputmode="numeric" class="field text-lg font-extrabold" placeholder="${h.boutique_min}"><p data-hint class="text-[11px] mt-1 text-ink-500"></p></div>
+          </div></div>`;
+        div.querySelector('[data-rm]').onclick = () => { div.remove(); renum(); };
+        const est = div.querySelector('[data-k=estimate]');
+        est.addEventListener('input', () => { const v = +est.value || 0; const el = div.querySelector('[data-hint]'); el.textContent = v && v < h.boutique_min ? `⚠️ En dessous du prix de départ (${fmt(h.boutique_min)}).` : ''; el.className = `text-[11px] mt-1 ${v && v < h.boutique_min ? 'text-red-600 font-bold' : 'text-ink-500'}`; renum(); });
+        list.appendChild(div); renum();
+        return div;
+      };
+      addPhone();
+      $('#d-addp').onclick = () => { if (list.children.length >= 20) return toast('20 téléphones maximum par dépôt.', 'err'); addPhone().querySelector('[data-k=device]').focus(); };
       f.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const est = +f.estimate.value || 0;
-        if (est && est < h.boutique_min && !confirm(`Le prix annoncé (${fmt(est)}) est en dessous du prix de départ (${fmt(h.boutique_min)}). Enregistrer quand même ?`)) return;
-        const body = { source: 'boutique', customer_name: f.customer_name.value, phone: f.phone.value, agency: f.agency ? f.agency.value : '', assigned_to: f.assigned_to ? f.assigned_to.value : '',
-          items: [{ device: f.device.value, imei: f.imei.value, issues: [...f.querySelectorAll('[name=issues]:checked')].map((x) => x.value), description: f.description.value, estimate: f.estimate.value }] };
-        try { const r = await call('/api/admin/sav/repairs', { method: 'POST', body }); toast('Dépôt enregistré ✓'); location.hash = `reparation/${r.refs[0]}`; }
-        catch (err) { toast(err.message, 'err'); }
+        const items = [...list.children].map((c) => ({ device: c.querySelector('[data-k=device]').value, imei: c.querySelector('[data-k=imei]').value, issues: [...c.querySelectorAll('[data-issue]:checked')].map((x) => x.value), description: c.querySelector('[data-k=description]').value, estimate: c.querySelector('[data-k=estimate]').value }));
+        const low = items.filter((it) => +it.estimate && +it.estimate < h.boutique_min);
+        if (low.length && !confirm(`${low.length} prix annoncé(s) en dessous du prix de départ (${fmt(h.boutique_min)}). Enregistrer quand même ?`)) return;
+        const body = { source: 'boutique', customer_name: f.customer_name.value, phone: f.phone.value, agency: f.agency ? f.agency.value : '', assigned_to: f.assigned_to ? f.assigned_to.value : '', items };
+        try {
+          const r = await call('/api/admin/sav/repairs', { method: 'POST', body });
+          toast(r.refs.length > 1 ? `Dépôt de ${r.refs.length} téléphones enregistré ✓` : 'Dépôt enregistré ✓');
+          location.hash = r.refs.length > 1 ? `depot/${r.deposit_ref}` : `reparation/${r.refs[0]}`;
+        } catch (err) { toast(err.message, 'err'); }
       });
       f.customer_name.focus();
       return;
@@ -211,7 +239,7 @@
       const items = [...rowsEl.children].map((r) => ({ device: r.querySelector('[data-k=device]').value, imei: r.querySelector('[data-k=imei]').value, description: r.querySelector('[data-k=description]').value, motherboard: r.querySelector('[data-k=motherboard]').checked }));
       try {
         const r = await call('/api/admin/sav/repairs', { method: 'POST', body: { source: 'partenaire', partner_id: f.partner_id.value, depositor: f.depositor.value, agency: f.agency ? f.agency.value : '', assigned_to: f.assigned_to ? f.assigned_to.value : '', items } });
-        toast(`${r.refs.length} téléphone(s) enregistré(s) ✓`); location.hash = `partenaire/${f.partner_id.value}`;
+        toast(`${r.refs.length} téléphone(s) enregistré(s) ✓`); location.hash = r.refs.length > 1 ? `depot/${r.deposit_ref}` : `partenaire/${f.partner_id.value}`;
       } catch (err) { toast(err.message, 'err'); }
     });
   }
@@ -353,8 +381,92 @@
   }
 
   // ---------- Enregistrement des pages ----------
+  // ---------- Dépôt groupé : plusieurs téléphones enregistrés ensemble ----------
+  async function groupOutModal(g, done) {
+    await cfg();
+    const partner = g.source === 'partenaire';
+    const todo = g.items.filter((r) => r.status !== 'recuperee');
+    const pays = Object.entries(CFG.payments).filter(([k]) => partner || k !== 'compte');
+    const { box, close } = modal(`Rendre les téléphones · ${esc(g.deposit_ref)}`, 'assignment_turned_in', `
+      <form id="g-form" class="space-y-4">
+        <div class="rounded-lg bg-ink-50 px-3 py-2 text-sm"><b>${esc(partner ? g.partner.name : g.customer_name)}</b>${g.depositor ? ` <span class="text-ink-500">(déposé par ${esc(g.depositor)})</span>` : ''} · cochez les téléphones rendus maintenant</div>
+        <div class="space-y-2">${todo.map((r) => `<div data-ref="${esc(r.ref)}" class="rounded-lg border border-ink-200 p-3">
+          <label class="flex items-center gap-2 font-bold text-sm"><input type="checkbox" data-on checked class="w-4 h-4 accent-emerald-600"><span class="flex-1">${esc(r.brand)} ${esc(r.model)} <span class="text-[11px] font-normal text-ink-500">${esc(r.ref)}${r.quote_amount ? ' · annoncé ' + fmt(r.quote_amount) : ''}</span></span></label>
+          <div data-body class="mt-2 grid grid-cols-[1fr_1fr_1fr] sm:grid-cols-[150px_1fr_1fr] gap-2">
+            <select data-k="outcome" class="field !h-10 text-sm"><option value="repare">✓ Réparé</option><option value="non_repare">✗ Pas réparé</option></select>
+            <input data-k="part_amount" type="number" min="0" step="500" inputmode="numeric" class="field !h-10 text-sm" placeholder="Pièce" value="${esc(r.part_amount ?? '')}">
+            <input data-k="labor_amount" type="number" min="0" step="500" inputmode="numeric" class="field !h-10 text-sm" placeholder="Main d'œuvre" value="${esc(r.labor_amount ?? (r.part_amount ? '' : r.quote_amount ?? ''))}">
+          </div></div>`).join('')}</div>
+        <div class="rounded-lg bg-ink text-white px-4 py-3 flex items-center justify-between"><span class="text-sm font-bold">Total à encaisser · <span id="g-n"></span> tél.</span><span id="g-total" class="text-xl font-extrabold text-bolt">0 CFA</span></div>
+        ${partner ? '<input type="hidden" name="payment_method" value="compte">' : `<div><label class="label">Règlement</label><div class="flex flex-wrap gap-2">${pays.map(([k, v], i) => `<label class="cursor-pointer"><input type="radio" name="payment_method" value="${k}" class="peer sr-only" ${i ? '' : 'checked'}><span class="inline-block rounded-full border border-ink-200 px-3 h-9 leading-9 text-sm font-bold peer-checked:bg-ink peer-checked:text-white">${esc(v)}</span></label>`).join('')}</div></div>`}
+        <div><label class="label">${partner ? 'Nom de la personne qui récupère *' : 'Récupéré par'}</label><input name="picked_by" class="field" ${partner ? 'required' : ''} value="${partner ? '' : esc(g.customer_name)}" placeholder="Nom et prénom"></div>
+        <div><div class="flex items-center justify-between"><span class="label !mb-0">Signature (une seule pour tous les téléphones)</span><button type="button" id="g-clear" class="text-xs font-bold text-ink-500 hover:text-red-600">Effacer</button></div>
+          <canvas id="g-sig" class="mt-1 w-full h-36 rounded-lg border-2 border-dashed border-ink-300 bg-ink-50"></canvas></div>
+        <button class="w-full h-12 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">check_circle</span>Valider la remise</button>
+      </form>`, true);
+    const f = box.querySelector('#g-form');
+    const pad = signaturePad(box.querySelector('#g-sig'));
+    box.querySelector('#g-clear').onclick = () => pad.clear();
+    const rows = () => [...f.querySelectorAll('[data-ref]')];
+    const upd = () => {
+      let t = 0, n = 0;
+      rows().forEach((el) => { const on = el.querySelector('[data-on]').checked; el.querySelector('[data-body]').classList.toggle('opacity-40', !on); if (on) { n++; t += (+el.querySelector('[data-k=part_amount]').value || 0) + (+el.querySelector('[data-k=labor_amount]').value || 0); } });
+      box.querySelector('#g-total').textContent = fmt(t); box.querySelector('#g-n').textContent = n;
+    };
+    f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const items = rows().filter((el) => el.querySelector('[data-on]').checked).map((el) => ({ ref: el.dataset.ref, outcome: el.querySelector('[data-k=outcome]').value, part_amount: el.querySelector('[data-k=part_amount]').value, labor_amount: el.querySelector('[data-k=labor_amount]').value }));
+      if (!items.length) return toast('Cochez au moins un téléphone.', 'err');
+      if (partner && pad.empty() && !confirm('Pas de signature : continuer quand même ?')) return;
+      const zero = items.filter((it) => it.outcome === 'repare' && !(+it.part_amount || 0) && !(+it.labor_amount || 0));
+      if (zero.length && !confirm(`${zero.length} téléphone(s) réparé(s) à 0 F : continuer quand même ?`)) return;
+      const btn = f.querySelector('button:not([type])'); btn.disabled = true;
+      try {
+        const r = await call(`/api/admin/sav/deposits/${encodeURIComponent(g.deposit_ref)}/out`, { method: 'POST', body: { items, payment_method: f.payment_method.value, picked_by: f.picked_by.value, signature: pad.data() } });
+        close(); toast(`${r.count} téléphone(s) rendu(s) ✓ — ${fmt(r.total)}`); A.refreshBadge(); done && done();
+      } catch (err) { toast(err.message, 'err'); btn.disabled = false; }
+    });
+  }
+
+  async function viewDepot(dep) {
+    const g = await call(`/api/admin/sav/deposits/${encodeURIComponent(dep)}`);
+    const partner = g.source === 'partenaire';
+    const who = partner ? g.partner.name : g.customer_name;
+    const phone = partner ? (g.partner && g.partner.phone) : g.phone;
+    const abs = (u) => location.origin + u;
+    const msgDepot = `Bonjour ${who}, voici votre bon de dépôt ${g.deposit_ref} (${g.count} téléphone(s)) chez FAB : ${abs(g.depot_url)}`;
+    const msgDone = `Bonjour ${who}, merci ! Voici votre reçu de prestation ${g.deposit_ref} (${g.returned} téléphone(s), ${fmt(g.total)}) : ${abs(g.prestation_url)}`;
+    page.innerHTML = `
+      <div class="flex flex-wrap items-center gap-2 mb-4 text-sm"><a href="#reparations" class="font-bold text-cobalt flex items-center gap-1"><span class="material-symbols-outlined text-lg">arrow_back</span>Réparations</a>${partner ? `<span class="text-ink-300">·</span><a href="#partenaire/${g.partner.id}" class="font-bold text-violet-700">${esc(g.partner.name)}</a>` : ''}</div>
+      <div class="rounded-2xl ${partner ? 'bg-violet-700' : 'bg-ink'} text-white p-6 flex flex-wrap items-center gap-5">
+        <span class="w-14 h-14 rounded-xl bg-white/10 grid place-items-center"><span class="material-symbols-outlined text-3xl">${partner ? 'domain' : 'inventory_2'}</span></span>
+        <div class="flex-1 min-w-[220px]"><div class="text-xs font-extrabold tracking-widest ${partner ? 'text-violet-200' : 'text-bolt'}">DÉPÔT GROUPÉ · ${partner ? 'PARTENAIRE' : 'CLIENT EN BOUTIQUE'}</div>
+          <div class="text-2xl font-extrabold">${esc(who)}</div><div class="text-sm opacity-80">${esc(g.deposit_ref)} · ${date(g.created_at)}${g.depositor ? ` · déposé par ${esc(g.depositor)}` : ''}${phone ? ` · ${esc(phone)}` : ''}</div></div>
+        <div class="grid grid-cols-3 gap-4 text-center"><div><div class="text-2xl font-extrabold">${g.count}</div><div class="text-[11px] opacity-70">téléphones</div></div><div><div class="text-2xl font-extrabold">${g.at_shop}</div><div class="text-[11px] opacity-70">à l'atelier</div></div><div><div class="text-2xl font-extrabold">${g.returned}</div><div class="text-[11px] opacity-70">rendus</div></div></div>
+      </div>
+      <div class="mt-4 flex flex-wrap gap-2">
+        ${g.at_shop ? `<button id="g-out" class="h-11 px-5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold flex items-center gap-2"><span class="material-symbols-outlined">assignment_turned_in</span>Rendre ${g.at_shop > 1 ? 'les téléphones' : 'le téléphone'}</button>` : ''}
+        <a href="/api/admin/sav/deposits/${encodeURIComponent(g.deposit_ref)}/pdf" target="_blank" class="h-11 px-4 rounded-md border border-ink-200 bg-white hover:border-ink-400 font-bold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">description</span>Bon de dépôt</a>
+        ${g.returned ? `<a href="/api/admin/sav/deposits/${encodeURIComponent(g.deposit_ref)}/pdf?type=prestation" target="_blank" class="h-11 px-4 rounded-md border border-ink-200 bg-white hover:border-ink-400 font-bold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">receipt_long</span>Reçu de prestation</a>` : ''}
+        ${phone ? `<a href="${A.waLink(phone, g.returned ? msgDone : msgDepot)}" target="_blank" class="h-11 px-4 rounded-md bg-[#22C55E] hover:bg-[#16A34A] text-white font-bold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">chat</span>Envoyer ${g.returned ? 'le reçu' : 'le bon'} sur WhatsApp</a>` : ''}
+      </div>
+      ${card(`<div class="overflow-x-auto"><table class="w-full text-sm min-w-[720px]"><thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-4 py-3">#</th><th class="px-4 py-3">APPAREIL</th><th class="px-4 py-3">PANNE</th><th class="px-4 py-3">STATUT</th><th class="px-4 py-3 text-right">ANNONCÉ</th><th class="px-4 py-3 text-right">FACTURÉ</th><th class="px-4 py-3"></th></tr></thead>
+        <tbody class="divide-y divide-ink-100">${g.items.map((r, i) => `<tr class="hover:bg-ink-50 cursor-pointer" data-go="${esc(r.ref)}">
+          <td class="px-4 py-3 text-ink-400 font-bold">${i + 1}</td>
+          <td class="px-4 py-3"><b>${esc(r.brand)} ${esc(r.model)}</b><div class="text-[11px] text-ink-500">${esc(r.ref)}${r.imei ? ' · IMEI ' + esc(r.imei) : ''}${r.motherboard ? ' · carte mère' : ''}</div></td>
+          <td class="px-4 py-3 text-ink-600 max-w-[260px]">${esc([...(r.issue_labels || []).map((x) => x.split(' (')[0]), r.description].filter(Boolean).join(' · ') || '—')}</td>
+          <td class="px-4 py-3">${pill(A.REPAIR_STATUS[r.status] || [r.status, 'bg-ink-100'])}${r.status === 'recuperee' ? `<div class="text-[11px] mt-1 font-bold ${r.outcome === 'non_repare' ? 'text-red-600' : 'text-emerald-700'}">${r.outcome === 'non_repare' ? 'Pas réparé' : 'Réparé'}</div>` : ''}</td>
+          <td class="px-4 py-3 text-right">${r.quote_amount ? fmt(r.quote_amount) : '—'}</td>
+          <td class="px-4 py-3 text-right font-bold">${r.status === 'recuperee' ? fmt(r.total_amount || 0) : '—'}</td>
+          <td class="px-4 py-3 text-right"><span class="material-symbols-outlined text-ink-300">chevron_right</span></td></tr>`).join('')}</tbody>
+        <tfoot class="bg-ink-50 font-extrabold"><tr><td colspan="4" class="px-4 py-3 text-right text-xs text-ink-500">TOTAL</td><td class="px-4 py-3 text-right">${fmt(g.quote_total)}</td><td class="px-4 py-3 text-right">${fmt(g.total)}</td><td></td></tr></tfoot></table></div>`, 'mt-4')}`;
+    page.querySelectorAll('[data-go]').forEach((tr) => tr.addEventListener('click', () => { location.hash = `reparation/${tr.dataset.go}`; }));
+    if ($('#g-out')) $('#g-out').onclick = () => groupOutModal(g, () => viewDepot(dep));
+  }
+  routes.depot = ['Dépôt groupé', viewDepot];
   routes['sav-depot'] = ['Nouveau dépôt SAV', (arg) => viewDeposit(String(arg || 'boutique').split('?')[0])];
   routes.partenaires = ['Partenaires', viewPartners];
   routes.partenaire = ['Partenaire', viewPartner];
-  window.FABCRM = { priceHint, outModal, modal, signaturePad, cfg };
+  window.FABCRM = { priceHint, outModal, groupOutModal, modal, signaturePad, cfg };
 })();

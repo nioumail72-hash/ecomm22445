@@ -124,7 +124,8 @@
         <div><div class="text-sm text-ink-500">${hour < 12 ? 'Bonjour' : hour < 18 ? 'Bon après-midi' : 'Bonsoir'}${me.name && !me.root ? ' ' + esc(me.name.split(' ')[0]) : ''} 👋</div>
           <h2 class="text-2xl font-extrabold tracking-tight">Le point ${from === to ? 'du ' : ''}${esc(label)}</h2></div>
         <div class="flex gap-2 no-print">
-          <a href="/api/admin/report/export.csv?from=${from}&to=${to}" class="h-10 px-4 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">table_view</span>Excel</a>
+          <a href="#import-excel" class="h-10 px-4 rounded-md border border-ink-200 hover:border-ink-400 font-bold text-sm flex items-center gap-1.5" title="Importer les ventes de votre fichier Excel"><span class="material-symbols-outlined text-lg">upload_file</span>Importer</a>
+          <a href="/api/admin/report/export.csv?from=${from}&to=${to}" class="h-10 px-4 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">table_view</span>Exporter</a>
           <button id="db-print" class="h-10 px-4 rounded-md border border-ink-200 hover:border-ink-400 font-bold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">print</span>Imprimer / PDF</button>
         </div>
       </div>

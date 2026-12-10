@@ -12,6 +12,7 @@ const crm = require('./crm');
 const stock = require('./stock');
 const report = require('./report');
 const cash = require('./cash');
+const importExcel = require('./import-excel');
 const imei = require('./imei');
 const seo = require('./seo');
 
@@ -401,10 +402,11 @@ function notifyAsync(kind, ref, base) {
 
 // Lien signé (envoyé dans l'alerte WhatsApp) : ouvre le PDF sans connexion admin
 app.get('/r/:file', async (req, res, next) => {
-  const m = /^((?:FAB|REP)-[A-Z0-9]{6})\.pdf$/i.exec(req.params.file);
+  const m = /^((?:FAB|REP|SAV|PAR|DEP)-[A-Z0-9]{6})\.pdf$/i.exec(req.params.file);
   if (!m) return next();
   const ref = m[1].toUpperCase();
-  if (ref.startsWith('REP-')) return sendRepairPdf(req, res, ref);
+  if (/^(REP|SAV|PAR)-/.test(ref)) return sendRepairPdf(req, res, ref);
+  if (ref.startsWith('DEP-')) return sendDepositPdf(req, res, ref);
   const k = String(req.query.k || '');
   const expected = pdfToken(ref);
   if (k.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(k), Buffer.from(expected))) return res.status(403).send('Lien invalide');
@@ -498,6 +500,19 @@ function serviceReceipt(r) {
   const partner = r.partner_id ? db.prepare('SELECT * FROM partners WHERE id = ?').get(r.partner_id) : null;
   const tech = r.assigned_to ? db.prepare('SELECT name FROM admin_users WHERE id = ?').get(r.assigned_to) : null;
   return pdfLib.buildServiceReceiptPdf({ ...r, partner, tech_name: tech ? tech.name : null, signature_path: crmApi.signaturePath ? crmApi.signaturePath(r.signature) : null }, getSettings());
+}
+// Dépôt groupé : bon de dépôt ou reçu de prestation de tous les téléphones (lien signé)
+async function sendDepositPdf(req, res, ref) {
+  const k = String(req.query.k || '');
+  const expected = pdfToken(ref);
+  if (k.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(k), Buffer.from(expected))) return res.status(403).send('Lien invalide');
+  const type = req.query.type === 'prestation' ? 'prestation' : 'depot';
+  const pdf = crmApi.depositPdf ? await crmApi.depositPdf(ref, type) : null;
+  if (!pdf) return res.status(404).send('Dépôt introuvable');
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${type === 'prestation' ? 'Recu-prestation' : 'Bon-de-depot'}-${ref}.pdf"`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(pdf);
 }
 async function sendRepairPdf(req, res, ref) {
   const k = String(req.query.k || '');
@@ -858,11 +873,12 @@ app.post('/api/orders/:ref/deposit', (req, res) => {
 const admin = express.Router();
 admin.use(requireAdmin);
 // CRM : SAV boutique, partenaires, journal d'activité
-const crmApi = { db, str, toInt, todayAbj, loadRepair, getSettings, REPAIR_ISSUES, repairSettings, pdf: pdfLib, DATA_DIR };
+const crmApi = { db, str, toInt, todayAbj, loadRepair, getSettings, REPAIR_ISSUES, repairSettings, pdf: pdfLib, DATA_DIR, pdfToken };
 crm.mount(admin, crmApi);
 stock.mount(admin, crmApi); // stock de pièces, caisse boutique, dépenses
 report.mount(admin, crmApi); // tableau de bord de la patronne
 cash.mount(admin, crmApi); // points de caisse (vendeuse → patronne)
+importExcel.mount(admin, crmApi); // migration du fichier Excel des ventes
 
 // Mon mot de passe (création à la première connexion, ou changement)
 admin.post('/password', (req, res) => {
@@ -1271,7 +1287,8 @@ admin.post('/repairs-delete', requireSuper, (req, res) => {
     deleted += db.prepare('DELETE FROM repairs WHERE id = ?').run(r.id).changes;
     db.prepare('DELETE FROM imei_checks WHERE repair_ref = ?').run(r.ref);
     for (const f of r.photo_paths) { try { fs.unlinkSync(f); } catch { /* déjà absente */ } }
-    if (r.signature && crmApi.signaturePath) { try { fs.unlinkSync(crmApi.signaturePath(r.signature)); } catch { /* */ } }
+    // Signature partagée par un dépôt groupé : supprimée seulement quand plus aucun téléphone ne l'utilise
+    if (r.signature && crmApi.signaturePath && !db.prepare('SELECT 1 FROM repairs WHERE signature = ?').get(r.signature)) { try { fs.unlinkSync(crmApi.signaturePath(r.signature)); } catch { /* */ } }
   }
   console.log(`🗑  ${deleted} réparation(s) supprimée(s) par ${req.admin.name}`);
   res.json({ ok: true, deleted });
@@ -1363,7 +1380,7 @@ admin.get('/repairs', (req, res) => {
   if (REPAIR_STATUSES.includes(req.query.status)) { where.push('status = @status'); params.status = req.query.status; }
   if (req.query.when === 'today') { where.push('appointment_date = @today'); params.today = todayAbj(); }
   if (req.query.when === 'upcoming') { where.push("appointment_date >= @today AND status NOT IN ('recuperee','annulee')"); params.today = todayAbj(); }
-  if (req.query.q) { where.push('(ref LIKE @q OR customer_name LIKE @q OR phone LIKE @q OR model LIKE @q OR brand LIKE @q OR imei LIKE @q OR depositor LIKE @q)'); params.q = `%${str(req.query.q, 80)}%`; }
+  if (req.query.q) { where.push('(ref LIKE @q OR customer_name LIKE @q OR phone LIKE @q OR model LIKE @q OR brand LIKE @q OR imei LIKE @q OR depositor LIKE @q OR deposit_ref LIKE @q)'); params.q = `%${str(req.query.q, 80)}%`; }
   if (req.admin.role === 'reparateur' && req.admin.agency) { where.push('(agency = @myagency OR assigned_to = @me)'); params.myagency = req.admin.agency; params.me = req.admin.id; }
   if (req.query.mine) { where.push('assigned_to = @me2'); params.me2 = req.admin.id; }
   if (['site', 'boutique', 'partenaire'].includes(req.query.source)) { where.push('source = @source'); params.source = req.query.source; }
@@ -1372,7 +1389,10 @@ admin.get('/repairs', (req, res) => {
   const order = req.query.when ? 'appointment_date ASC, appointment_time ASC' : 'id DESC';
   const rows = db.prepare(`SELECT * FROM repairs ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${order} LIMIT 500`).all(params);
   const names = Object.fromEntries(db.prepare('SELECT id, name FROM admin_users').all().map((u) => [u.id, u.name]));
-  res.json(rows.map((r) => { let issues = []; try { issues = JSON.parse(r.issues); } catch { /* */ } const { signature, imei_check, ...x } = r; return { ...x, has_signature: !!signature, issues, issue_labels: issues.map((k) => REPAIR_ISSUES[k] || k), assigned_name: names[r.assigned_to] || null }; }));
+  // Dépôts groupés : nombre de téléphones enregistrés ensemble
+  const deps = [...new Set(rows.map((r) => r.deposit_ref).filter(Boolean))];
+  const depCount = deps.length ? Object.fromEntries(db.prepare(`SELECT deposit_ref, COUNT(*) AS n FROM repairs WHERE deposit_ref IN (${deps.map(() => '?').join(',')}) GROUP BY deposit_ref`).all(...deps).map((x) => [x.deposit_ref, x.n])) : {};
+  res.json(rows.map((r) => { let issues = []; try { issues = JSON.parse(r.issues); } catch { /* */ } const { signature, imei_check, ...x } = r; return { ...x, deposit_count: depCount[r.deposit_ref] || 1, has_signature: !!signature, issues, issue_labels: issues.map((k) => REPAIR_ISSUES[k] || k), assigned_name: names[r.assigned_to] || null }; }));
 });
 // Liste des réparateurs (pour l'assignation)
 admin.get('/repairs-team', (req, res) => {
@@ -1399,7 +1419,8 @@ admin.get('/repairs/:ref', (req, res) => {
   const { photo_paths, ...out } = r;
   const partner = r.partner_id ? db.prepare('SELECT id, name FROM partners WHERE id = ?').get(r.partner_id) : null;
   const users = Object.fromEntries(db.prepare('SELECT id, name FROM admin_users').all().map((u) => [u.id, u.name]));
-  res.json({ ...out, partner, created_by_name: users[r.created_by] || null, out_by_name: users[r.out_by] || null, receipt_url: repairReceiptPath(r.ref), service_receipt_url: serviceReceiptPath(r.ref) });
+  const deposit = r.deposit_ref ? db.prepare('SELECT ref, brand, model, status FROM repairs WHERE deposit_ref = ? ORDER BY id').all(r.deposit_ref) : [];
+  res.json({ ...out, partner, deposit: deposit.length > 1 ? { ref: r.deposit_ref, items: deposit } : null, created_by_name: users[r.created_by] || null, out_by_name: users[r.out_by] || null, receipt_url: repairReceiptPath(r.ref), service_receipt_url: serviceReceiptPath(r.ref) });
 });
 admin.put('/repairs/:ref', async (req, res) => {
   const r = loadRepair(str(req.params.ref, 20));
@@ -1787,7 +1808,7 @@ app.get(ADMIN_PATH, (req, res) => {
   res.sendFile(path.join(adminDir, 'index.html'));
 });
 app.get(ADMIN_PATH + '/admin.js', (req, res) => { noStore(res); res.sendFile(path.join(adminDir, 'admin.js')); });
-for (const f of ['crm.js', 'crm-stock.js', 'crm-dashboard.js', 'crm-cash.js']) app.get([ADMIN_PATH + '/' + f, REPAIR_PATH + '/' + f, CRM_PATH + '/' + f], (req, res) => { noStore(res); res.sendFile(path.join(adminDir, f)); });
+for (const f of ['crm.js', 'crm-stock.js', 'crm-dashboard.js', 'crm-cash.js', 'crm-import.js']) app.get([ADMIN_PATH + '/' + f, REPAIR_PATH + '/' + f, CRM_PATH + '/' + f], (req, res) => { noStore(res); res.sendFile(path.join(adminDir, f)); });
 // Espace atelier (réparateurs) : même application, en mode « atelier »
 const atelierDir = path.join(__dirname, 'public', 'atelier');
 app.get(REPAIR_PATH, (req, res) => {

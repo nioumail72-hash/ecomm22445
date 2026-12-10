@@ -35,14 +35,14 @@
   let ME = null;
   let LINKS = {};
   // Pages du Super CRM (les autres restent dans le back-office)
-  const CRM_PAGES = ['dashboard', 'reparations', 'reparation', 'sav-depot', 'partenaires', 'partenaire', 'stock', 'caisse', 'points-caisse', 'depenses', 'mot-de-passe'];
+  const CRM_PAGES = ['dashboard', 'reparations', 'reparation', 'depot', 'sav-depot', 'partenaires', 'partenaire', 'stock', 'caisse', 'points-caisse', 'depenses', 'import-excel', 'mot-de-passe'];
   // Lien vers une page du back-office depuis le Super CRM (et inversement)
   const adminHref = (hash) => (MODE === 'crm' && !CRM_PAGES.includes(hash.replace('#', '').split('/')[0]) ? (LINKS.admin ? LINKS.admin + hash : null) : hash);
   const crmHref = (hash) => (MODE === 'crm' ? hash : (LINKS.crm || '/supercrm/') + hash);
   // Pages accessibles par rôle limité (les autres rôles voient tout)
   const ROLE_PAGES = {
-    reparateur: ['reparations', 'reparation', 'mot-de-passe', 'sav-depot', 'stock'],
-    vendeur: ['reparations', 'reparation', 'mot-de-passe', 'sav-depot', 'partenaires', 'partenaire', 'caisse', 'points-caisse', 'depenses', 'stock'],
+    reparateur: ['reparations', 'reparation', 'depot', 'mot-de-passe', 'sav-depot', 'stock'],
+    vendeur: ['reparations', 'reparation', 'depot', 'mot-de-passe', 'sav-depot', 'partenaires', 'partenaire', 'caisse', 'points-caisse', 'depenses', 'stock'],
   };
   async function boot() {
     const me = await api('/api/admin/me').catch(() => ({ authenticated: false }));
@@ -248,8 +248,21 @@
     }
     const r = routes[key] || routes.dashboard;
     $('#page-title').textContent = r[0];
+    // Bouton « retour au tableau de bord » sur toutes les pages (accueil = réparations pour l'atelier et la boutique)
+    const home = ME && ROLE_PAGES[ME.role] ? 'reparations' : 'dashboard';
+    let back = $('#back-home');
+    if (!back) {
+      back = document.createElement('a');
+      back.id = 'back-home';
+      back.className = 'h-9 pl-2 pr-3 rounded-full bg-ink-100 hover:bg-bolt text-ink text-sm font-bold flex items-center gap-1 transition whitespace-nowrap';
+      $('#page-title').before(back);
+    }
+    back.href = `#${home}`;
+    back.title = home === 'dashboard' ? 'Retour au tableau de bord' : 'Retour aux réparations';
+    back.innerHTML = `<span class="material-symbols-outlined text-lg">arrow_back</span><span class="hidden sm:inline">${home === 'dashboard' ? 'Tableau de bord' : 'Réparations'}</span>`;
+    back.classList.toggle('hidden', key === home || !routes[key]);
     document.querySelectorAll('[data-nav]').forEach((a) => {
-      const on = a.dataset.nav === key || (key === 'commande' && a.dataset.nav === 'commandes') || ((key === 'reparation' || key === 'modeles') && a.dataset.nav === 'reparations') || (key === 'partenaire' && a.dataset.nav === 'partenaires') || (key === 'produit' && arg !== 'new' && a.dataset.nav === 'produits');
+      const on = a.dataset.nav === key || (key === 'commande' && a.dataset.nav === 'commandes') || ((key === 'reparation' || key === 'modeles' || key === 'depot') && a.dataset.nav === 'reparations') || (key === 'partenaire' && a.dataset.nav === 'partenaires') || (key === 'produit' && arg !== 'new' && a.dataset.nav === 'produits');
       const isNewLink = a.dataset.nav === 'produit';
       const active = isNewLink ? key === 'produit' && arg === 'new' : on;
       a.classList.toggle('bg-ink-800', active); a.classList.toggle('text-white', active);
@@ -781,7 +794,7 @@
           <tr class="hover:bg-ink-50 cursor-pointer" data-ref="${esc(r.ref)}">
             ${selCell(r.ref)}
             <td class="px-4 py-3 font-extrabold whitespace-nowrap">${rdv(r.appointment_date, r.appointment_time)}${r.out_at ? `<div class="text-[11px] font-semibold text-ink-500">Rendu ${date(r.out_at)}</div>` : ''}</td>
-            <td class="px-4 py-3 font-bold whitespace-nowrap">${esc(r.ref)}<div class="mt-1">${pill(SRC[r.source] || SRC.site)}</div></td>
+            <td class="px-4 py-3 font-bold whitespace-nowrap">${esc(r.ref)}<div class="mt-1 flex items-center gap-1">${pill(SRC[r.source] || SRC.site)}${r.deposit_count > 1 ? `<a href="#depot/${esc(r.deposit_ref)}" data-stop class="text-[11px] font-extrabold rounded-full px-2 py-1 bg-bolt-100 text-bolt-700 hover:bg-bolt hover:text-ink" title="Dépôt groupé ${esc(r.deposit_ref)}">×${r.deposit_count}</a>` : ''}</div></td>
             <td class="px-4 py-3"><div class="font-semibold">${esc(r.brand)} ${esc(r.model)}</div>${r.photos && r.photos !== '[]' ? '<div class="text-[11px] text-cobalt font-bold flex items-center gap-1"><span class="material-symbols-outlined text-sm">photo_camera</span>Photos</div>' : ''}</td>
             <td class="px-4 py-3 text-xs text-ink-600 max-w-[240px]">${esc(r.issue_labels.map((x) => x.split(' (')[0]).join(', ') || (r.description || '').slice(0, 60))}</td>
             <td class="px-4 py-3"><div class="font-semibold">${esc(r.customer_name)}</div><div class="text-xs text-ink-500">${esc(r.source === 'partenaire' ? (r.depositor ? 'Déposé par ' + r.depositor : '') : r.phone)}</div></td>
@@ -791,7 +804,7 @@
     const setF = (q, search) => { const p = new URLSearchParams(q); if (search) p.set('q', search); sessionStorage.setItem('fab_admin_repairs_filter', p.toString()); viewRepairs(); };
     page.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => setF(b.dataset.f, f.get('q'))));
     $('#r-search').addEventListener('submit', (e) => { e.preventDefault(); setF(cur, e.target.q.value.trim()); });
-    page.querySelectorAll('[data-ref]').forEach((tr) => tr.addEventListener('click', () => (location.hash = `reparation/${tr.dataset.ref}`)));
+    page.querySelectorAll('[data-ref]').forEach((tr) => tr.addEventListener('click', (e) => { if (e.target.closest('[data-stop]')) return; location.hash = `reparation/${tr.dataset.ref}`; }));
     $('#imei-tool').addEventListener('click', () => imeiModal());
     bulkDelete('réparations', viewRepairs);
   }
@@ -983,6 +996,10 @@
     const msg = `Bonjour ${r.customer_name}, ici l'atelier ${s.store_name || "Frarence's All Biz"}. Votre réparation ${r.ref} (${r.brand} ${r.model}) : `;
     page.innerHTML = `
       <a href="#reparations" class="inline-flex items-center gap-1 text-sm font-bold text-ink-500 hover:text-cobalt mb-4"><span class="material-symbols-outlined text-lg">arrow_back</span>Retour aux réparations</a>
+      ${r.deposit ? `<a href="#depot/${esc(r.deposit.ref)}" class="mb-4 rounded-xl border-2 border-bolt bg-bolt-50 px-4 py-3 flex flex-wrap items-center gap-3 hover:shadow-card transition">
+        <span class="material-symbols-outlined text-bolt-700 text-3xl">inventory_2</span>
+        <span class="flex-1 min-w-[200px]"><b class="block">Dépôt groupé ${esc(r.deposit.ref)} · ${r.deposit.items.length} téléphones</b><span class="text-xs text-ink-600">${r.deposit.items.map((x) => `${esc(x.brand)} ${esc(x.model)}${x.ref === r.ref ? ' (celui-ci)' : ''}`).join(' · ')}</span></span>
+        <span class="text-sm font-extrabold flex items-center gap-1">Voir le dépôt<span class="material-symbols-outlined">chevron_right</span></span></a>` : ''}
       <div class="grid xl:grid-cols-[1fr_360px] gap-6 items-start">
         <div class="space-y-6">
           ${card(`<div class="p-5 md:p-6">

@@ -439,4 +439,75 @@ function buildStatementPdf(st, partner, rows, settings = {}) {
   });
 }
 
-module.exports = { buildOrderPdf, buildRepairPdf, buildServiceReceiptPdf, buildStatementPdf };
+// Dépôt groupé (plusieurs téléphones du même client ou partenaire) :
+// « bon de dépôt » à l'arrivée, « reçu de prestation » quand les téléphones sont rendus
+function buildDepositPdf(g, settings = {}, type = 'depot') {
+  return new Promise((resolve, reject) => {
+    const receipt = type === 'prestation';
+    const items = receipt ? g.items.filter((r) => r.status === 'recuperee') : g.items;
+    const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: `${receipt ? 'Reçu de prestation' : 'Bon de dépôt'} ${g.deposit_ref}` } });
+    const chunks = [];
+    doc.on('data', (c) => chunks.push(c)); doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject);
+    const L = 40, R = doc.page.width - 40;
+    header(doc, settings, receipt ? 'REÇU DE PRESTATION' : 'BON DE DÉPÔT', g.deposit_ref, `${items.length} téléphone(s) · ${receipt ? 'rendu(s)' : 'déposé(s) le ' + date(g.created_at)}`);
+    let y = 112;
+    const kv = (k, v, x, w) => { doc.fillColor(GREY).font('Helvetica-Bold').fontSize(7.5).text(clean(k), x, y, { characterSpacing: 0.6 }); doc.fillColor(INK).font('Helvetica-Bold').fontSize(11).text(clean(v || '—'), x, y + 10, { width: w }); };
+    if (g.partner) { kv('PARTENAIRE', g.partner.name, L, 250); kv('DÉPOSÉ PAR', g.depositor || '—', L + 270, 220); }
+    else { kv('CLIENT', g.customer_name, L, 250); kv('TÉLÉPHONE', g.phone || '—', L + 270, 220); }
+    y += 40;
+    // Tableau des téléphones
+    const cols = receipt
+      ? [['#', 18], ['APPAREIL / IMEI', 170], ['PANNE', 150], ['RÉSULTAT', 75], ['MONTANT', R - L - 413]]
+      : [['#', 18], ['APPAREIL / IMEI', 180], ['PANNE', 215], ['PRIX ANNONCÉ', R - L - 413]];
+    const head = () => {
+      doc.rect(L, y, R - L, 20).fill(INK);
+      let x = L;
+      cols.forEach(([t, w], i) => { doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(7.5).text(t, x + 5, y + 7, { width: w - 10, align: i === cols.length - 1 ? 'right' : 'left' }); x += w; });
+      y += 20;
+    };
+    head();
+    let total = 0;
+    items.forEach((r, i) => {
+      const panne = [...(r.issue_labels || []), r.description].filter(Boolean).join(' · ') || '—';
+      const amount = receipt ? r.total_amount || 0 : r.quote_amount || 0;
+      total += amount;
+      const cells = receipt
+        ? [String(i + 1), `${r.brand} ${r.model}${r.imei ? '\nIMEI ' + r.imei : ''}`, panne, r.outcome === 'non_repare' ? 'Non réparé' : 'Réparé', amount ? fmt(amount) : '—']
+        : [String(i + 1), `${r.brand} ${r.model}${r.imei ? '\nIMEI ' + r.imei : ''}`, panne, amount ? fmt(amount) : 'À définir'];
+      doc.font('Helvetica').fontSize(8.5);
+      const h = Math.max(...cells.map((c, j) => doc.heightOfString(clean(c), { width: cols[j][1] - 10 }))) + 12;
+      if (y + h > doc.page.height - 190) { doc.addPage(); y = 40; head(); }
+      if (i % 2) doc.rect(L, y, R - L, h).fill(LIGHT);
+      let x = L;
+      cells.forEach((c, j) => {
+        const last = j === cells.length - 1;
+        doc.fillColor(receipt && j === 3 ? (r.outcome === 'non_repare' ? '#B91C1C' : '#047857') : INK).font(j === 1 || last ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5)
+          .text(clean(c), x + 5, y + 6, { width: cols[j][1] - 10, align: last ? 'right' : 'left' });
+        x += cols[j][1];
+      });
+      y += h;
+    });
+    doc.moveTo(L, y).lineTo(R, y).lineWidth(0.6).stroke('#D4D4DC');
+    y += 10;
+    doc.roundedRect(R - 230, y, 230, 34, 6).fill(INK);
+    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(9).text(receipt ? 'TOTAL' : 'TOTAL ANNONCÉ', R - 220, y + 12);
+    doc.fillColor(BOLT).fontSize(13).text(fmt(total), R - 220, y + 10, { width: 210, align: 'right' });
+    if (receipt && g.payment_method) doc.fillColor(GREY).font('Helvetica').fontSize(8.5).text(clean(`Règlement : ${PAY[g.payment_method] || g.payment_method}`), L, y + 4);
+    y += 52;
+    if (y > doc.page.height - 170) { doc.addPage(); y = 40; }
+    if (receipt) {
+      doc.fillColor(GREY).font('Helvetica-Bold').fontSize(7.5).text(clean(`RÉCUPÉRÉ PAR : ${String(g.picked_by || g.customer_name || '').toUpperCase()}`), L, y, { characterSpacing: 0.6 });
+      doc.roundedRect(L, y + 12, 220, 70, 5).lineWidth(0.6).dash(3, { space: 3 }).stroke('#C4C4CC').undash();
+      if (g.signature_path) { try { doc.image(g.signature_path, L + 4, y + 15, { fit: [212, 64], align: 'center', valign: 'center' }); } catch { /* */ } }
+      doc.fillColor(GREY).font('Helvetica').fontSize(8).text('Garantie : conservez ce reçu. La garantie couvre la pièce remplacée, hors casse, oxydation ou ouverture par un tiers.', L + 240, y + 16, { width: R - L - 240, lineGap: 2 });
+    } else {
+      doc.fillColor(GREY).font('Helvetica').fontSize(8).text("Les prix annoncés sont indicatifs : le montant final dépend du diagnostic et des pièces. Les téléphones non récupérés dans les 60 jours après l'avis de fin de réparation restent sous la responsabilité du client. Présentez ce bon (ou sa référence) pour récupérer vos téléphones.", L, y, { width: R - L, lineGap: 2 });
+      y = doc.y + 16;
+      ['Signature du client', 'Pour FAB'].forEach((t, i) => { const x = L + i * ((R - L) / 2 + 10); doc.roundedRect(x, y, (R - L) / 2 - 10, 60, 5).lineWidth(0.6).stroke('#C4C4CC'); doc.fillColor(GREY).font('Helvetica-Bold').fontSize(7.5).text(t.toUpperCase(), x + 8, y + 6); });
+    }
+    footer(doc, settings);
+    doc.end();
+  });
+}
+
+module.exports = { buildOrderPdf, buildRepairPdf, buildServiceReceiptPdf, buildStatementPdf, buildDepositPdf };
