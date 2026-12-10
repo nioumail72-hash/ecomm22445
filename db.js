@@ -174,6 +174,58 @@ addColumn('repairs', 'photos', "TEXT NOT NULL DEFAULT '[]'"); // photos du tél�
 addColumn('repairs', 'imei', 'TEXT'); // IMEI du téléphone (facultatif, saisi par le client ou l'atelier)
 addColumn('repairs', 'imei_check', 'TEXT'); // résultat JSON de la vérification IMEI.info
 addColumn('repairs', 'imei_checked_at', 'TEXT');
+// ---------- CRM : SAV boutique / partenaires ----------
+addColumn('repairs', 'source', "TEXT NOT NULL DEFAULT 'site'"); // site (RDV en ligne) · boutique (client sur place) · partenaire
+addColumn('repairs', 'partner_id', 'INTEGER'); // entreprise partenaire
+addColumn('repairs', 'depositor', 'TEXT'); // partenaire : personne qui a déposé le téléphone
+addColumn('repairs', 'motherboard', 'INTEGER NOT NULL DEFAULT 0'); // panne touchant la carte mère (tarif partenaire)
+addColumn('repairs', 'part_amount', 'INTEGER'); // montant facturé pour la pièce
+addColumn('repairs', 'labor_amount', 'INTEGER'); // main d'œuvre
+addColumn('repairs', 'total_amount', 'INTEGER'); // total de la prestation (pièce + main d'œuvre)
+addColumn('repairs', 'outcome', 'TEXT'); // repare · non_repare
+addColumn('repairs', 'out_at', 'TEXT'); // date de sortie (téléphone rendu)
+addColumn('repairs', 'picked_by', 'TEXT'); // nom de la personne qui récupère
+addColumn('repairs', 'signature', 'TEXT'); // fichier PNG de la signature au retrait
+addColumn('repairs', 'payment_method', 'TEXT'); // especes · wave · orange · mtn · moov · compte (partenaire)
+addColumn('repairs', 'created_by', 'INTEGER'); // compte qui a enregistré le dépôt
+addColumn('repairs', 'out_by', 'INTEGER'); // compte qui a rendu le téléphone
+addColumn('repairs', 'statement_id', 'INTEGER'); // partenaire : relevé (point) dans lequel la réparation est facturée
+db.exec(`CREATE TABLE IF NOT EXISTS partners (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  contact_name TEXT,
+  phone TEXT,
+  note TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+db.exec(`CREATE TABLE IF NOT EXISTS partner_statements (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ref TEXT NOT NULL UNIQUE,
+  partner_id INTEGER NOT NULL REFERENCES partners(id),
+  period_start TEXT NOT NULL,
+  period_end TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  total INTEGER NOT NULL DEFAULT 0,
+  paid_at TEXT,
+  paid_method TEXT,
+  created_by INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+// Journal d'activité (affiché dans le tableau de bord à la place des notifications)
+db.exec(`CREATE TABLE IF NOT EXISTS activity (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL DEFAULT (datetime('now')),
+  user_id INTEGER,
+  user_name TEXT,
+  kind TEXT NOT NULL,
+  ref TEXT,
+  text TEXT NOT NULL,
+  amount INTEGER
+)`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_activity_at ON activity(at)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_repairs_out ON repairs(out_at)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_repairs_partner ON repairs(partner_id)');
 // Page Réparation : marques et modèles gérés depuis l'admin (photo par modèle)
 db.exec(`CREATE TABLE IF NOT EXISTS repair_brands (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -236,6 +288,11 @@ const DEFAULT_SETTINGS = {
   // Réparation : ateliers (une ligne « Nom | adresse »), jours (0 = dimanche … 6 = samedi), horaires, capacité par créneau
   repair_agencies: 'Abidjan – Treichville | Gare de Bassam, centre commercial Koubessi\nBouaké – Quartier Commerce | Quartier Commerce, Bouaké',
   // Vente flash (gérée depuis l'admin) : désactivée par défaut
+  sav_min_boutique: '10000', // prix minimum indicatif d'une réparation en boutique
+  sav_hint_boutique: 'Toutes les réparations commencent à 10 000 F ; le prix dépend du téléphone et de la pièce.',
+  sav_partner_mb_min: '7000', // partenaire : réparation carte mère à partir de…
+  sav_partner_other_min: '3500', // partenaire : hors carte mère, de…
+  sav_partner_other_max: '5000', // … à
   snow_mode: 'auto', // flocons de neige : auto (1er déc. → 6 janv.) / on / off
   flash_active: '0',
   flash_title: 'Vente flash de la semaine',

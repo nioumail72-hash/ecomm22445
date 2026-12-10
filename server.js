@@ -6,7 +6,9 @@ const express = require('express');
 const multer = require('multer');
 const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, migrateCatalogV2, migrateCatalogV3, migrateCatalogV4, migrateCatalogV5, migrateCatalogV6, DATA_DIR, seedRepairDevices, fixBrandName } = require('./db');
 const notify = require('./notify');
-const { buildOrderPdf, buildRepairPdf } = require('./pdf');
+const pdfLib = require('./pdf');
+const { buildOrderPdf, buildRepairPdf } = pdfLib;
+const crm = require('./crm');
 const imei = require('./imei');
 const seo = require('./seo');
 
@@ -205,7 +207,9 @@ function requireAdmin(req, res, next) {
   // Tant que le mot de passe n'est pas créé, seules la création du mot de passe et la déconnexion sont permises
   if (a.must_change_password && !['/password', '/logout', '/me'].includes(req.path)) return res.status(403).json({ error: 'Créez votre mot de passe pour continuer.', must_change_password: true });
   // Réparateur : uniquement l'onglet Réparations et son mot de passe
-  if (a.role === 'reparateur' && !(req.path.startsWith('/repairs') || req.path === '/password')) return res.status(403).json({ error: 'Accès réservé aux réparations.' });
+  if (a.role === 'reparateur' && !(req.path.startsWith('/repairs') || req.path.startsWith('/sav/') || req.path.startsWith('/parts') || req.path === '/password')) return res.status(403).json({ error: 'Accès réservé aux réparations.' });
+  // Vendeuse : SAV (dépôts, sorties, partenaires), caisse et dépenses
+  if (a.role === 'vendeur' && !(/^\/(repairs|sav\/|parts|pos|expenses)/.test(req.path) || req.path === '/password')) return res.status(403).json({ error: 'Accès réservé à la boutique (SAV et caisse).' });
   req.admin = a;
   next();
 }
@@ -244,10 +248,12 @@ function tooMany(key, max, windowMin) {
 const hit = (key) => { const r = attempts.get(key); if (r) r.n++; };
 const clearHits = (key) => attempts.delete(key);
 
-// Alerte WhatsApp à chaque connexion à l'admin
+// Connexion à l'admin : journal d'activité (tableau de bord) + Telegram du super admin.
+// Plus de WhatsApp ici : seul ce qui vient du site (commandes, RDV) part sur WhatsApp.
 function loginAlert(who, how, req) {
   const when = new Date().toLocaleString('fr-FR', { timeZone: 'Africa/Abidjan', dateStyle: 'short', timeStyle: 'short' });
-  notify.sendWhatsApp(`🔐 Connexion à l'admin : *${who}* (${how}) le ${when}.\nSi ce n'est pas vous, changez le mot de passe et désactivez l'accès.`)
+  try { db.prepare("INSERT INTO activity (user_name, kind, text) VALUES (?, 'login', ?)").run(who, `Connexion (${how})`); } catch { /* */ }
+  notify.sendTelegram(`🔐 Connexion à l'admin : *${who}* (${how}) le ${when}.\nSi ce n'est pas vous, changez le mot de passe et désactivez l'accès.`)
     .catch((e) => console.error('✗ Alerte connexion :', e.message));
 }
 
@@ -478,15 +484,22 @@ function loadRepair(ref) {
   return r;
 }
 const repairReceiptPath = (ref) => `/r/${encodeURIComponent(ref)}.pdf?k=${pdfToken(ref)}&type=recu`;
+const serviceReceiptPath = (ref) => `/r/${encodeURIComponent(ref)}.pdf?k=${pdfToken(ref)}&type=prestation`;
+// Reçu de prestation (après la réparation) : montants, résultat, signature de retrait
+function serviceReceipt(r) {
+  const partner = r.partner_id ? db.prepare('SELECT * FROM partners WHERE id = ?').get(r.partner_id) : null;
+  const tech = r.assigned_to ? db.prepare('SELECT name FROM admin_users WHERE id = ?').get(r.assigned_to) : null;
+  return pdfLib.buildServiceReceiptPdf({ ...r, partner, tech_name: tech ? tech.name : null, signature_path: crmApi.signaturePath ? crmApi.signaturePath(r.signature) : null }, getSettings());
+}
 async function sendRepairPdf(req, res, ref) {
   const k = String(req.query.k || '');
   const expected = pdfToken(ref);
   if (k.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(k), Buffer.from(expected))) return res.status(403).send('Lien invalide');
   const r = loadRepair(ref);
   if (!r) return res.status(404).send('Réservation introuvable');
-  const pdf = await buildRepairPdf(r, getSettings(), req.query.type === 'recu' ? 'recu' : 'bon');
+  const pdf = req.query.type === 'prestation' ? await serviceReceipt(r) : await buildRepairPdf(r, getSettings(), req.query.type === 'recu' ? 'recu' : 'bon');
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="Reparation-${ref}.pdf"`);
+  res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${req.query.type === 'prestation' ? 'Recu-prestation' : 'Reparation'}-${ref}.pdf"`);
   res.setHeader('Cache-Control', 'private, no-store');
   res.send(pdf);
 }
@@ -605,7 +618,9 @@ app.post('/api/repairs', (req, res, next) => {
 app.get('/api/repairs/:ref', (req, res) => {
   const r = loadRepair(str(req.params.ref, 20).toUpperCase());
   if (!r || digits(r.phone) !== digits(req.query.phone)) return res.status(404).json({ error: 'Réservation introuvable. Vérifiez la référence et le numéro.' });
-  const { admin_note, notified, imei_check, imei_checked_at, photos, photo_paths, ...pub } = r;
+  // Liste blanche : rien d'interne (notes, partenaire, signature, montants détaillés…)
+  const pub = Object.fromEntries(['ref', 'brand', 'model', 'issues', 'issue_labels', 'description', 'customer_name', 'phone', 'agency', 'agency_address',
+    'appointment_date', 'appointment_time', 'status', 'quote_amount', 'total_amount', 'outcome', 'imei', 'source', 'created_at', 'updated_at'].map((k) => [k, r[k]]));
   res.json({ ...pub, receipt_url: repairReceiptPath(r.ref) });
 });
 
@@ -834,6 +849,9 @@ app.post('/api/orders/:ref/deposit', (req, res) => {
 // ---------- API admin ----------
 const admin = express.Router();
 admin.use(requireAdmin);
+// CRM : SAV boutique, partenaires, journal d'activité
+const crmApi = { db, str, toInt, todayAbj, loadRepair, getSettings, REPAIR_ISSUES, repairSettings, pdf: pdfLib, DATA_DIR };
+crm.mount(admin, crmApi);
 
 // Mon mot de passe (création à la première connexion, ou changement)
 admin.post('/password', (req, res) => {
@@ -857,7 +875,7 @@ admin.get('/users', requireSuper, (req, res) => {
 admin.post('/users', requireSuper, (req, res) => {
   const name = str(req.body.name, 80);
   const phone = phoneKey(str(req.body.phone, 40));
-  const role = ['superadmin', 'reparateur'].includes(req.body.role) ? req.body.role : 'admin';
+  const role = ['superadmin', 'reparateur', 'vendeur'].includes(req.body.role) ? req.body.role : 'admin';
   const agency = role === 'reparateur' ? str(req.body.agency, 120) : '';
   if (!name) return res.status(400).json({ error: 'Nom requis.' });
   if (phone.length < 10) return res.status(400).json({ error: 'Numéro WhatsApp invalide (ex. 07 88 00 86 00 ou +225…).' });
@@ -869,7 +887,7 @@ admin.put('/users/:id', requireSuper, (req, res) => {
   const u = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(toInt(req.params.id));
   if (!u) return res.status(404).json({ error: 'Utilisateur introuvable.' });
   const name = req.body.name !== undefined ? str(req.body.name, 80) || u.name : u.name;
-  const role = ['superadmin', 'admin', 'reparateur'].includes(req.body.role) ? req.body.role : u.role;
+  const role = ['superadmin', 'admin', 'reparateur', 'vendeur'].includes(req.body.role) ? req.body.role : u.role;
   const active = req.body.active === undefined ? u.active : (req.body.active ? 1 : 0);
   const agency = req.body.agency !== undefined ? str(req.body.agency, 120) || null : u.agency;
   const notifyOn = req.body.notify === undefined ? u.notify : (req.body.notify ? 1 : 0);
@@ -891,7 +909,9 @@ admin.delete('/users/:id', requireSuper, (req, res) => {
 function inviteText(u, link, tempPwd) {
   const intro = u.role === 'reparateur'
     ? `👋 Bonjour ${u.name}, votre accès *réparateur* à *${getSettings().store_name}* est prêt. Vous recevrez sur WhatsApp les nouvelles demandes de réparation${u.agency ? ` (${u.agency})` : ''} avec leur fiche PDF.`
-    : `👋 Bonjour ${u.name}, votre accès à l'administration de *${getSettings().store_name}* est prêt.`;
+    : u.role === 'vendeur'
+      ? `👋 Bonjour ${u.name}, votre accès *boutique* (SAV, partenaires, caisse) à *${getSettings().store_name}* est prêt.`
+      : `👋 Bonjour ${u.name}, votre accès à l'administration de *${getSettings().store_name}* est prêt.`;
   const steps = tempPwd
     ? `1. Ouvrez : ${link}\n2. Numéro : ${u.phone.startsWith('225') ? u.phone.slice(3) : '+' + u.phone}\n3. Mot de passe provisoire : *${tempPwd}*\n4. Créez ensuite votre propre mot de passe.`
     : `1. Ouvrez : ${link}\n2. Cliquez sur « Première connexion », saisissez ce numéro\n3. Entrez le code reçu ici sur WhatsApp, puis créez votre mot de passe.`;
@@ -1239,6 +1259,7 @@ admin.post('/repairs-delete', requireSuper, (req, res) => {
     deleted += db.prepare('DELETE FROM repairs WHERE id = ?').run(r.id).changes;
     db.prepare('DELETE FROM imei_checks WHERE repair_ref = ?').run(r.ref);
     for (const f of r.photo_paths) { try { fs.unlinkSync(f); } catch { /* déjà absente */ } }
+    if (r.signature && crmApi.signaturePath) { try { fs.unlinkSync(crmApi.signaturePath(r.signature)); } catch { /* */ } }
   }
   console.log(`🗑  ${deleted} réparation(s) supprimée(s) par ${req.admin.name}`);
   res.json({ ok: true, deleted });
@@ -1330,13 +1351,16 @@ admin.get('/repairs', (req, res) => {
   if (REPAIR_STATUSES.includes(req.query.status)) { where.push('status = @status'); params.status = req.query.status; }
   if (req.query.when === 'today') { where.push('appointment_date = @today'); params.today = todayAbj(); }
   if (req.query.when === 'upcoming') { where.push("appointment_date >= @today AND status NOT IN ('recuperee','annulee')"); params.today = todayAbj(); }
-  if (req.query.q) { where.push('(ref LIKE @q OR customer_name LIKE @q OR phone LIKE @q OR model LIKE @q OR brand LIKE @q)'); params.q = `%${str(req.query.q, 80)}%`; }
+  if (req.query.q) { where.push('(ref LIKE @q OR customer_name LIKE @q OR phone LIKE @q OR model LIKE @q OR brand LIKE @q OR imei LIKE @q OR depositor LIKE @q)'); params.q = `%${str(req.query.q, 80)}%`; }
   if (req.admin.role === 'reparateur' && req.admin.agency) { where.push('(agency = @myagency OR assigned_to = @me)'); params.myagency = req.admin.agency; params.me = req.admin.id; }
   if (req.query.mine) { where.push('assigned_to = @me2'); params.me2 = req.admin.id; }
+  if (['site', 'boutique', 'partenaire'].includes(req.query.source)) { where.push('source = @source'); params.source = req.query.source; }
+  if (req.query.open) where.push("status NOT IN ('recuperee','annulee')");
+  if (req.query.partner) { where.push('partner_id = @partner'); params.partner = toInt(req.query.partner); }
   const order = req.query.when ? 'appointment_date ASC, appointment_time ASC' : 'id DESC';
   const rows = db.prepare(`SELECT * FROM repairs ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${order} LIMIT 500`).all(params);
   const names = Object.fromEntries(db.prepare('SELECT id, name FROM admin_users').all().map((u) => [u.id, u.name]));
-  res.json(rows.map((r) => { let issues = []; try { issues = JSON.parse(r.issues); } catch { /* */ } return { ...r, issues, issue_labels: issues.map((k) => REPAIR_ISSUES[k] || k), assigned_name: names[r.assigned_to] || null }; }));
+  res.json(rows.map((r) => { let issues = []; try { issues = JSON.parse(r.issues); } catch { /* */ } const { signature, imei_check, ...x } = r; return { ...x, has_signature: !!signature, issues, issue_labels: issues.map((k) => REPAIR_ISSUES[k] || k), assigned_name: names[r.assigned_to] || null }; }));
 });
 // Liste des réparateurs (pour l'assignation)
 admin.get('/repairs-team', (req, res) => {
@@ -1346,7 +1370,7 @@ const canSeeRepair = (req, r) => req.admin.role !== 'reparateur' || !req.admin.a
 admin.get('/repairs/:ref/pdf', async (req, res) => {
   const r = loadRepair(str(req.params.ref, 20));
   if (!r) return res.status(404).json({ error: 'Réservation introuvable' });
-  const pdf = await buildRepairPdf(r, getSettings(), 'bon');
+  const pdf = req.query.type === 'prestation' ? await serviceReceipt(r) : await buildRepairPdf(r, getSettings(), 'bon');
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="Reparation-${r.ref}.pdf"`);
   res.send(pdf);
@@ -1361,7 +1385,9 @@ admin.get('/repairs/:ref', (req, res) => {
   const r = loadRepair(str(req.params.ref, 20));
   if (!r || !canSeeRepair(req, r)) return res.status(404).json({ error: 'Réservation introuvable' });
   const { photo_paths, ...out } = r;
-  res.json({ ...out, receipt_url: repairReceiptPath(r.ref) });
+  const partner = r.partner_id ? db.prepare('SELECT id, name FROM partners WHERE id = ?').get(r.partner_id) : null;
+  const users = Object.fromEntries(db.prepare('SELECT id, name FROM admin_users').all().map((u) => [u.id, u.name]));
+  res.json({ ...out, partner, created_by_name: users[r.created_by] || null, out_by_name: users[r.out_by] || null, receipt_url: repairReceiptPath(r.ref), service_receipt_url: serviceReceiptPath(r.ref) });
 });
 admin.put('/repairs/:ref', async (req, res) => {
   const r = loadRepair(str(req.params.ref, 20));
@@ -1383,10 +1409,19 @@ admin.put('/repairs/:ref', async (req, res) => {
     if (want !== null && !db.prepare("SELECT 1 FROM admin_users WHERE id = ? AND role = 'reparateur' AND active = 1").get(want)) return res.status(400).json({ error: 'Réparateur inconnu.' });
     assigned = want;
   }
-  db.prepare(`UPDATE repairs SET status = ?, quote_amount = ?, admin_note = ?, appointment_date = ?, appointment_time = ?, assigned_to = ?, updated_at = datetime('now') WHERE id = ?`)
-    .run(status, quote, note, date, time, assigned, r.id);
+  // Montants de la prestation (pièce + main d'œuvre) et résultat
+  const amt = (k) => (b[k] === undefined ? r[k] : b[k] === '' || b[k] === null ? null : Math.max(0, toInt(b[k], 0)));
+  const part = amt('part_amount'), labor = amt('labor_amount');
+  const total = part !== null || labor !== null ? (part || 0) + (labor || 0) : amt('total_amount');
+  const outcome = ['repare', 'non_repare'].includes(b.outcome) ? b.outcome : b.outcome === '' ? null : r.outcome;
+  const mb = b.motherboard === undefined ? r.motherboard : (b.motherboard && b.motherboard !== '0' ? 1 : 0);
+  if (r.statement_id && total !== r.total_amount) return res.status(400).json({ error: 'Montant verrouillé : cette réparation est déjà dans un point partenaire.' });
+  db.prepare(`UPDATE repairs SET status = ?, quote_amount = ?, admin_note = ?, appointment_date = ?, appointment_time = ?, assigned_to = ?,
+    part_amount = ?, labor_amount = ?, total_amount = ?, outcome = ?, motherboard = ?, updated_at = datetime('now') WHERE id = ?`)
+    .run(status, quote, note, date, time, assigned, part, labor, total, outcome, mb, r.id);
+  if (status !== r.status && crmApi.logActivity) crmApi.logActivity(req, 'repair_status', r.ref, `${r.brand} ${r.model} — ${r.customer_name} : statut « ${status} »`);
   let alerted = null;
-  if (assigned && assigned !== r.assigned_to && assigned !== req.admin.id) {
+  if (assigned && assigned !== r.assigned_to && assigned !== req.admin.id && (r.source || 'site') === 'site') {
     const tech = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(assigned);
     try { alerted = await repairerAlert(tech, loadRepair(r.ref), baseUrlOf(req)); } catch (e) { alerted = { failed: [{ error: e.message }] }; }
   }
@@ -1574,7 +1609,7 @@ admin.get('/settings', (req, res) => {
 admin.put('/settings', (req, res) => {
   const allowed = ['store_name', 'announcement', 'phone', 'whatsapp', 'email', 'address', 'deposit_threshold', 'deposit_percent',
     'wave_number', 'wave_link', 'wave_name', 'fee_abidjan', 'fee_interieur', 'fee_retrait', 'pickup_address', 'banner_image', 'enable_retrait', 'enable_interieur', 'installment_percent',
-    'repair_agencies', 'repair_days', 'repair_open', 'repair_close', 'repair_slot_minutes', 'repair_slot_capacity', 'repair_days_ahead', 'imei_services', 'imei_daily_limit', 'snow_mode'];
+    'repair_agencies', 'repair_days', 'repair_open', 'repair_close', 'repair_slot_minutes', 'repair_slot_capacity', 'repair_days_ahead', 'imei_services', 'imei_daily_limit', 'snow_mode', 'sav_min_boutique', 'sav_hint_boutique', 'sav_partner_mb_min', 'sav_partner_other_min', 'sav_partner_other_max'];
   const up = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
   db.transaction(() => {
     for (const k of allowed) if (req.body[k] !== undefined) up.run(k, str(req.body[k], ['repair_agencies', 'imei_services'].includes(k) ? 2000 : 500));
@@ -1740,6 +1775,7 @@ app.get(ADMIN_PATH, (req, res) => {
   res.sendFile(path.join(adminDir, 'index.html'));
 });
 app.get(ADMIN_PATH + '/admin.js', (req, res) => { noStore(res); res.sendFile(path.join(adminDir, 'admin.js')); });
+app.get([ADMIN_PATH + '/crm.js', REPAIR_PATH + '/crm.js'], (req, res) => { noStore(res); res.sendFile(path.join(adminDir, 'crm.js')); });
 // Espace atelier (réparateurs) : même application, en mode « atelier »
 const atelierDir = path.join(__dirname, 'public', 'atelier');
 app.get(REPAIR_PATH, (req, res) => {

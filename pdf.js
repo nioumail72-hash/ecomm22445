@@ -290,4 +290,153 @@ function buildRepairPdf(r, settings = {}, variant = 'recu') {
   });
 }
 
-module.exports = { buildOrderPdf, buildRepairPdf };
+const PAY = { especes: 'Espèces', wave: 'Wave', orange: 'Orange Money', mtn: 'MTN MoMo', moov: 'Moov Money', compte: 'Sur le compte du partenaire' };
+const dayFr = (d) => (d ? new Date(String(d).slice(0, 10) + 'T00:00:00Z').toLocaleDateString('fr-FR', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
+
+// En-tête noir commun (logo + titre à droite)
+function header(doc, settings, title, refv, sub) {
+  const W = doc.page.width, L = 40, R = W - 40;
+  doc.rect(0, 0, W, 96).fill(INK);
+  doc.roundedRect(L, 18, 70, 60, 6).fill('#FFFFFF');
+  drawLogo(doc, L + 9, 24, 48);
+  doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(15).text("FRARENCE'S ALL BIZ", L + 84, 26);
+  doc.fillColor(BOLT).font('Helvetica-Bold').fontSize(8).text('ATELIER RÉPARATION SMARTPHONES', L + 84, 45, { characterSpacing: 1 });
+  doc.fillColor('#C4C4CC').font('Helvetica').fontSize(8).text(clean(settings.phone || ''), L + 84, 60, { width: 260 });
+  doc.fillColor('#FFFFFF').font('Helvetica').fontSize(9).text(clean(title), R - 220, 26, { width: 220, align: 'right' });
+  doc.fillColor(BOLT).font('Helvetica-Bold').fontSize(18).text(clean(refv), R - 220, 40, { width: 220, align: 'right' });
+  if (sub) doc.fillColor('#C4C4CC').font('Helvetica').fontSize(8).text(clean(sub), R - 220, 64, { width: 220, align: 'right' });
+}
+function footer(doc, settings) {
+  doc.page.margins.bottom = 0;
+  doc.fillColor(GREY).font('Helvetica').fontSize(7.5).text(
+    clean(`${settings.store_name || "Frarence's All Biz"}  •  ${settings.address || 'Abidjan'}  •  ${settings.phone || ''}`),
+    40, doc.page.height - 50, { width: doc.page.width - 80, align: 'center', lineBreak: false });
+}
+
+// Reçu de prestation : remis au client (ou au partenaire) quand le téléphone est rendu
+function buildServiceReceiptPdf(r, settings = {}) {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A5', margin: 30, info: { Title: `Reçu de prestation ${r.ref}` } });
+    const chunks = [];
+    doc.on('data', (c) => chunks.push(c)); doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject);
+    const W = doc.page.width, L = 30, R = W - 30;
+    // En-tête compact (A5)
+    doc.rect(0, 0, W, 78).fill(INK);
+    doc.roundedRect(L, 14, 56, 50, 5).fill('#FFFFFF');
+    drawLogo(doc, L + 8, 19, 40);
+    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(12).text("FRARENCE'S ALL BIZ", L + 66, 20);
+    doc.fillColor(BOLT).font('Helvetica-Bold').fontSize(7).text('ATELIER RÉPARATION', L + 66, 36, { characterSpacing: 1 });
+    doc.fillColor('#C4C4CC').font('Helvetica').fontSize(7).text(clean(settings.phone || ''), L + 66, 48, { width: 150 });
+    doc.fillColor('#FFFFFF').font('Helvetica').fontSize(8).text('REÇU DE PRESTATION', R - 150, 20, { width: 150, align: 'right' });
+    doc.fillColor(BOLT).font('Helvetica-Bold').fontSize(15).text(r.ref, R - 150, 32, { width: 150, align: 'right' });
+    doc.fillColor('#C4C4CC').font('Helvetica').fontSize(7).text(clean(`Rendu le ${r.out_at ? date(r.out_at) : '—'}`), R - 150, 52, { width: 150, align: 'right' });
+
+    let y = 94;
+    const done = r.outcome !== 'non_repare';
+    doc.roundedRect(L, y, R - L, 30, 5).fill(done ? '#DCFCE7' : '#FEE2E2');
+    doc.fillColor(done ? '#047857' : '#B91C1C').font('Helvetica-Bold').fontSize(11).text(done ? 'RÉPARÉ' : 'NON RÉPARÉ — téléphone rendu', L + 12, y + 10);
+    y += 42;
+    const row = (k, v, bold) => {
+      doc.fillColor(GREY).font('Helvetica').fontSize(8.5).text(clean(k), L, y, { width: 110 });
+      doc.fillColor(INK).font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9.5).text(clean(v || '—'), L + 112, y, { width: R - L - 112 });
+      y = Math.max(doc.y, y + 12) + 5;
+    };
+    if (r.partner) { row('Partenaire', r.partner.name, true); if (r.depositor) row('Déposé par', r.depositor); }
+    else { row('Client', r.customer_name, true); if (r.phone) row('Téléphone', r.phone); }
+    row('Appareil', `${r.brand} ${r.model}`, true);
+    if (r.imei) row('IMEI', r.imei);
+    row('Panne', [...(r.issue_labels || []), r.description].filter(Boolean).join(' · '));
+    row('Déposé le', date(r.created_at));
+    if (r.tech_name) row('Technicien', r.tech_name);
+    y += 6;
+    // Montants
+    const lines = [];
+    if (r.part_amount) lines.push(['Pièce', r.part_amount]);
+    if (r.labor_amount) lines.push(["Main d'œuvre", r.labor_amount]);
+    const boxH = 26 + lines.length * 16 + 30;
+    doc.roundedRect(L, y, R - L, boxH, 6).fill(LIGHT);
+    let yy = y + 12;
+    doc.fillColor(GREY).font('Helvetica-Bold').fontSize(7.5).text('MONTANT DE LA PRESTATION', L + 12, yy, { characterSpacing: 0.8 }); yy += 16;
+    lines.forEach(([k, v]) => { doc.fillColor(INK).font('Helvetica').fontSize(9.5).text(clean(k), L + 12, yy); doc.text(fmt(v), L + 12, yy, { width: R - L - 24, align: 'right' }); yy += 16; });
+    doc.moveTo(L + 12, yy + 2).lineTo(R - 12, yy + 2).lineWidth(0.6).stroke('#D4D4DC');
+    doc.fillColor(INK).font('Helvetica-Bold').fontSize(12).text('TOTAL', L + 12, yy + 9); doc.fillColor(COBALT).text(fmt(r.total_amount || 0), L + 12, yy + 9, { width: R - L - 24, align: 'right' });
+    y += boxH + 8;
+    if (r.payment_method) { doc.fillColor(GREY).font('Helvetica').fontSize(8.5).text(clean(`Règlement : ${PAY[r.payment_method] || r.payment_method}`), L, y); y = doc.y + 8; }
+    // Signature de retrait
+    doc.fillColor(GREY).font('Helvetica-Bold').fontSize(7.5).text(clean(`RÉCUPÉRÉ PAR : ${String(r.picked_by || r.customer_name).toUpperCase()}`), L, y, { characterSpacing: 0.6 });
+    y += 12;
+    doc.roundedRect(L, y, 170, 62, 5).lineWidth(0.6).dash(3, { space: 3 }).stroke('#C4C4CC').undash();
+    if (r.signature_path) { try { doc.image(r.signature_path, L + 4, y + 3, { fit: [162, 56], align: 'center', valign: 'center' }); } catch { /* */ } }
+    doc.fillColor(GREY).font('Helvetica').fontSize(7).text(done ? 'Garantie : conservez ce reçu. La garantie couvre la pièce remplacée, hors casse, oxydation ou ouverture par un tiers.' : 'Merci de votre confiance.', L + 184, y + 6, { width: R - L - 184, lineGap: 1.5 });
+    doc.page.margins.bottom = 0;
+    doc.fillColor(GREY).font('Helvetica').fontSize(6.5).text(clean(`${settings.store_name || "Frarence's All Biz"} • ${settings.address || 'Abidjan'}`), L, doc.page.height - 34, { width: R - L, align: 'center', lineBreak: false });
+    doc.end();
+  });
+}
+
+// Point partenaire : même présentation que la fiche papier (dépôt, déposant, modèle, IMEI, problème, statut, sortie, récupéré par, montant)
+function buildStatementPdf(st, partner, rows, settings = {}) {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 30, info: { Title: `Point ${partner.name} ${st.period_start} - ${st.period_end}` } });
+    const chunks = [];
+    doc.on('data', (c) => chunks.push(c)); doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject);
+    const L = 30, R = doc.page.width - 30;
+    header(doc, settings, st.preview ? 'FICHE PARTENAIRE (APERÇU)' : 'POINT PARTENAIRE', st.preview ? partner.name.slice(0, 22) : st.ref, `Période du ${dayFr(st.period_start)} au ${dayFr(st.period_end)}`);
+    let y = 110;
+    doc.fillColor(GREY).font('Helvetica-Bold').fontSize(8).text('PARTENAIRE', L, y, { characterSpacing: 0.8 });
+    doc.fillColor(INK).font('Helvetica-Bold').fontSize(15).text(clean(partner.name), L, y + 11);
+    doc.fillColor(GREY).font('Helvetica').fontSize(9).text(clean([partner.contact_name, partner.phone].filter(Boolean).join(' · ')), L, y + 30);
+    const repaired = rows.filter((r) => r.status === 'recuperee');
+    const tiles = [['TÉLÉPHONES', String(rows.length)], ['RENDUS', String(repaired.length)], ['MONTANT', fmt(st.total)]];
+    tiles.forEach(([k, v], i) => {
+      const w = 130, x = R - (3 - i) * (w + 8) + 8;
+      doc.roundedRect(x, y, w, 44, 6).fill(i === 2 ? BOLT : LIGHT);
+      doc.fillColor(i === 2 ? INK : GREY).font('Helvetica-Bold').fontSize(7.5).text(k, x + 10, y + 8, { characterSpacing: 0.8 });
+      doc.fillColor(INK).font('Helvetica-Bold').fontSize(14).text(clean(v), x + 10, y + 21, { width: w - 20 });
+    });
+    y += 62;
+    const cols = [['DÉPÔT', 52], ['DÉPOSANT', 82], ['MODÈLE', 110], ['IMEI', 92], ['PROBLÈME', 150], ['STATUT', 70], ['SORTIE', 52], ['RÉCUPÉRÉ PAR', 106], ['MONTANT', 68]];
+    const drawHead = () => {
+      doc.rect(L, y, R - L, 20).fill(INK);
+      let x = L;
+      cols.forEach(([t, w]) => { doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(7.5).text(t, x + 4, y + 7, { width: w - 8, align: t === 'MONTANT' ? 'right' : 'left' }); x += w; });
+      y += 20;
+    };
+    drawHead();
+    const ST = { recuperee: 'Rendu', annulee: 'Annulé', prete: 'Prêt', en_reparation: 'En réparation', en_diagnostic: 'En diagnostic' };
+    rows.forEach((r, i) => {
+      const cells = [dayFr(r.created_at), r.depositor || '', `${r.brand} ${r.model}`, r.imei || '', [...(r.issue_labels || []), r.description].filter(Boolean).join(' · '),
+        r.status === 'recuperee' ? (r.outcome === 'non_repare' ? 'Rendu non réparé' : 'OK réparé') : (ST[r.status] || 'À l’atelier'),
+        r.out_at ? dayFr(r.out_at) : '', r.picked_by || '', r.status === 'recuperee' ? fmt(r.total_amount || 0) : ''];
+      doc.font('Helvetica').fontSize(8);
+      const h = Math.max(22, ...cells.map((c, k) => doc.heightOfString(clean(c), { width: cols[k][1] - 8 }) + 10));
+      if (y + h > doc.page.height - 70) { doc.addPage(); y = 40; drawHead(); }
+      if (i % 2) doc.rect(L, y, R - L, h).fill('#F8F8FA');
+      let x = L;
+      cells.forEach((c, k) => {
+        const isAmt = k === 8;
+        doc.fillColor(k === 5 && /OK/.test(c) ? '#047857' : INK).font(isAmt || k === 2 ? 'Helvetica-Bold' : 'Helvetica').fontSize(8).text(clean(c), x + 4, y + 5, { width: cols[k][1] - 8, align: isAmt ? 'right' : 'left' });
+        x += cols[k][1];
+      });
+      doc.moveTo(L, y + h).lineTo(R, y + h).lineWidth(0.4).stroke('#E4E4E9');
+      y += h;
+    });
+    if (!rows.length) { doc.fillColor(GREY).font('Helvetica').fontSize(10).text('Aucun téléphone sur cette période.', L, y + 12); y += 30; }
+    if (y > doc.page.height - 120) { doc.addPage(); y = 40; }
+    y += 10;
+    doc.roundedRect(R - 240, y, 240, 34, 6).fill(INK);
+    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(10).text('TOTAL À RÉGLER', R - 228, y + 12);
+    doc.fillColor(BOLT).fontSize(13).text(fmt(st.total), R - 228, y + 10, { width: 216, align: 'right' });
+    if (st.paid_at) doc.fillColor('#047857').font('Helvetica-Bold').fontSize(10).text(clean(`PAYÉ le ${dayFr(st.paid_at)} (${PAY[st.paid_method] || st.paid_method || ''})`), L, y + 12);
+    y += 54;
+    ['Pour FAB (cachet et signature)', `Pour ${partner.name}`].forEach((t, i) => {
+      const w = 220, x = i ? R - w : L;
+      doc.roundedRect(x, y, w, 56, 6).lineWidth(0.7).dash(3, { space: 3 }).stroke('#C4C4CC').undash();
+      doc.fillColor(GREY).font('Helvetica').fontSize(8).text(clean(t), x + 10, y + 8);
+    });
+    footer(doc, settings);
+    doc.end();
+  });
+}
+
+module.exports = { buildOrderPdf, buildRepairPdf, buildServiceReceiptPdf, buildStatementPdf };

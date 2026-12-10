@@ -1,0 +1,293 @@
+/* CRM FAB : SAV boutique (client sur place), partenaires (dépôts, sorties signées, points de période)
+   et journal d'activité. Monté sur le routeur /api/admin (authentification déjà faite). */
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const PAYMENTS = { especes: 'Espèces', wave: 'Wave', orange: 'Orange Money', mtn: 'MTN MoMo', moov: 'Moov Money', compte: 'Sur le compte du partenaire' };
+const SOURCES = { site: 'RDV en ligne', boutique: 'Client en boutique', partenaire: 'Partenaire' };
+
+// Lundi de la semaine d'une date AAAA-MM-JJ
+function weekStart(d) {
+  const x = new Date(`${d}T00:00:00Z`);
+  x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7));
+  return x.toISOString().slice(0, 10);
+}
+const addDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+
+function mount(admin, d) {
+  const { db, str, toInt, todayAbj, loadRepair, getSettings, REPAIR_ISSUES, repairSettings, pdf, DATA_DIR } = d;
+  const SIG_DIR = path.join(DATA_DIR, 'signatures');
+  fs.mkdirSync(SIG_DIR, { recursive: true });
+
+  const isManager = (req) => ['superadmin', 'admin'].includes(req.admin.role);
+  const nowHHMM = () => new Date().toISOString().slice(11, 16);
+  const money = (v) => (v === '' || v === null || v === undefined ? null : Math.max(0, toInt(v, 0)));
+  const ref = (prefix) => {
+    const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let r;
+    do { r = prefix + '-' + Array.from({ length: 6 }, () => abc[crypto.randomInt(abc.length)]).join(''); }
+    while (db.prepare('SELECT 1 FROM repairs WHERE ref = ? UNION SELECT 1 FROM partner_statements WHERE ref = ?').get(r, r));
+    return r;
+  };
+  const log = (req, kind, refv, text, amount = null) => {
+    try { db.prepare('INSERT INTO activity (user_id, user_name, kind, ref, text, amount) VALUES (?,?,?,?,?,?)').run(req.admin.id || null, req.admin.name || 'Super admin', kind, refv || null, text, amount); } catch (e) { console.error('✗ journal :', e.message); }
+  };
+  d.logActivity = log;
+  const splitDevice = (txt) => {
+    const t = str(txt, 80).trim().replace(/\s+/g, ' ');
+    const brands = db.prepare('SELECT name FROM repair_brands').all().map((b) => b.name);
+    const hit = brands.find((b) => t.toLowerCase().startsWith(b.toLowerCase() + ' '));
+    if (hit) return [hit, t.slice(hit.length).trim()];
+    const i = t.indexOf(' ');
+    return i > 0 ? [t.slice(0, i), t.slice(i + 1)] : [t, ''];
+  };
+  const hints = () => {
+    const s = getSettings();
+    return {
+      boutique_min: toInt(s.sav_min_boutique, 10000),
+      boutique_hint: s.sav_hint_boutique || '',
+      mb_min: toInt(s.sav_partner_mb_min, 7000),
+      other_min: toInt(s.sav_partner_other_min, 3500),
+      other_max: toInt(s.sav_partner_other_max, 5000),
+    };
+  };
+
+  // ---------- Configuration pour les formulaires ----------
+  admin.get('/sav/config', (req, res) => {
+    const brands = db.prepare('SELECT b.name, GROUP_CONCAT(m.model, \'|\') AS models FROM repair_brands b LEFT JOIN repair_devices m ON m.brand_id = b.id AND m.active = 1 WHERE b.active = 1 GROUP BY b.id ORDER BY b.sort').all();
+    res.json({
+      issues: REPAIR_ISSUES,
+      agencies: repairSettings().agencies,
+      hints: hints(),
+      payments: PAYMENTS,
+      sources: SOURCES,
+      partners: db.prepare('SELECT id, name, contact_name, phone FROM partners WHERE active = 1 ORDER BY name').all(),
+      devices: brands.flatMap((b) => (b.models ? b.models.split('|').map((m) => `${b.name} ${m}`) : [b.name])),
+      team: db.prepare("SELECT id, name, agency FROM admin_users WHERE role = 'reparateur' AND active = 1 ORDER BY name").all(),
+      today: todayAbj(),
+    });
+  });
+
+  // ---------- Dépôt : client en boutique (1 téléphone) ou partenaire (plusieurs) ----------
+  admin.post('/sav/repairs', (req, res) => {
+    const b = req.body || {};
+    const source = b.source === 'partenaire' ? 'partenaire' : 'boutique';
+    const ag = repairSettings().agencies;
+    const agency = ag.some((a) => a.name === b.agency) ? b.agency : (req.admin.agency && ag.some((a) => a.name === req.admin.agency) ? req.admin.agency : (ag[0] ? ag[0].name : 'Boutique'));
+    let partner = null, name, phone;
+    if (source === 'partenaire') {
+      partner = db.prepare('SELECT * FROM partners WHERE id = ? AND active = 1').get(toInt(b.partner_id));
+      if (!partner) return res.status(400).json({ error: 'Choisissez le partenaire.' });
+      name = partner.name; phone = partner.phone || '';
+    } else {
+      name = str(b.customer_name, 80).trim();
+      phone = str(b.phone, 30).trim();
+      if (!name) return res.status(400).json({ error: 'Nom du client obligatoire.' });
+      if (phone && phone.replace(/\D/g, '').length < 8) return res.status(400).json({ error: 'Numéro du client invalide.' });
+    }
+    const items = (Array.isArray(b.items) ? b.items : []).slice(0, source === 'partenaire' ? 40 : 1);
+    if (!items.length) return res.status(400).json({ error: 'Ajoutez au moins un téléphone.' });
+    const clean = [];
+    for (const [i, it] of items.entries()) {
+      const [brand, model] = splitDevice(it.device);
+      if (!brand) return res.status(400).json({ error: `Ligne ${i + 1} : indiquez le modèle du téléphone.` });
+      const imei = str(it.imei, 20).replace(/\D/g, '');
+      if (imei && imei.length !== 15) return res.status(400).json({ error: `Ligne ${i + 1} : l'IMEI doit avoir 15 chiffres.` });
+      const issues = (Array.isArray(it.issues) ? it.issues : []).filter((k) => REPAIR_ISSUES[k]).slice(0, 8);
+      const desc = str(it.description, 1000).trim();
+      if (!issues.length && !desc) return res.status(400).json({ error: `Ligne ${i + 1} : décrivez la panne.` });
+      clean.push({ brand, model: model || '—', imei: imei || null, issues, desc, mb: it.motherboard ? 1 : 0, quote: money(it.estimate) });
+    }
+    const assigned = b.assigned_to ? toInt(b.assigned_to) : null;
+    if (assigned && !db.prepare("SELECT 1 FROM admin_users WHERE id = ? AND role = 'reparateur' AND active = 1").get(assigned)) return res.status(400).json({ error: 'Réparateur inconnu.' });
+    const ins = db.prepare(`INSERT INTO repairs (ref, brand, model, issues, description, customer_name, phone, agency, appointment_date, appointment_time, status, quote_amount,
+      notified, assigned_to, imei, source, partner_id, depositor, motherboard, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,'en_diagnostic',?,1,?,?,?,?,?,?,?)`);
+    const refs = db.transaction(() => clean.map((c) => {
+      const r = ref(source === 'partenaire' ? 'PAR' : 'SAV');
+      ins.run(r, c.brand, c.model, JSON.stringify(c.issues), c.desc || null, name, phone, agency, todayAbj(), nowHHMM(), c.quote, assigned, c.imei, source,
+        partner ? partner.id : null, source === 'partenaire' ? str(b.depositor, 80).trim() || null : null, c.mb, req.admin.id || null);
+      return r;
+    }))();
+    if (source === 'partenaire') log(req, 'partner_in', refs[0], `${refs.length} téléphone(s) déposé(s) par ${partner.name}${b.depositor ? ` (${str(b.depositor, 80)})` : ''}`);
+    else log(req, 'sav_in', refs[0], `Dépôt en boutique : ${clean[0].brand} ${clean[0].model} — ${name}`, clean[0].quote);
+    res.status(201).json({ refs });
+  });
+
+  // ---------- Sortie : téléphone rendu (résultat, montants, signature) ----------
+  admin.post('/sav/repairs/:ref/out', (req, res) => {
+    const r = loadRepair(str(req.params.ref, 20));
+    if (!r) return res.status(404).json({ error: 'Réparation introuvable.' });
+    if (r.status === 'recuperee') return res.status(400).json({ error: 'Ce téléphone a déjà été rendu.' });
+    const b = req.body || {};
+    const outcome = b.outcome === 'non_repare' ? 'non_repare' : 'repare';
+    const part = money(b.part_amount) || 0, labor = money(b.labor_amount) || 0;
+    const total = b.total_amount !== undefined && b.total_amount !== '' && !part && !labor ? money(b.total_amount) || 0 : part + labor;
+    const picked = str(b.picked_by, 80).trim();
+    if (r.source === 'partenaire' && !picked) return res.status(400).json({ error: 'Indiquez le nom de la personne qui récupère.' });
+    const method = PAYMENTS[b.payment_method] ? b.payment_method : (r.source === 'partenaire' ? 'compte' : (total ? 'especes' : null));
+    let sig = null;
+    if (b.signature) {
+      const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(b.signature));
+      const buf = m ? Buffer.from(m[1], 'base64') : null;
+      if (!buf || buf.length > 300000 || buf.slice(0, 8).toString('hex') !== '89504e470d0a1a0a') return res.status(400).json({ error: 'Signature illisible : recommencez.' });
+      sig = `${r.ref}-${crypto.randomBytes(4).toString('hex')}.png`;
+      fs.writeFileSync(path.join(SIG_DIR, sig), buf);
+    }
+    db.prepare(`UPDATE repairs SET status = 'recuperee', outcome = ?, part_amount = ?, labor_amount = ?, total_amount = ?, picked_by = ?, signature = COALESCE(?, signature),
+      payment_method = ?, out_at = datetime('now'), out_by = ?, updated_at = datetime('now') WHERE id = ?`)
+      .run(outcome, part || null, labor || null, total, picked || r.customer_name, sig, method, req.admin.id || null, r.id);
+    log(req, r.source === 'partenaire' ? 'partner_out' : 'sav_out', r.ref, `${outcome === 'repare' ? 'Réparé et rendu' : 'Rendu sans réparation'} : ${r.brand} ${r.model} — ${r.customer_name}${picked ? ` (récupéré par ${picked})` : ''}`, total);
+    res.json({ ok: true, total });
+  });
+  // Annuler une sortie enregistrée par erreur (administration)
+  admin.post('/sav/repairs/:ref/reopen', (req, res) => {
+    if (!isManager(req)) return res.status(403).json({ error: 'Réservé à l’administration.' });
+    const r = loadRepair(str(req.params.ref, 20));
+    if (!r || r.status !== 'recuperee') return res.status(400).json({ error: 'Rien à annuler.' });
+    if (r.statement_id) return res.status(400).json({ error: 'Cette réparation est déjà dans un point partenaire : supprimez d’abord ce point.' });
+    db.prepare("UPDATE repairs SET status = 'prete', out_at = NULL, out_by = NULL, updated_at = datetime('now') WHERE id = ?").run(r.id);
+    log(req, 'sav_reopen', r.ref, `Sortie annulée : ${r.brand} ${r.model} — ${r.customer_name}`);
+    res.json({ ok: true });
+  });
+  admin.get('/sav/repairs/:ref/signature', (req, res) => {
+    const r = db.prepare('SELECT signature FROM repairs WHERE ref = ?').get(str(req.params.ref, 20));
+    if (!r || !r.signature) return res.status(404).end();
+    res.set('Cache-Control', 'private, max-age=86400').sendFile(path.join(SIG_DIR, r.signature));
+  });
+  d.signaturePath = (name) => (name ? path.join(SIG_DIR, path.basename(name)) : null);
+
+  // ---------- Partenaires ----------
+  const partnerStats = db.prepare(`SELECT
+      SUM(CASE WHEN status NOT IN ('recuperee','annulee') THEN 1 ELSE 0 END) AS at_shop,
+      SUM(CASE WHEN status = 'recuperee' AND statement_id IS NULL THEN 1 ELSE 0 END) AS unbilled,
+      SUM(CASE WHEN status = 'recuperee' AND statement_id IS NULL THEN COALESCE(total_amount,0) ELSE 0 END) AS unbilled_amount,
+      COUNT(*) AS total, MAX(created_at) AS last_in
+    FROM repairs WHERE partner_id = ?`);
+  const unpaid = db.prepare('SELECT COALESCE(SUM(total),0) AS n, COUNT(*) AS c FROM partner_statements WHERE partner_id = ? AND paid_at IS NULL');
+  admin.get('/sav/partners', (req, res) => {
+    res.json(db.prepare('SELECT * FROM partners ORDER BY active DESC, name').all().map((p) => ({ ...p, ...partnerStats.get(p.id), unpaid: unpaid.get(p.id) })));
+  });
+  const partnerBody = (b, p = {}) => ({
+    name: b.name !== undefined ? str(b.name, 80).trim() : p.name,
+    contact_name: b.contact_name !== undefined ? str(b.contact_name, 80).trim() || null : p.contact_name ?? null,
+    phone: b.phone !== undefined ? str(b.phone, 30).trim() || null : p.phone ?? null,
+    note: b.note !== undefined ? str(b.note, 500).trim() || null : p.note ?? null,
+    active: b.active !== undefined ? (b.active ? 1 : 0) : (p.active ?? 1),
+  });
+  admin.post('/sav/partners', (req, res) => {
+    if (req.admin.role === 'reparateur') return res.status(403).json({ error: 'Réservé à la boutique.' });
+    const v = partnerBody(req.body || {});
+    if (!v.name) return res.status(400).json({ error: 'Nom du partenaire obligatoire.' });
+    if (db.prepare('SELECT 1 FROM partners WHERE name = ?').get(v.name)) return res.status(400).json({ error: 'Ce partenaire existe déjà.' });
+    const r = db.prepare('INSERT INTO partners (name, contact_name, phone, note, active) VALUES (?,?,?,?,?)').run(v.name, v.contact_name, v.phone, v.note, v.active);
+    log(req, 'partner_new', null, `Nouveau partenaire : ${v.name}`);
+    res.status(201).json({ id: Number(r.lastInsertRowid) });
+  });
+  admin.put('/sav/partners/:id', (req, res) => {
+    if (req.admin.role === 'reparateur') return res.status(403).json({ error: 'Réservé à la boutique.' });
+    const p = db.prepare('SELECT * FROM partners WHERE id = ?').get(toInt(req.params.id));
+    if (!p) return res.status(404).json({ error: 'Partenaire introuvable.' });
+    const v = partnerBody(req.body || {}, p);
+    if (!v.name) return res.status(400).json({ error: 'Nom du partenaire obligatoire.' });
+    if (db.prepare('SELECT 1 FROM partners WHERE name = ? AND id != ?').get(v.name, p.id)) return res.status(400).json({ error: 'Ce nom est déjà utilisé.' });
+    db.prepare('UPDATE partners SET name = ?, contact_name = ?, phone = ?, note = ?, active = ? WHERE id = ?').run(v.name, v.contact_name, v.phone, v.note, v.active, p.id);
+    if (v.name !== p.name) db.prepare('UPDATE repairs SET customer_name = ? WHERE partner_id = ?').run(v.name, p.id);
+    res.json({ ok: true });
+  });
+  const repairRow = (r) => { let issues = []; try { issues = JSON.parse(r.issues || '[]'); } catch { /* */ } return { ...r, issues, issue_labels: issues.map((k) => REPAIR_ISSUES[k] || k) }; };
+  // Fiche partenaire : téléphones à l'atelier, sortis sur la période, points
+  admin.get('/sav/partners/:id', (req, res) => {
+    const p = db.prepare('SELECT * FROM partners WHERE id = ?').get(toInt(req.params.id));
+    if (!p) return res.status(404).json({ error: 'Partenaire introuvable.' });
+    const ws = weekStart(todayAbj());
+    const from = isDay(req.query.from) ? req.query.from : ws;
+    const to = isDay(req.query.to) ? req.query.to : addDays(ws, 6);
+    const names = Object.fromEntries(db.prepare('SELECT id, name FROM admin_users').all().map((u) => [u.id, u.name]));
+    const withNames = (r) => ({ ...repairRow(r), assigned_name: names[r.assigned_to] || null });
+    res.json({
+      partner: { ...p, ...partnerStats.get(p.id), unpaid: unpaid.get(p.id) },
+      from, to,
+      at_shop: db.prepare("SELECT * FROM repairs WHERE partner_id = ? AND status NOT IN ('recuperee','annulee') ORDER BY id").all(p.id).map(withNames),
+      period: db.prepare("SELECT * FROM repairs WHERE partner_id = ? AND (date(created_at) BETWEEN ? AND ? OR date(out_at) BETWEEN ? AND ?) ORDER BY created_at").all(p.id, from, to, from, to).map(withNames),
+      unbilled: db.prepare("SELECT * FROM repairs WHERE partner_id = ? AND status = 'recuperee' AND statement_id IS NULL AND date(out_at) <= ? ORDER BY out_at").all(p.id, to).map(withNames),
+      statements: db.prepare('SELECT * FROM partner_statements WHERE partner_id = ? ORDER BY period_end DESC, id DESC LIMIT 60').all(p.id),
+    });
+  });
+
+  // ---------- Points partenaires (relevés de période) ----------
+  admin.post('/sav/statements', (req, res) => {
+    if (req.admin.role === 'reparateur') return res.status(403).json({ error: 'Réservé à la boutique.' });
+    const b = req.body || {};
+    const p = db.prepare('SELECT * FROM partners WHERE id = ?').get(toInt(b.partner_id));
+    if (!p) return res.status(404).json({ error: 'Partenaire introuvable.' });
+    if (!isDay(b.from) || !isDay(b.to) || b.to < b.from) return res.status(400).json({ error: 'Période invalide.' });
+    const rows = db.prepare("SELECT id, total_amount FROM repairs WHERE partner_id = ? AND status = 'recuperee' AND statement_id IS NULL AND date(out_at) <= ?").all(p.id, b.to);
+    if (!rows.length) return res.status(400).json({ error: 'Aucun téléphone rendu à facturer sur cette période.' });
+    const total = rows.reduce((a, r) => a + (r.total_amount || 0), 0);
+    const sref = ref('PT');
+    const id = db.transaction(() => {
+      const st = db.prepare('INSERT INTO partner_statements (ref, partner_id, period_start, period_end, count, total, created_by) VALUES (?,?,?,?,?,?,?)').run(sref, p.id, b.from, b.to, rows.length, total, req.admin.id || null);
+      const sid = Number(st.lastInsertRowid);
+      const up = db.prepare('UPDATE repairs SET statement_id = ? WHERE id = ?');
+      rows.forEach((r) => up.run(sid, r.id));
+      return sid;
+    })();
+    log(req, 'statement', sref, `Point ${p.name} du ${b.from} au ${b.to} : ${rows.length} téléphone(s)`, total);
+    res.status(201).json({ id, ref: sref, total, count: rows.length });
+  });
+  admin.post('/sav/statements/:id/pay', (req, res) => {
+    if (req.admin.role === 'reparateur') return res.status(403).json({ error: 'Réservé à la boutique.' });
+    const st = db.prepare('SELECT s.*, p.name FROM partner_statements s JOIN partners p ON p.id = s.partner_id WHERE s.id = ?').get(toInt(req.params.id));
+    if (!st) return res.status(404).json({ error: 'Point introuvable.' });
+    const paid = req.body && req.body.paid === false ? null : new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const method = PAYMENTS[req.body && req.body.method] ? req.body.method : 'especes';
+    db.prepare('UPDATE partner_statements SET paid_at = ?, paid_method = ? WHERE id = ?').run(paid, paid ? method : null, st.id);
+    log(req, paid ? 'statement_paid' : 'statement_unpaid', st.ref, `${paid ? 'Paiement reçu' : 'Paiement annulé'} : point ${st.name} (${st.period_start} → ${st.period_end})`, paid ? st.total : null);
+    res.json({ ok: true });
+  });
+  admin.delete('/sav/statements/:id', (req, res) => {
+    if (!isManager(req)) return res.status(403).json({ error: 'Réservé à l’administration.' });
+    const st = db.prepare('SELECT * FROM partner_statements WHERE id = ?').get(toInt(req.params.id));
+    if (!st) return res.status(404).json({ error: 'Point introuvable.' });
+    if (st.paid_at) return res.status(400).json({ error: 'Ce point est marqué payé : annulez d’abord le paiement.' });
+    db.transaction(() => {
+      db.prepare('UPDATE repairs SET statement_id = NULL WHERE statement_id = ?').run(st.id);
+      db.prepare('DELETE FROM partner_statements WHERE id = ?').run(st.id);
+    })();
+    log(req, 'statement_del', st.ref, `Point supprimé (${st.period_start} → ${st.period_end})`);
+    res.json({ ok: true });
+  });
+  admin.get('/sav/statements/:id/pdf', async (req, res) => {
+    const st = db.prepare('SELECT * FROM partner_statements WHERE id = ?').get(toInt(req.params.id));
+    if (!st) return res.status(404).json({ error: 'Point introuvable.' });
+    const p = db.prepare('SELECT * FROM partners WHERE id = ?').get(st.partner_id);
+    const rows = db.prepare('SELECT * FROM repairs WHERE statement_id = ? ORDER BY created_at').all(st.id).map(repairRow);
+    const buf = await pdf.buildStatementPdf(st, p, rows, getSettings());
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="Point-${p.name.replace(/[^\w-]+/g, '_')}-${st.period_end}.pdf"`);
+    res.send(buf);
+  });
+  // Aperçu PDF d'une période avant de la clôturer (ce que voit le partenaire)
+  admin.get('/sav/partners/:id/preview.pdf', async (req, res) => {
+    const p = db.prepare('SELECT * FROM partners WHERE id = ?').get(toInt(req.params.id));
+    if (!p || !isDay(req.query.from) || !isDay(req.query.to)) return res.status(400).json({ error: 'Période invalide.' });
+    const rows = db.prepare("SELECT * FROM repairs WHERE partner_id = ? AND (date(created_at) BETWEEN ? AND ? OR date(out_at) BETWEEN ? AND ? OR status NOT IN ('recuperee','annulee')) ORDER BY created_at")
+      .all(p.id, req.query.from, req.query.to, req.query.from, req.query.to).map(repairRow);
+    const st = { ref: 'APERÇU', period_start: req.query.from, period_end: req.query.to, count: rows.length, total: rows.filter((r) => r.status === 'recuperee').reduce((a, r) => a + (r.total_amount || 0), 0), preview: true };
+    const buf = await pdf.buildStatementPdf(st, p, rows, getSettings());
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="Fiche-${p.name.replace(/[^\w-]+/g, '_')}.pdf"`);
+    res.send(buf);
+  });
+
+  // ---------- Journal d'activité ----------
+  admin.get('/sav/activity', (req, res) => {
+    if (!isManager(req)) return res.status(403).json({ error: 'Réservé à l’administration.' });
+    const limit = Math.min(Math.max(toInt(req.query.limit, 50), 1), 300);
+    res.json(db.prepare('SELECT * FROM activity ORDER BY id DESC LIMIT ?').all(limit));
+  });
+}
+
+module.exports = { mount, weekStart, addDays, PAYMENTS, SOURCES };

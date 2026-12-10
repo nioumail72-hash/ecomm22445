@@ -1,0 +1,360 @@
+/* CRM FAB (interface) : dépôt SAV boutique / partenaire, remise du téléphone avec signature,
+   partenaires et points de période. S'ajoute à l'application admin/atelier via window.FABA. */
+(function () {
+  const A = window.FABA;
+  if (!A) return;
+  const { call, card, pill, esc, fmt, toast, $, page, date, routes } = A;
+  let CFG = null;
+  const cfg = async (force) => (CFG && !force ? CFG : (CFG = await call('/api/admin/sav/config')));
+  const today = () => new Date().toISOString().slice(0, 10);
+  const addDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const monday = (d) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x.toISOString().slice(0, 10); };
+  const dfr = (d) => new Date(`${String(d).slice(0, 10)}T00:00:00Z`).toLocaleDateString('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+  const role = () => (A.me() || {}).role;
+  const manager = () => ['superadmin', 'admin'].includes(role());
+
+  // ---------- Fourchettes de prix indicatives ----------
+  function priceHint(src, mb, total) {
+    const h = CFG && CFG.hints;
+    if (!h) return '';
+    if (src === 'partenaire') {
+      const range = mb ? `Carte mère : à partir de ${fmt(h.mb_min)}` : `Hors carte mère : ${fmt(h.other_min)} à ${fmt(h.other_max)}`;
+      if (!total) return range;
+      if (mb && total < h.mb_min) return `⚠️ En dessous du tarif carte mère (${fmt(h.mb_min)} minimum).`;
+      if (!mb && (total < h.other_min || total > h.other_max)) return `⚠️ Hors fourchette habituelle (${fmt(h.other_min)} à ${fmt(h.other_max)}). Panne carte mère ? Cochez la case.`;
+      return `✓ ${range}`;
+    }
+    if (src === 'boutique' || src === 'site') {
+      if (total && total < h.boutique_min) return `⚠️ En dessous du prix de départ (${fmt(h.boutique_min)}). Vérifiez avec la patronne.`;
+      return h.boutique_hint || `Réparations à partir de ${fmt(h.boutique_min)}`;
+    }
+    return '';
+  }
+
+  // ---------- Fenêtre modale ----------
+  function modal(title, icon, inner, wide) {
+    const box = document.createElement('div');
+    box.className = 'fixed inset-0 z-[80] bg-black/50 grid place-items-center p-3 sm:p-4';
+    box.innerHTML = `<div class="bg-white rounded-xl ${wide ? 'max-w-2xl' : 'max-w-lg'} w-full p-5 shadow-xl max-h-[94vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4"><h3 class="font-extrabold text-lg flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">${icon}</span>${title}</h3><button type="button" data-x class="material-symbols-outlined text-ink-400 hover:text-ink">close</button></div>
+      ${inner}</div>`;
+    document.body.appendChild(box);
+    const close = () => box.remove();
+    box.querySelector('[data-x]').onclick = close;
+    box.addEventListener('click', (e) => { if (e.target === box) close(); });
+    return { box, close };
+  }
+
+  // ---------- Pavé de signature (doigt, stylet ou souris) ----------
+  function signaturePad(canvas) {
+    const ctx = canvas.getContext('2d');
+    let drawing = false, dirty = false, last = null;
+    const fit = () => {
+      const r = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = r.width * dpr; canvas.height = r.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0B0B0F';
+      dirty = false;
+    };
+    const pt = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    canvas.style.touchAction = 'none';
+    canvas.addEventListener('pointerdown', (e) => { drawing = true; last = pt(e); canvas.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.arc(last.x, last.y, 1.1, 0, Math.PI * 2); ctx.fill(); dirty = true; });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!drawing) return;
+      const p = pt(e);
+      ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+      last = p; dirty = true;
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => canvas.addEventListener(ev, () => { drawing = false; }));
+    requestAnimationFrame(fit);
+    return { clear: fit, empty: () => !dirty, data: () => (dirty ? canvas.toDataURL('image/png') : null) };
+  }
+
+  // ---------- Remise du téléphone ----------
+  async function outModal(r, done) {
+    await cfg();
+    const partner = r.source === 'partenaire';
+    const pays = Object.entries(CFG.payments).filter(([k]) => partner || k !== 'compte');
+    const { box, close } = modal(`Rendre le téléphone · ${esc(r.ref)}`, 'assignment_turned_in', `
+      <form id="o-form" class="space-y-4">
+        <div class="rounded-lg bg-ink-50 px-3 py-2 text-sm"><b>${esc(r.brand)} ${esc(r.model)}</b> · ${esc(r.customer_name)}${r.depositor ? ` <span class="text-ink-500">(déposé par ${esc(r.depositor)})</span>` : ''}</div>
+        <div><div class="label">Résultat</div>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="cursor-pointer"><input type="radio" name="outcome" value="repare" class="peer sr-only" checked><div class="h-12 rounded-lg border-2 border-ink-200 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 grid place-items-center font-extrabold text-emerald-700">✓ Réparé</div></label>
+            <label class="cursor-pointer"><input type="radio" name="outcome" value="non_repare" class="peer sr-only"><div class="h-12 rounded-lg border-2 border-ink-200 peer-checked:border-red-500 peer-checked:bg-red-50 grid place-items-center font-extrabold text-red-600">✗ Pas réparé</div></label>
+          </div></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="label">Montant pièce</label><input name="part_amount" type="number" min="0" step="500" inputmode="numeric" class="field" value="${esc(r.part_amount ?? '')}" placeholder="0"></div>
+          <div><label class="label">Main d'œuvre</label><input name="labor_amount" type="number" min="0" step="500" inputmode="numeric" class="field" value="${esc(r.labor_amount ?? '')}" placeholder="0"></div>
+        </div>
+        ${partner ? `<label class="flex items-center gap-2 text-sm"><input type="checkbox" name="motherboard" ${r.motherboard ? 'checked' : ''} class="w-4 h-4 accent-cobalt">Panne carte mère</label>` : ''}
+        <div class="rounded-lg bg-ink text-white px-4 py-3 flex items-center justify-between"><span class="text-sm font-bold">Total à encaisser</span><span id="o-total" class="text-xl font-extrabold text-bolt">0 CFA</span></div>
+        <p id="o-hint" class="text-xs text-ink-500 -mt-2"></p>
+        ${partner ? '<input type="hidden" name="payment_method" value="compte">' : `<div><label class="label">Règlement</label><div class="flex flex-wrap gap-2">${pays.map(([k, v], i) => `<label class="cursor-pointer"><input type="radio" name="payment_method" value="${k}" class="peer sr-only" ${i ? '' : 'checked'}><span class="inline-block rounded-full border border-ink-200 px-3 h-9 leading-9 text-sm font-bold peer-checked:bg-ink peer-checked:text-white">${esc(v)}</span></label>`).join('')}</div></div>`}
+        <div><label class="label">${partner ? 'Nom de la personne qui récupère *' : 'Récupéré par'}</label><input name="picked_by" class="field" ${partner ? 'required' : ''} value="${partner ? '' : esc(r.customer_name)}" placeholder="Nom et prénom"></div>
+        <div><div class="flex items-center justify-between"><span class="label !mb-0">Signature ${partner ? '' : '(facultatif)'}</span><button type="button" id="o-clear" class="text-xs font-bold text-ink-500 hover:text-red-600">Effacer</button></div>
+          <canvas id="o-sig" class="mt-1 w-full h-36 rounded-lg border-2 border-dashed border-ink-300 bg-ink-50"></canvas>
+          <p class="text-[11px] text-ink-500 mt-1">Faites signer avec le doigt sur l'écran.</p></div>
+        <button class="w-full h-12 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">check_circle</span>Valider la remise</button>
+      </form>`);
+    const f = box.querySelector('#o-form');
+    const pad = signaturePad(box.querySelector('#o-sig'));
+    box.querySelector('#o-clear').onclick = () => pad.clear();
+    const upd = () => {
+      const t = (+f.part_amount.value || 0) + (+f.labor_amount.value || 0);
+      box.querySelector('#o-total').textContent = fmt(t);
+      box.querySelector('#o-hint').textContent = f.outcome.value === 'non_repare' && !t ? 'Pas réparé : laissez 0, ou indiquez les frais de diagnostic.' : priceHint(r.source || 'site', f.motherboard ? f.motherboard.checked : false, t);
+    };
+    f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const total = (+f.part_amount.value || 0) + (+f.labor_amount.value || 0);
+      if (partner && pad.empty() && !confirm('Pas de signature : continuer quand même ?')) return;
+      if (f.outcome.value === 'repare' && !total && !confirm('Montant à 0 : continuer quand même ?')) return;
+      const btn = f.querySelector('button:not([type])'); btn.disabled = true;
+      try {
+        if (partner && f.motherboard && !!f.motherboard.checked !== !!r.motherboard) await call(`/api/admin/repairs/${encodeURIComponent(r.ref)}`, { method: 'PUT', body: { motherboard: f.motherboard.checked ? 1 : 0 } });
+        await call(`/api/admin/sav/repairs/${encodeURIComponent(r.ref)}/out`, { method: 'POST', body: { outcome: f.outcome.value, part_amount: f.part_amount.value, labor_amount: f.labor_amount.value, payment_method: f.payment_method.value, picked_by: f.picked_by.value, signature: pad.data() } });
+        close(); toast('Téléphone rendu ✓ — le reçu de prestation est prêt'); A.refreshBadge(); done && done();
+      } catch (err) { toast(err.message, 'err'); btn.disabled = false; }
+    });
+  }
+
+  // ---------- Nouveau dépôt : client en boutique ou partenaire ----------
+  async function viewDeposit(kind) {
+    await cfg(true);
+    const partner = kind === 'partenaire';
+    if (partner && role() === 'reparateur') { location.hash = 'sav-depot/boutique'; return; }
+    $('#page-title').textContent = partner ? 'Dépôt partenaire' : 'Client en boutique';
+    const devList = `<datalist id="dev-list">${CFG.devices.map((d) => `<option value="${esc(d)}">`).join('')}</datalist>`;
+    const agencies = CFG.agencies.length > 1 ? `<div><label class="label">Atelier</label><select name="agency" class="field">${CFG.agencies.map((a) => `<option>${esc(a.name)}</option>`).join('')}</select></div>` : '';
+    const techSel = CFG.team.length ? `<div><label class="label">Réparateur</label><select name="assigned_to" class="field"><option value="">— Plus tard —</option>${CFG.team.map((t) => `<option value="${t.id}" ${(A.me() || {}).id === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>` : '';
+    const switcher = `<div class="inline-flex rounded-lg bg-white border border-ink-200 p-1 mb-5">
+      <a href="#sav-depot/boutique" class="px-4 h-9 leading-9 rounded-md text-sm font-bold ${partner ? 'text-ink-500' : 'bg-bolt text-ink'}">Client en boutique</a>
+      ${role() === 'reparateur' ? '' : `<a href="#sav-depot/partenaire" class="px-4 h-9 leading-9 rounded-md text-sm font-bold ${partner ? 'bg-violet-600 text-white' : 'text-ink-500'}">Partenaire</a>`}</div>`;
+    const h = CFG.hints;
+    if (!partner) {
+      page.innerHTML = `${switcher}${devList}
+        <form id="d-form" class="grid xl:grid-cols-[1fr_340px] gap-6 items-start">
+          ${card(`<div class="p-5 md:p-6 space-y-5">
+            <div class="grid sm:grid-cols-2 gap-4">
+              <div><label class="label">Nom du client *</label><input name="customer_name" required class="field" placeholder="Ex. M. Kadio" autocomplete="off"></div>
+              <div><label class="label">Numéro du client</label><input name="phone" inputmode="tel" class="field" placeholder="07 00 00 00 00"><p class="text-[11px] text-ink-500 mt-1">Pour le prévenir et lui envoyer le reçu.</p></div>
+              <div><label class="label">Téléphone à réparer *</label><input name="device" list="dev-list" required class="field" placeholder="Ex. Redmi Note 14" autocomplete="off"></div>
+              <div><label class="label">IMEI</label><input name="imei" inputmode="numeric" maxlength="15" class="field font-mono" placeholder="15 chiffres (*#06#)"></div>
+            </div>
+            <div><div class="label">Panne(s)</div><div class="flex flex-wrap gap-2">${Object.entries(CFG.issues).map(([k, v]) => `<label class="cursor-pointer"><input type="checkbox" name="issues" value="${k}" class="peer sr-only"><span class="inline-block rounded-full border border-ink-200 px-3 py-1.5 text-sm font-semibold peer-checked:bg-ink peer-checked:text-white peer-checked:border-ink">${esc(v.split(' (')[0])}</span></label>`).join('')}</div></div>
+            <div><label class="label">Détails de la panne</label><textarea name="description" rows="2" class="field" placeholder="Ex. écran cassé en bas à gauche, tactile OK"></textarea></div>
+          </div>`)}
+          <div class="space-y-6">
+            ${card(`<div class="p-5 space-y-4">
+              <div class="rounded-lg bg-bolt-50 border border-bolt-200 p-3 text-sm"><div class="font-extrabold flex items-center gap-1"><span class="material-symbols-outlined text-bolt-700">sell</span>Prix de la prestation</div><p class="text-ink-700 mt-1">${esc(h.boutique_hint || '')}</p><p class="mt-1 font-extrabold">À partir de ${fmt(h.boutique_min)}</p></div>
+              <div><label class="label">Prix annoncé au client</label><input name="estimate" type="number" min="0" step="500" inputmode="numeric" class="field text-lg font-extrabold" placeholder="${h.boutique_min}"><p id="d-hint" class="text-[11px] mt-1 text-ink-500"></p></div>
+              ${agencies}${techSel}
+              <button class="w-full h-12 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">save</span>Enregistrer le dépôt</button>
+            </div>`)}
+          </div>
+        </form>`;
+      const f = $('#d-form');
+      f.estimate.addEventListener('input', () => { const v = +f.estimate.value || 0; const el = $('#d-hint'); el.textContent = v && v < h.boutique_min ? `⚠️ En dessous du prix de départ (${fmt(h.boutique_min)}).` : ''; el.className = `text-[11px] mt-1 ${v && v < h.boutique_min ? 'text-red-600 font-bold' : 'text-ink-500'}`; });
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const est = +f.estimate.value || 0;
+        if (est && est < h.boutique_min && !confirm(`Le prix annoncé (${fmt(est)}) est en dessous du prix de départ (${fmt(h.boutique_min)}). Enregistrer quand même ?`)) return;
+        const body = { source: 'boutique', customer_name: f.customer_name.value, phone: f.phone.value, agency: f.agency ? f.agency.value : '', assigned_to: f.assigned_to ? f.assigned_to.value : '',
+          items: [{ device: f.device.value, imei: f.imei.value, issues: [...f.querySelectorAll('[name=issues]:checked')].map((x) => x.value), description: f.description.value, estimate: f.estimate.value }] };
+        try { const r = await call('/api/admin/sav/repairs', { method: 'POST', body }); toast('Dépôt enregistré ✓'); location.hash = `reparation/${r.refs[0]}`; }
+        catch (err) { toast(err.message, 'err'); }
+      });
+      f.customer_name.focus();
+      return;
+    }
+    // Partenaire : plusieurs téléphones d'un coup, comme sur la fiche papier
+    const pre = new URLSearchParams(location.hash.split('?')[1] || '').get('p');
+    page.innerHTML = `${switcher}${devList}
+      <form id="d-form" class="space-y-6">
+        ${card(`<div class="p-5 md:p-6 grid sm:grid-cols-[1fr_1fr_auto] gap-4 items-end">
+          <div><label class="label">Partenaire *</label><select name="partner_id" required class="field"><option value="">— Choisir —</option>${CFG.partners.map((p) => `<option value="${p.id}" ${String(p.id) === pre ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
+          <div><label class="label">Nom du déposant</label><input name="depositor" class="field" placeholder="Ex. M. Chobost"></div>
+          <button type="button" id="d-newp" class="h-11 px-4 rounded-md border border-ink-200 hover:border-violet-600 hover:text-violet-700 font-bold text-sm flex items-center gap-1"><span class="material-symbols-outlined text-lg">add</span>Nouveau partenaire</button>
+        </div>`)}
+        ${card(`<div class="p-5 md:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3"><h2 class="font-extrabold">Téléphones déposés</h2>
+            <div class="text-xs rounded-full bg-violet-50 text-violet-700 font-bold px-3 py-1.5">Carte mère : dès ${fmt(h.mb_min)} · Hors carte mère : ${fmt(h.other_min)} à ${fmt(h.other_max)}</div></div>
+          <div id="d-rows" class="space-y-3"></div>
+          <button type="button" id="d-add" class="mt-4 h-10 px-4 rounded-md border-2 border-dashed border-ink-300 hover:border-violet-600 hover:text-violet-700 font-bold text-sm flex items-center gap-1"><span class="material-symbols-outlined text-lg">add</span>Ajouter un téléphone</button>
+        </div>`)}
+        <div class="flex flex-wrap items-center justify-end gap-3">${techSel ? `<div class="w-64">${techSel}</div>` : ''}${agencies ? `<div class="w-64">${agencies}</div>` : ''}
+          <button class="h-12 px-8 rounded-md bg-violet-600 hover:bg-violet-700 text-white font-extrabold flex items-center gap-2"><span class="material-symbols-outlined">save</span>Enregistrer le dépôt</button></div>
+      </form>`;
+    const rowsEl = $('#d-rows');
+    const addRow = () => {
+      const n = rowsEl.children.length + 1;
+      const div = document.createElement('div');
+      div.className = 'grid sm:grid-cols-[28px_1.2fr_1fr_1.6fr_auto_auto] gap-2 items-center rounded-lg bg-ink-50 p-2';
+      div.innerHTML = `<span class="text-xs font-extrabold text-ink-400 text-center">${n}</span>
+        <input data-k="device" list="dev-list" class="field !bg-white" placeholder="Modèle (ex. Ulefone Note 18 Pro)" required>
+        <input data-k="imei" inputmode="numeric" maxlength="15" class="field !bg-white font-mono" placeholder="IMEI">
+        <input data-k="description" class="field !bg-white" placeholder="Problème (ex. ne s'allume pas)" required>
+        <label class="flex items-center gap-1 text-xs font-bold whitespace-nowrap px-1"><input type="checkbox" data-k="motherboard" class="w-4 h-4 accent-violet-600">Carte mère</label>
+        <button type="button" data-rm class="material-symbols-outlined text-ink-400 hover:text-red-600" title="Retirer">delete</button>`;
+      div.querySelector('[data-rm]').onclick = () => { if (rowsEl.children.length > 1) { div.remove(); [...rowsEl.children].forEach((c, i) => { c.firstElementChild.textContent = i + 1; }); } };
+      rowsEl.appendChild(div);
+      div.querySelector('[data-k=device]').focus();
+    };
+    addRow();
+    $('#d-add').onclick = addRow;
+    $('#d-newp').onclick = () => partnerModal(null, async (id) => { await cfg(true); location.hash = `sav-depot/partenaire?p=${id}`; viewDeposit('partenaire'); });
+    $('#d-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const items = [...rowsEl.children].map((r) => ({ device: r.querySelector('[data-k=device]').value, imei: r.querySelector('[data-k=imei]').value, description: r.querySelector('[data-k=description]').value, motherboard: r.querySelector('[data-k=motherboard]').checked }));
+      try {
+        const r = await call('/api/admin/sav/repairs', { method: 'POST', body: { source: 'partenaire', partner_id: f.partner_id.value, depositor: f.depositor.value, agency: f.agency ? f.agency.value : '', assigned_to: f.assigned_to ? f.assigned_to.value : '', items } });
+        toast(`${r.refs.length} téléphone(s) enregistré(s) ✓`); location.hash = `partenaire/${f.partner_id.value}`;
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+
+  // ---------- Partenaires ----------
+  function partnerModal(p, done) {
+    const { box, close } = modal(p ? 'Modifier le partenaire' : 'Nouveau partenaire', 'handshake', `
+      <form id="p-form" class="space-y-3">
+        <div><label class="label">Nom de l'entreprise *</label><input name="name" required class="field" value="${esc(p ? p.name : '')}" placeholder="Ex. Phone Store"></div>
+        <div class="grid grid-cols-2 gap-3"><div><label class="label">Contact</label><input name="contact_name" class="field" value="${esc(p ? p.contact_name || '' : '')}" placeholder="Ex. M. Ibrahim"></div>
+          <div><label class="label">Téléphone</label><input name="phone" inputmode="tel" class="field" value="${esc(p ? p.phone || '' : '')}"></div></div>
+        <div><label class="label">Note</label><textarea name="note" rows="2" class="field" placeholder="Conditions, jour du point…">${esc(p ? p.note || '' : '')}</textarea></div>
+        ${p ? `<label class="flex items-center gap-2 text-sm"><input type="checkbox" name="active" ${p.active ? 'checked' : ''} class="w-4 h-4 accent-cobalt">Partenaire actif</label>` : ''}
+        <button class="w-full h-11 rounded-md bg-violet-600 hover:bg-violet-700 text-white font-extrabold">Enregistrer</button>
+      </form>`);
+    const f = box.querySelector('#p-form');
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const body = { name: f.name.value, contact_name: f.contact_name.value, phone: f.phone.value, note: f.note.value };
+      if (p) body.active = f.active.checked;
+      try {
+        const r = await call(p ? `/api/admin/sav/partners/${p.id}` : '/api/admin/sav/partners', { method: p ? 'PUT' : 'POST', body });
+        close(); toast('Partenaire enregistré ✓'); done && done(p ? p.id : r.id);
+      } catch (err) { toast(err.message, 'err'); }
+    });
+    f.name.focus();
+  }
+  async function viewPartners() {
+    const list = await call('/api/admin/sav/partners');
+    const tot = list.reduce((a, p) => ({ shop: a.shop + (p.at_shop || 0), unbilled: a.unbilled + (p.unbilled_amount || 0), unpaid: a.unpaid + p.unpaid.n }), { shop: 0, unbilled: 0, unpaid: 0 });
+    const kpi = (icon, label, v, tone) => `<div class="bg-white border border-ink-200 rounded-xl p-5"><div class="flex items-center gap-2 text-ink-500 text-xs font-bold"><span class="material-symbols-outlined ${tone}">${icon}</span>${label}</div><div class="text-2xl font-extrabold mt-2">${v}</div></div>`;
+    page.innerHTML = `
+      <div class="grid sm:grid-cols-3 gap-4">${kpi('build', 'Téléphones partenaires à l’atelier', tot.shop, 'text-cobalt')}${kpi('pending_actions', 'Rendus, pas encore facturés', fmt(tot.unbilled), 'text-bolt-700')}${kpi('account_balance_wallet', 'Points non payés', fmt(tot.unpaid), 'text-red-600')}</div>
+      <div class="mt-6 flex flex-wrap gap-2"><button id="p-new" class="h-10 px-4 rounded-md bg-violet-600 hover:bg-violet-700 text-white font-extrabold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">add_business</span>Nouveau partenaire</button>
+        <a href="#sav-depot/partenaire" class="h-10 px-4 rounded-md border border-ink-200 hover:border-violet-600 hover:text-violet-700 font-bold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">domain_add</span>Enregistrer un dépôt</a></div>
+      <div class="mt-4 grid md:grid-cols-2 xl:grid-cols-3 gap-4">${list.map((p) => `
+        <a href="#partenaire/${p.id}" class="bg-white border border-ink-200 rounded-xl p-5 hover:shadow-card hover:border-violet-300 transition block ${p.active ? '' : 'opacity-60'}">
+          <div class="flex items-start justify-between gap-2"><div><div class="font-extrabold text-lg">${esc(p.name)}</div><div class="text-xs text-ink-500">${esc([p.contact_name, p.phone].filter(Boolean).join(' · ') || '—')}</div></div>
+            <span class="w-10 h-10 rounded-full bg-violet-100 text-violet-700 grid place-items-center font-extrabold">${esc(p.name.trim()[0].toUpperCase())}</span></div>
+          <div class="mt-4 grid grid-cols-3 gap-2 text-center">
+            <div class="rounded-lg bg-ink-50 py-2"><div class="text-lg font-extrabold">${p.at_shop || 0}</div><div class="text-[10px] font-bold text-ink-500">À L'ATELIER</div></div>
+            <div class="rounded-lg bg-bolt-50 py-2"><div class="text-sm font-extrabold leading-7">${fmt(p.unbilled_amount || 0)}</div><div class="text-[10px] font-bold text-ink-500">À FACTURER</div></div>
+            <div class="rounded-lg ${p.unpaid.n ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'} py-2"><div class="text-sm font-extrabold leading-7">${p.unpaid.n ? fmt(p.unpaid.n) : 'À jour'}</div><div class="text-[10px] font-bold">IMPAYÉ</div></div>
+          </div>
+          <div class="mt-3 text-[11px] text-ink-500">${p.total || 0} téléphone(s) au total${p.last_in ? ` · dernier dépôt ${date(p.last_in)}` : ''}</div>
+        </a>`).join('') || `<div class="md:col-span-2 xl:col-span-3 bg-white border border-dashed border-ink-300 rounded-xl p-10 text-center text-ink-500">Aucun partenaire. Ajoutez l'entreprise qui vous confie ses téléphones.</div>`}</div>`;
+    $('#p-new').onclick = () => partnerModal(null, (id) => { location.hash = `partenaire/${id}`; });
+  }
+
+  async function viewPartner(arg) {
+    const [id, qs] = String(arg).split('?');
+    const q = new URLSearchParams(qs || '');
+    const from = q.get('from') || monday(today());
+    const to = q.get('to') || addDays(from, 6);
+    const [d] = await Promise.all([call(`/api/admin/sav/partners/${id}?from=${from}&to=${to}`), cfg()]);
+    const p = d.partner;
+    $('#page-title').textContent = p.name;
+    const go = (f, t) => { location.hash = `partenaire/${id}?from=${f}&to=${t}`; };
+    const ST = A.REPAIR_STATUS;
+    const statusCell = (r) => r.status === 'recuperee' ? `<span class="font-bold ${r.outcome === 'non_repare' ? 'text-red-600' : 'text-emerald-700'}">${r.outcome === 'non_repare' ? 'Rendu non réparé' : 'OK réparé'}</span>` : pill(ST[r.status] || [r.status, '']);
+    const table = (rows, opts = {}) => `<div class="overflow-x-auto"><table class="w-full text-sm min-w-[900px]">
+      <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-3 py-2.5">DÉPÔT</th><th class="px-3 py-2.5">DÉPOSANT</th><th class="px-3 py-2.5">MODÈLE</th><th class="px-3 py-2.5">IMEI</th><th class="px-3 py-2.5">PROBLÈME</th><th class="px-3 py-2.5">STATUT</th><th class="px-3 py-2.5">SORTIE</th><th class="px-3 py-2.5">RÉCUPÉRÉ PAR</th><th class="px-3 py-2.5 text-right">MONTANT</th>${opts.action ? '<th></th>' : ''}</tr></thead>
+      <tbody class="divide-y divide-ink-100">${rows.map((r) => `<tr class="hover:bg-ink-50">
+        <td class="px-3 py-2.5 whitespace-nowrap">${dfr(r.created_at)}</td><td class="px-3 py-2.5">${esc(r.depositor || '—')}</td>
+        <td class="px-3 py-2.5"><a href="#reparation/${esc(r.ref)}" class="font-bold hover:text-cobalt">${esc(r.brand)} ${esc(r.model)}</a>${r.motherboard ? ' <span class="text-[10px] font-extrabold text-red-600">CM</span>' : ''}</td>
+        <td class="px-3 py-2.5 font-mono text-xs">${esc(r.imei || '')}</td><td class="px-3 py-2.5 text-xs text-ink-600 max-w-[220px]">${esc([...(r.issue_labels || []), r.description].filter(Boolean).join(' · '))}</td>
+        <td class="px-3 py-2.5">${statusCell(r)}</td><td class="px-3 py-2.5 whitespace-nowrap">${r.out_at ? dfr(r.out_at) : ''}</td>
+        <td class="px-3 py-2.5 text-xs">${esc(r.picked_by || '')}${r.has_signature || r.signature ? ' ✍️' : ''}</td>
+        <td class="px-3 py-2.5 text-right font-extrabold whitespace-nowrap">${r.status === 'recuperee' ? fmt(r.total_amount || 0) : ''}</td>
+        ${opts.action ? `<td class="px-3 py-2.5 text-right"><button data-out="${esc(r.ref)}" class="h-8 px-3 rounded-md bg-emerald-600 text-white text-xs font-extrabold whitespace-nowrap">Rendre</button></td>` : ''}</tr>`).join('') || `<tr><td colspan="10" class="px-3 py-8 text-center text-ink-500">${opts.empty || 'Rien ici.'}</td></tr>`}</tbody></table></div>`;
+    const unbilledTotal = d.unbilled.reduce((a, r) => a + (r.total_amount || 0), 0);
+    const periodDone = d.period.filter((r) => r.status === 'recuperee');
+    const periodTotal = periodDone.reduce((a, r) => a + (r.total_amount || 0), 0);
+    const pays = Object.entries(CFG.payments).filter(([k]) => k !== 'compte');
+    page.innerHTML = `
+      <a href="#partenaires" class="inline-flex items-center gap-1 text-sm font-bold text-ink-500 hover:text-cobalt mb-4"><span class="material-symbols-outlined text-lg">arrow_back</span>Tous les partenaires</a>
+      <div class="rounded-2xl bg-gradient-to-br from-violet-700 to-violet-500 text-white p-6 flex flex-wrap items-center justify-between gap-4">
+        <div><div class="text-[11px] font-extrabold tracking-widest text-violet-200">PARTENAIRE</div><div class="text-2xl font-extrabold">${esc(p.name)}</div><div class="text-sm text-violet-100">${esc([p.contact_name, p.phone].filter(Boolean).join(' · ') || '')}</div>${p.note ? `<div class="text-xs text-violet-200 mt-1">${esc(p.note)}</div>` : ''}</div>
+        <div class="flex flex-wrap gap-2">
+          <a href="#sav-depot/partenaire?p=${p.id}" class="h-10 px-4 rounded-md bg-white text-violet-700 font-extrabold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">add</span>Nouveau dépôt</a>
+          ${role() !== 'reparateur' ? '<button id="p-edit" class="h-10 px-4 rounded-md bg-white/15 hover:bg-white/25 font-bold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">edit</span>Modifier</button>' : ''}
+        </div>
+        <div class="w-full grid grid-cols-2 md:grid-cols-4 gap-3">
+          ${[['À l’atelier', p.at_shop || 0], ['Rendus non facturés', fmt(p.unbilled_amount || 0)], ['Impayé', fmt(p.unpaid.n)], ['Total confiés', p.total || 0]].map(([k, v]) => `<div class="rounded-xl bg-white/10 px-4 py-3"><div class="text-[10px] font-extrabold tracking-wider text-violet-200">${k.toUpperCase()}</div><div class="text-xl font-extrabold">${v}</div></div>`).join('')}
+        </div>
+      </div>
+
+      ${card(`<div class="p-5"><h2 class="font-extrabold flex items-center gap-2 mb-3"><span class="material-symbols-outlined text-cobalt">build</span>À l'atelier (${d.at_shop.length})</h2>${table(d.at_shop, { action: true, empty: 'Aucun téléphone de ce partenaire à l’atelier.' })}</div>`, 'mt-6')}
+
+      ${card(`<div class="p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-violet-600">date_range</span>Fiche de la période</h2>
+          <div class="flex items-center gap-1">
+            <button data-wk="-7" class="w-9 h-9 rounded-md border border-ink-200 hover:border-ink-400 material-symbols-outlined">chevron_left</button>
+            <input type="date" id="pf" value="${from}" class="field !h-9 !w-auto text-sm"><span class="text-ink-400">→</span><input type="date" id="pt" value="${to}" class="field !h-9 !w-auto text-sm">
+            <button data-wk="7" class="w-9 h-9 rounded-md border border-ink-200 hover:border-ink-400 material-symbols-outlined">chevron_right</button>
+            <a href="/api/admin/sav/partners/${p.id}/preview.pdf?from=${from}&to=${to}" target="_blank" class="h-9 px-3 rounded-md border border-ink-200 hover:border-cobalt hover:text-cobalt font-bold text-sm flex items-center gap-1"><span class="material-symbols-outlined text-lg">picture_as_pdf</span>Fiche PDF</a>
+          </div></div>
+        <p class="text-xs text-ink-500 mb-3">Du ${dfr(from)} au ${dfr(to)} : ${d.period.length} téléphone(s), ${periodDone.length} rendu(s) pour <b>${fmt(periodTotal)}</b>.</p>
+        ${table(d.period, { empty: 'Aucun mouvement sur cette période.' })}</div>`, 'mt-6')}
+
+      <div class="mt-6 grid xl:grid-cols-[1fr_1fr] gap-6 items-start">
+        ${card(`<div class="p-5">
+          <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-bolt-700">receipt_long</span>Faire le point</h2>
+          <p class="text-sm text-ink-600 mt-1">Regroupe tous les téléphones rendus jusqu'au ${dfr(to)} et pas encore facturés, dans un point à remettre au partenaire (PDF), puis à marquer payé.</p>
+          <div class="mt-4 rounded-xl bg-ink text-white p-4 flex items-center justify-between"><div><div class="text-[11px] font-extrabold tracking-wider text-ink-300">À FACTURER</div><div class="text-sm text-ink-300">${d.unbilled.length} téléphone(s)</div></div><div class="text-2xl font-extrabold text-bolt">${fmt(unbilledTotal)}</div></div>
+          ${role() !== 'reparateur' ? `<button id="st-make" ${d.unbilled.length ? '' : 'disabled'} class="mt-4 w-full h-11 rounded-md bg-bolt hover:bg-bolt-400 disabled:opacity-50 font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">done_all</span>Clôturer le point du ${dfr(from)} au ${dfr(to)}</button>` : ''}
+        </div>`)}
+        ${card(`<div class="p-5"><h2 class="font-extrabold flex items-center gap-2 mb-3"><span class="material-symbols-outlined text-emerald-600">payments</span>Points & paiements</h2>
+          <div class="divide-y divide-ink-100">${d.statements.map((s) => `<div class="py-3 flex flex-wrap items-center justify-between gap-2">
+            <div><div class="font-bold">${dfr(s.period_start)} → ${dfr(s.period_end)} <span class="text-xs text-ink-400 font-normal">${esc(s.ref)}</span></div><div class="text-xs text-ink-500">${s.count} téléphone(s) · ${fmt(s.total)}</div></div>
+            <div class="flex items-center gap-2">
+              ${s.paid_at ? `${pill([`Payé ${dfr(s.paid_at)}`, 'bg-emerald-100 text-emerald-700'])}${role() !== 'reparateur' ? `<button data-unpay="${s.id}" class="text-[11px] font-bold text-ink-400 hover:text-red-600">annuler</button>` : ''}`
+                : `${pill(['Non payé', 'bg-red-100 text-red-700'])}${role() !== 'reparateur' ? `<select data-method="${s.id}" class="field !h-8 !w-auto !py-0 text-xs">${pays.map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select><button data-pay="${s.id}" class="h-8 px-3 rounded-md bg-emerald-600 text-white text-xs font-extrabold">Payé</button>` : ''}`}
+              <a href="/api/admin/sav/statements/${s.id}/pdf" target="_blank" class="material-symbols-outlined text-ink-400 hover:text-cobalt" title="PDF">picture_as_pdf</a>
+              ${manager() && !s.paid_at ? `<button data-stdel="${s.id}" class="material-symbols-outlined text-ink-400 hover:text-red-600" title="Supprimer ce point">delete</button>` : ''}
+            </div></div>`).join('') || '<p class="text-sm text-ink-500 py-4">Aucun point pour l’instant.</p>'}</div></div>`)}
+      </div>`;
+    page.querySelectorAll('[data-wk]').forEach((b) => b.addEventListener('click', () => { const n = +b.dataset.wk; go(addDays(from, n), addDays(to, n)); }));
+    ['#pf', '#pt'].forEach((s) => $(s).addEventListener('change', () => { const f = $('#pf').value, t = $('#pt').value; if (f && t && t >= f) go(f, t); }));
+    if ($('#p-edit')) $('#p-edit').onclick = () => partnerModal(p, () => viewPartner(arg));
+    page.querySelectorAll('[data-out]').forEach((b) => b.addEventListener('click', async () => { const r = await call(`/api/admin/repairs/${encodeURIComponent(b.dataset.out)}`); outModal(r, () => viewPartner(arg)); }));
+    if ($('#st-make')) $('#st-make').onclick = async () => {
+      if (!confirm(`Clôturer le point : ${d.unbilled.length} téléphone(s) pour ${fmt(unbilledTotal)} ?`)) return;
+      try { const r = await call('/api/admin/sav/statements', { method: 'POST', body: { partner_id: p.id, from, to } }); toast('Point créé ✓'); window.open(`/api/admin/sav/statements/${r.id}/pdf`, '_blank'); viewPartner(arg); }
+      catch (err) { toast(err.message, 'err'); }
+    };
+    page.querySelectorAll('[data-pay]').forEach((b) => b.addEventListener('click', async () => {
+      try { await call(`/api/admin/sav/statements/${b.dataset.pay}/pay`, { method: 'POST', body: { method: page.querySelector(`[data-method="${b.dataset.pay}"]`).value } }); toast('Paiement enregistré ✓'); viewPartner(arg); } catch (err) { toast(err.message, 'err'); }
+    }));
+    page.querySelectorAll('[data-unpay]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('Annuler ce paiement ?')) return;
+      try { await call(`/api/admin/sav/statements/${b.dataset.unpay}/pay`, { method: 'POST', body: { paid: false } }); viewPartner(arg); } catch (err) { toast(err.message, 'err'); }
+    }));
+    page.querySelectorAll('[data-stdel]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('Supprimer ce point ? Les téléphones redeviennent « à facturer ».')) return;
+      try { await call(`/api/admin/sav/statements/${b.dataset.stdel}`, { method: 'DELETE' }); toast('Point supprimé'); viewPartner(arg); } catch (err) { toast(err.message, 'err'); }
+    }));
+  }
+
+  // ---------- Enregistrement des pages ----------
+  routes['sav-depot'] = ['Nouveau dépôt SAV', (arg) => viewDeposit(String(arg || 'boutique').split('?')[0])];
+  routes.partenaires = ['Partenaires', viewPartners];
+  routes.partenaire = ['Partenaire', viewPartner];
+  window.FABCRM = { priceHint, outModal, modal, signaturePad, cfg };
+})();
