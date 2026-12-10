@@ -296,6 +296,51 @@ db.exec(`CREATE TABLE IF NOT EXISTS expenses (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 )`);
 db.exec('CREATE INDEX IF NOT EXISTS idx_expenses_day ON expenses(day)');
+// Encaissements (journal de l'argent reçu : ventes, acomptes, SAV, paiements partenaires) → points de caisse
+db.exec(`CREATE TABLE IF NOT EXISTS payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL DEFAULT (datetime('now')),
+  kind TEXT NOT NULL,              -- sale · sale_pay · sav · partner
+  ref TEXT,
+  label TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  method TEXT NOT NULL DEFAULT 'especes',
+  user_id INTEGER,
+  user_name TEXT
+)`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_payments_at ON payments(at)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_payments_ref ON payments(ref)');
+// Points de caisse : la vendeuse fait le point (encaissé, dépensé, espèces à remettre), la patronne le valide
+db.exec(`CREATE TABLE IF NOT EXISTS cash_points (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ref TEXT NOT NULL UNIQUE,
+  user_id INTEGER,
+  user_name TEXT,
+  since TEXT NOT NULL,             -- début (inclus), AAAA-MM-JJ HH:MM:SS
+  until TEXT NOT NULL,             -- fin (exclue)
+  data TEXT NOT NULL,              -- détail figé au moment du point (JSON)
+  total_in INTEGER NOT NULL DEFAULT 0,
+  total_out INTEGER NOT NULL DEFAULT 0,
+  expected_cash INTEGER NOT NULL DEFAULT 0,
+  declared_cash INTEGER,
+  note TEXT,
+  status TEXT NOT NULL DEFAULT 'envoye', -- envoye · recu
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  received_at TEXT,
+  received_by TEXT,
+  received_amount INTEGER,
+  received_note TEXT
+)`);
+// Première mise en place : reprise des encaissements déjà saisis
+if (!db.prepare('SELECT COUNT(*) AS n FROM payments').get().n) {
+  const ins = db.prepare('INSERT INTO payments (at, kind, ref, label, amount, method, user_id, user_name) VALUES (?,?,?,?,?,?,?,?)');
+  const uname = (id) => (id ? (db.prepare('SELECT name FROM admin_users WHERE id = ?').get(id) || {}).name || null : 'Super admin');
+  db.transaction(() => {
+    for (const x of db.prepare('SELECT * FROM sales WHERE paid_amount > 0').all()) ins.run(x.created_at, 'sale', x.ref, `${x.qty} × ${x.label}`, x.paid_amount, x.payment_method || 'especes', x.user_id, x.user_name);
+    for (const r of db.prepare("SELECT * FROM repairs WHERE status = 'recuperee' AND out_at IS NOT NULL AND total_amount > 0 AND COALESCE(payment_method, '') != 'compte' AND source != 'partenaire'").all()) ins.run(r.out_at, 'sav', r.ref, `SAV : ${r.brand} ${r.model} — ${r.customer_name}`, r.total_amount, r.payment_method || 'especes', r.out_by || null, uname(r.out_by));
+    for (const t of db.prepare('SELECT s.*, p.name FROM partner_statements s JOIN partners p ON p.id = s.partner_id WHERE s.paid_at IS NOT NULL AND s.total > 0').all()) ins.run(t.paid_at, 'partner', t.ref, `Point partenaire ${t.name}`, t.total, t.paid_method || 'especes', t.created_by || null, uname(t.created_by));
+  })();
+}
 // Page Réparation : marques et modèles gérés depuis l'admin (photo par modèle)
 db.exec(`CREATE TABLE IF NOT EXISTS repair_brands (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

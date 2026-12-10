@@ -35,14 +35,14 @@
   let ME = null;
   let LINKS = {};
   // Pages du Super CRM (les autres restent dans le back-office)
-  const CRM_PAGES = ['dashboard', 'reparations', 'reparation', 'sav-depot', 'partenaires', 'partenaire', 'stock', 'caisse', 'depenses', 'mot-de-passe'];
+  const CRM_PAGES = ['dashboard', 'reparations', 'reparation', 'sav-depot', 'partenaires', 'partenaire', 'stock', 'caisse', 'points-caisse', 'depenses', 'mot-de-passe'];
   // Lien vers une page du back-office depuis le Super CRM (et inversement)
   const adminHref = (hash) => (MODE === 'crm' && !CRM_PAGES.includes(hash.replace('#', '').split('/')[0]) ? (LINKS.admin ? LINKS.admin + hash : null) : hash);
   const crmHref = (hash) => (MODE === 'crm' ? hash : (LINKS.crm || '/supercrm/') + hash);
   // Pages accessibles par rôle limité (les autres rôles voient tout)
   const ROLE_PAGES = {
     reparateur: ['reparations', 'reparation', 'mot-de-passe', 'sav-depot', 'stock'],
-    vendeur: ['reparations', 'reparation', 'mot-de-passe', 'sav-depot', 'partenaires', 'partenaire', 'caisse', 'depenses', 'stock'],
+    vendeur: ['reparations', 'reparation', 'mot-de-passe', 'sav-depot', 'partenaires', 'partenaire', 'caisse', 'points-caisse', 'depenses', 'stock'],
   };
   async function boot() {
     const me = await api('/api/admin/me').catch(() => ({ authenticated: false }));
@@ -213,6 +213,7 @@
       const n = s.pending;
       const b = $('#badge-orders');
       if (b) { b.textContent = n; b.classList.toggle('hidden', !n); }
+      if ($('#badge-cash')) call('/api/admin/cash/points').then((c) => { $('#badge-cash').textContent = c.pending; $('#badge-cash').classList.toggle('hidden', !c.pending); }).catch(() => {});
       if ($('#badge-flash')) call('/api/admin/flash').then((f) => $('#badge-flash').classList.toggle('hidden', !f.live)).catch(() => {});
       const br = $('#badge-repairs');
       br.textContent = s.repairs_pending; br.classList.toggle('hidden', !s.repairs_pending);

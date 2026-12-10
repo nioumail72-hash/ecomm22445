@@ -11,6 +11,7 @@ const { buildOrderPdf, buildRepairPdf } = pdfLib;
 const crm = require('./crm');
 const stock = require('./stock');
 const report = require('./report');
+const cash = require('./cash');
 const imei = require('./imei');
 const seo = require('./seo');
 
@@ -214,7 +215,7 @@ function requireAdmin(req, res, next) {
   // Réparateur : uniquement l'onglet Réparations et son mot de passe
   if (a.role === 'reparateur' && !(req.path.startsWith('/repairs') || req.path.startsWith('/sav/') || req.path.startsWith('/parts') || req.path === '/password')) return res.status(403).json({ error: 'Accès réservé aux réparations.' });
   // Vendeuse : SAV (dépôts, sorties, partenaires), caisse et dépenses
-  if (a.role === 'vendeur' && !(/^\/(repairs|sav\/|parts|pos|expenses)/.test(req.path) || req.path === '/password')) return res.status(403).json({ error: 'Accès réservé à la boutique (SAV et caisse).' });
+  if (a.role === 'vendeur' && !(/^\/(repairs|sav\/|parts|pos|expenses|cash\/)/.test(req.path) || req.path === '/password')) return res.status(403).json({ error: 'Accès réservé à la boutique (SAV et caisse).' });
   req.admin = a;
   next();
 }
@@ -861,6 +862,7 @@ const crmApi = { db, str, toInt, todayAbj, loadRepair, getSettings, REPAIR_ISSUE
 crm.mount(admin, crmApi);
 stock.mount(admin, crmApi); // stock de pièces, caisse boutique, dépenses
 report.mount(admin, crmApi); // tableau de bord de la patronne
+cash.mount(admin, crmApi); // points de caisse (vendeuse → patronne)
 
 // Mon mot de passe (création à la première connexion, ou changement)
 admin.post('/password', (req, res) => {
@@ -1785,7 +1787,7 @@ app.get(ADMIN_PATH, (req, res) => {
   res.sendFile(path.join(adminDir, 'index.html'));
 });
 app.get(ADMIN_PATH + '/admin.js', (req, res) => { noStore(res); res.sendFile(path.join(adminDir, 'admin.js')); });
-for (const f of ['crm.js', 'crm-stock.js', 'crm-dashboard.js']) app.get([ADMIN_PATH + '/' + f, REPAIR_PATH + '/' + f, CRM_PATH + '/' + f], (req, res) => { noStore(res); res.sendFile(path.join(adminDir, f)); });
+for (const f of ['crm.js', 'crm-stock.js', 'crm-dashboard.js', 'crm-cash.js']) app.get([ADMIN_PATH + '/' + f, REPAIR_PATH + '/' + f, CRM_PATH + '/' + f], (req, res) => { noStore(res); res.sendFile(path.join(adminDir, f)); });
 // Espace atelier (réparateurs) : même application, en mode « atelier »
 const atelierDir = path.join(__dirname, 'public', 'atelier');
 app.get(REPAIR_PATH, (req, res) => {

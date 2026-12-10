@@ -224,6 +224,7 @@
     const bar = periodBar(from, to, (f, t) => { posRange = [f, t]; viewPos(); });
     const showProfit = role() !== 'vendeur';
     page.innerHTML = `
+      ${A.mode === 'crm' ? `<a href="#points-caisse" class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 flex items-center gap-2 hover:shadow-card transition"><span class="material-symbols-outlined">calculate</span><span class="flex-1">Fin de journée ou de semaine ? Faites le point de caisse et envoyez-le à la patronne.</span><span class="material-symbols-outlined">chevron_right</span></a>` : ''}
       <div class="grid xl:grid-cols-[420px_1fr] gap-6 items-start">
         ${card(`<form id="pos-form" class="p-5 space-y-4">
           <h2 class="font-extrabold text-lg flex items-center gap-2"><span class="material-symbols-outlined text-bolt-700">point_of_sale</span>Nouvelle vente</h2>
@@ -317,10 +318,16 @@
       if (!confirm('Supprimer cette vente ? Le stock du site est remis si besoin.')) return;
       try { await call(`/api/admin/pos/sales/${b.dataset.sdel}`, { method: 'DELETE' }); toast('Vente supprimée'); viewPos(); } catch (e) { toast(e.message, 'err'); }
     }));
-    page.querySelectorAll('[data-spay]').forEach((b) => b.addEventListener('click', async () => {
-      const v = prompt('Montant encaissé (laisser vide = solde complet) :', '');
-      if (v === null) return;
-      try { await call(`/api/admin/pos/sales/${b.dataset.spay}/pay`, { method: 'POST', body: { amount: v } }); toast('Encaissement enregistré ✓'); viewPos(); } catch (e) { toast(e.message, 'err'); }
+    page.querySelectorAll('[data-spay]').forEach((b) => b.addEventListener('click', () => {
+      const PAY = { especes: 'Espèces', wave: 'Wave', orange: 'Orange Money', mtn: 'MTN MoMo', moov: 'Moov Money' };
+      const m = modal('Encaisser un reste', 'paid', `<form class="space-y-4">
+        <label class="block"><span class="text-sm font-bold">Montant reçu (F CFA)</span><input name="amount" type="number" min="1" class="field mt-1" placeholder="Vide = tout le reste"></label>
+        <div><span class="text-sm font-bold">Mode de paiement</span><div class="mt-1 flex flex-wrap gap-2">${Object.entries(PAY).map(([k, l], i) => `<label class="cursor-pointer"><input type="radio" name="method" value="${k}" ${i ? '' : 'checked'} class="peer sr-only"><span class="block rounded-full border border-ink-200 px-3 h-9 leading-9 text-sm font-bold peer-checked:bg-ink peer-checked:text-white">${l}</span></label>`).join('')}</div></div>
+        <button class="w-full h-11 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold">Enregistrer l'encaissement</button></form>`);
+      m.box.querySelector('form').onsubmit = async (e) => {
+        e.preventDefault(); const f = e.target;
+        try { await call(`/api/admin/pos/sales/${b.dataset.spay}/pay`, { method: 'POST', body: { amount: f.amount.value, method: f.method.value } }); m.close(); toast('Encaissement enregistré ✓'); viewPos(); } catch (ex) { toast(ex.message, 'err'); }
+      };
     }));
     upd(); f.label.focus();
   }

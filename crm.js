@@ -35,6 +35,12 @@ function mount(admin, d) {
     try { db.prepare('INSERT INTO activity (user_id, user_name, kind, ref, text, amount) VALUES (?,?,?,?,?,?)').run(req.admin.id || null, req.admin.name || 'Super admin', kind, refv || null, text, amount); } catch (e) { console.error('✗ journal :', e.message); }
   };
   d.logActivity = log;
+  // Journal des encaissements (sert aux points de caisse)
+  d.recordPayment = (req, kind, refv, label, amount, method) => {
+    if (!(amount > 0) || !method || method === 'compte') return;
+    db.prepare('INSERT INTO payments (kind, ref, label, amount, method, user_id, user_name) VALUES (?,?,?,?,?,?,?)').run(kind, refv || null, label, amount, method, req.admin.id || null, req.admin.name || 'Super admin');
+  };
+  d.removePayments = (kinds, refv) => { db.prepare(`DELETE FROM payments WHERE ref = ? AND kind IN (${kinds.map(() => '?').join(',')})`).run(refv, ...kinds); };
   const splitDevice = (txt) => {
     const t = str(txt, 80).trim().replace(/\s+/g, ' ');
     const brands = db.prepare('SELECT name FROM repair_brands').all().map((b) => b.name);
@@ -138,6 +144,8 @@ function mount(admin, d) {
     db.prepare(`UPDATE repairs SET status = 'recuperee', outcome = ?, part_amount = ?, labor_amount = ?, total_amount = ?, picked_by = ?, signature = COALESCE(?, signature),
       payment_method = ?, out_at = datetime('now'), out_by = ?, updated_at = datetime('now') WHERE id = ?`)
       .run(outcome, part || null, labor || null, total, picked || r.customer_name, sig, method, req.admin.id || null, r.id);
+    d.removePayments(['sav'], r.ref);
+    if (r.source !== 'partenaire') d.recordPayment(req, 'sav', r.ref, `SAV : ${r.brand} ${r.model} — ${r.customer_name}`, total, method);
     log(req, r.source === 'partenaire' ? 'partner_out' : 'sav_out', r.ref, `${outcome === 'repare' ? 'Réparé et rendu' : 'Rendu sans réparation'} : ${r.brand} ${r.model} — ${r.customer_name}${picked ? ` (récupéré par ${picked})` : ''}`, total);
     res.json({ ok: true, total });
   });
@@ -148,6 +156,7 @@ function mount(admin, d) {
     if (!r || r.status !== 'recuperee') return res.status(400).json({ error: 'Rien à annuler.' });
     if (r.statement_id) return res.status(400).json({ error: 'Cette réparation est déjà dans un point partenaire : supprimez d’abord ce point.' });
     db.prepare("UPDATE repairs SET status = 'prete', out_at = NULL, out_by = NULL, updated_at = datetime('now') WHERE id = ?").run(r.id);
+    d.removePayments(['sav'], r.ref);
     log(req, 'sav_reopen', r.ref, `Sortie annulée : ${r.brand} ${r.model} — ${r.customer_name}`);
     res.json({ ok: true });
   });
@@ -244,6 +253,8 @@ function mount(admin, d) {
     const paid = req.body && req.body.paid === false ? null : new Date().toISOString().replace('T', ' ').slice(0, 19);
     const method = PAYMENTS[req.body && req.body.method] ? req.body.method : 'especes';
     db.prepare('UPDATE partner_statements SET paid_at = ?, paid_method = ? WHERE id = ?').run(paid, paid ? method : null, st.id);
+    d.removePayments(['partner'], st.ref);
+    if (paid) d.recordPayment(req, 'partner', st.ref, `Point partenaire ${st.name}`, st.total, method);
     log(req, paid ? 'statement_paid' : 'statement_unpaid', st.ref, `${paid ? 'Paiement reçu' : 'Paiement annulé'} : point ${st.name} (${st.period_start} → ${st.period_end})`, paid ? st.total : null);
     res.json({ ok: true });
   });

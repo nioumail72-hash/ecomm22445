@@ -210,6 +210,7 @@ function mount(admin, d) {
         PAYMENTS[b.payment_method] ? b.payment_method : 'especes', status, paid, str(b.customer_name, 80).trim() || null, str(b.customer_phone, 30).trim() || null, str(b.note, 300).trim() || null, moveStock ? 1 : 0, ...who(req));
       if (moveStock) db.prepare("UPDATE products SET stock = MAX(stock - ?, 0), updated_at = datetime('now') WHERE id = ?").run(qty, product.id);
       if (product && cost && !product.cost_price) db.prepare('UPDATE products SET cost_price = ? WHERE id = ?').run(cost, product.id);
+      if (d.recordPayment) d.recordPayment(req, 'sale', ref, `${qty} × ${label}`, paid, PAYMENTS[b.payment_method] ? b.payment_method : 'especes');
     })();
     log(req, 'sale', ref, `Vente boutique : ${qty} × ${label}${status !== 'paye' ? ` (${status === 'acompte' ? 'acompte' : 'à crédit'})` : ''}`, total);
     res.status(201).json({ ref, total });
@@ -221,6 +222,7 @@ function mount(admin, d) {
     const amount = pos(req.body.amount) || s.total - s.paid_amount;
     const paid = Math.min(s.paid_amount + amount, s.total);
     db.prepare('UPDATE sales SET paid_amount = ?, status = ? WHERE id = ?').run(paid, paid >= s.total ? 'paye' : s.status, s.id);
+    if (d.recordPayment) d.recordPayment(req, 'sale_pay', s.ref, `Encaissement : ${s.qty} × ${s.label}`, paid - s.paid_amount, PAYMENTS[req.body.method] ? req.body.method : s.payment_method || 'especes');
     log(req, 'sale_pay', s.ref, `Encaissement : ${s.label}${paid >= s.total ? ' (soldé)' : ''}`, paid - s.paid_amount);
     res.json({ ok: true });
   });
@@ -232,6 +234,7 @@ function mount(admin, d) {
     db.transaction(() => {
       if (s.stock_moved && s.product_id) db.prepare('UPDATE products SET stock = stock + ? WHERE id = ?').run(s.qty, s.product_id);
       db.prepare('DELETE FROM sales WHERE id = ?').run(s.id);
+      if (d.removePayments) d.removePayments(['sale', 'sale_pay'], s.ref);
     })();
     log(req, 'sale_del', s.ref, `Vente supprimée : ${s.qty} × ${s.label}`, -s.total);
     res.json({ ok: true });

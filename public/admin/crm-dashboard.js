@@ -17,7 +17,7 @@
     ['site', 'Ventes site', '#f2a600', 'language'],
   ];
   const EXP = { pieces: 'Achat de pièces', transport: 'Transport / livraison', loyer: 'Loyer', electricite: 'Électricité / internet', salaires: 'Salaires / primes', fournitures: 'Fournitures', marketing: 'Publicité', divers: 'Divers' };
-  const ACT_ICON = { sav_in: 'person_add', sav_out: 'assignment_turned_in', partner_in: 'domain_add', partner_out: 'assignment_turned_in', partner_new: 'handshake', statement: 'receipt_long', statement_paid: 'paid', sale: 'point_of_sale', sale_pay: 'paid', sale_del: 'delete', expense: 'payments', expense_del: 'delete', part_in: 'login', part_out: 'output', part_external: 'storefront', part_adjust: 'rule', part_return: 'undo', part_new: 'memory', login: 'login', repair_status: 'sync' };
+  const ACT_ICON = { sav_in: 'person_add', sav_out: 'assignment_turned_in', partner_in: 'domain_add', partner_out: 'assignment_turned_in', partner_new: 'handshake', statement: 'receipt_long', statement_paid: 'paid', sale: 'point_of_sale', sale_pay: 'paid', sale_del: 'delete', expense: 'payments', expense_del: 'delete', part_in: 'login', part_out: 'output', part_external: 'storefront', part_adjust: 'rule', part_return: 'undo', part_new: 'memory', login: 'login', repair_status: 'sync', cash_point: 'point_of_sale', cash_point_ok: 'verified', cash_point_undo: 'undo', cash_point_del: 'delete' };
   let range = null;
 
   const delta = (cur, prev) => {
@@ -100,6 +100,7 @@
     const share = STREAMS.map(([k, l, col]) => ({ k, l, col, v: c.streams[k] })).filter((s) => s.v > 0);
     const w = d.watch;
     const alerts = [
+      w.cash_pending && w.cash_pending.n ? ['point_of_sale', `${w.cash_pending.n} point(s) de caisse à valider : ${fmt(w.cash_pending.amount)} à recevoir`, '#points-caisse', 'bg-emerald-50 text-emerald-800 border-emerald-200'] : null,
       w.ready ? ['inventory', `${w.ready} téléphone(s) prêt(s) à récupérer`, '#reparations', 'bg-emerald-50 text-emerald-800 border-emerald-200'] : null,
       w.stuck.length ? ['schedule', `${w.stuck.length} téléphone(s) à l’atelier depuis plus de 7 jours`, '#reparations', 'bg-bolt-50 text-bolt-700 border-bolt-200'] : null,
       w.low_parts.length ? ['warning', `${w.low_parts.length} pièce(s) en stock à risque`, '#stock', 'bg-red-50 text-red-700 border-red-200'] : null,

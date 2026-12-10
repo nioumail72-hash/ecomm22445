@@ -99,6 +99,7 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 - **Partenaires** (entreprises qui déposent des téléphones) : dépôt de plusieurs téléphones d'un coup (déposant, modèle, IMEI, panne, carte mère ou non), récupération signée, **point hebdomadaire** en PDF (comme la fiche papier) et suivi des paiements
 - **Stock de pièces** : entrées, sorties par réparation et par réparateur, pièces achetées dans un autre magasin, corrections d'inventaire, alertes de stock bas
 - **Caisse boutique** : ventes en magasin (stock ou commande), prix d'achat → bénéfice, acomptes et crédits, dépenses par catégorie
+- **Point de caisse** : la vendeuse fait son point (depuis le dernier point, la journée ou une autre période) : encaissé par mode de paiement (espèces, Wave, Orange Money…), ventes, restes d'acomptes encaissés, SAV, paiements partenaires, dépenses et pièces achetées ailleurs → **espèces à remettre** ; elle saisit les espèces comptées (écart affiché) et l'envoie. La patronne le voit dans le Super CRM (badge + alerte au tableau de bord), peut regarder la caisse en direct, valide le montant reçu (écart et note), imprime avec signatures
 - WhatsApp n'est utilisé que pour les clients du site ; tout le reste apparaît dans le tableau de bord
 
 ## Installation
