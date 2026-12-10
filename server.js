@@ -9,6 +9,7 @@ const notify = require('./notify');
 const pdfLib = require('./pdf');
 const { buildOrderPdf, buildRepairPdf } = pdfLib;
 const crm = require('./crm');
+const stock = require('./stock');
 const imei = require('./imei');
 const seo = require('./seo');
 
@@ -109,6 +110,7 @@ function parseProduct(row, flash) {
   try { images = JSON.parse(row.images || '[]'); } catch { images = []; }
   try { variants = JSON.parse(row.variants || '[]'); } catch { variants = []; }
   const out = { ...row, images, variants, featured: !!row.featured, is_new: !!row.is_new, active: !!row.active, flash: false };
+  if (flash && typeof flash === 'object') delete out.cost_price; // site public : le prix d'achat reste interne
   if (flash && flash.live && flash.items.has(row.id)) {
     const fp = flash.items.get(row.id);
     const delta = row.price - fp;
@@ -852,6 +854,7 @@ admin.use(requireAdmin);
 // CRM : SAV boutique, partenaires, journal d'activité
 const crmApi = { db, str, toInt, todayAbj, loadRepair, getSettings, REPAIR_ISSUES, repairSettings, pdf: pdfLib, DATA_DIR };
 crm.mount(admin, crmApi);
+stock.mount(admin, crmApi); // stock de pièces, caisse boutique, dépenses
 
 // Mon mot de passe (création à la première connexion, ou changement)
 admin.post('/password', (req, res) => {
@@ -1023,6 +1026,7 @@ function productFromBody(b, existingId) {
     price,
     old_price: oldPrice && oldPrice > price ? oldPrice : null,
     stock: Math.max(0, toInt(b.stock, 0)),
+    cost_price: b.cost_price === '' || b.cost_price == null ? null : Math.max(0, toInt(b.cost_price, 0)) || null,
     badge: BADGES.includes(b.badge) ? b.badge : null,
     description: str(b.description, 5000),
     specs: str(b.specs, 5000),
@@ -1037,8 +1041,8 @@ function productFromBody(b, existingId) {
 admin.post('/products', (req, res) => {
   try {
     const p = productFromBody(req.body);
-    const info = db.prepare(`INSERT INTO products (name, slug, sku, brand, category_id, price, old_price, stock, badge, description, specs, images, variants, featured, is_new, active)
-      VALUES (@name, @slug, @sku, @brand, @category_id, @price, @old_price, @stock, @badge, @description, @specs, @images, @variants, @featured, @is_new, @active)`).run(p);
+    const info = db.prepare(`INSERT INTO products (name, slug, sku, brand, category_id, price, old_price, stock, cost_price, badge, description, specs, images, variants, featured, is_new, active)
+      VALUES (@name, @slug, @sku, @brand, @category_id, @price, @old_price, @stock, @cost_price, @badge, @description, @specs, @images, @variants, @featured, @is_new, @active)`).run(p);
     res.status(201).json({ id: info.lastInsertRowid });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
@@ -1049,7 +1053,7 @@ admin.put('/products/:id', (req, res) => {
     if (!db.prepare('SELECT 1 FROM products WHERE id = ?').get(id)) return res.status(404).json({ error: 'Produit introuvable' });
     const p = productFromBody(req.body, id);
     db.prepare(`UPDATE products SET name=@name, slug=@slug, sku=@sku, brand=@brand, category_id=@category_id, price=@price, old_price=@old_price,
-      stock=@stock, badge=@badge, description=@description, specs=@specs, images=@images, variants=@variants, featured=@featured, is_new=@is_new, active=@active,
+      stock=@stock, cost_price=@cost_price, badge=@badge, description=@description, specs=@specs, images=@images, variants=@variants, featured=@featured, is_new=@is_new, active=@active,
       updated_at=datetime('now') WHERE id=@id`).run({ ...p, id });
     res.json({ ok: true });
   } catch (e) { res.status(400).json({ error: e.message }); }
@@ -1775,7 +1779,7 @@ app.get(ADMIN_PATH, (req, res) => {
   res.sendFile(path.join(adminDir, 'index.html'));
 });
 app.get(ADMIN_PATH + '/admin.js', (req, res) => { noStore(res); res.sendFile(path.join(adminDir, 'admin.js')); });
-app.get([ADMIN_PATH + '/crm.js', REPAIR_PATH + '/crm.js'], (req, res) => { noStore(res); res.sendFile(path.join(adminDir, 'crm.js')); });
+for (const f of ['crm.js', 'crm-stock.js', 'crm-dashboard.js']) app.get([ADMIN_PATH + '/' + f, REPAIR_PATH + '/' + f], (req, res) => { noStore(res); res.sendFile(path.join(adminDir, f)); });
 // Espace atelier (réparateurs) : même application, en mode « atelier »
 const atelierDir = path.join(__dirname, 'public', 'atelier');
 app.get(REPAIR_PATH, (req, res) => {

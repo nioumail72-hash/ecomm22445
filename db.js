@@ -226,6 +226,76 @@ db.exec(`CREATE TABLE IF NOT EXISTS activity (
 db.exec('CREATE INDEX IF NOT EXISTS idx_activity_at ON activity(at)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_repairs_out ON repairs(out_at)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_repairs_partner ON repairs(partner_id)');
+// ---------- CRM : stock de pièces, caisse boutique, dépenses ----------
+addColumn('products', 'cost_price', 'INTEGER'); // prix d'achat (prix de gros) : jamais affiché sur le site
+db.exec(`CREATE TABLE IF NOT EXISTS parts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'autre',
+  compat TEXT,                    -- modèles compatibles (texte libre)
+  qty INTEGER NOT NULL DEFAULT 0,
+  cost INTEGER NOT NULL DEFAULT 0, -- prix d'achat unitaire (dernier connu)
+  price INTEGER,                   -- prix facturé conseillé
+  min_qty INTEGER NOT NULL DEFAULT 1, -- seuil d'alerte « stock à risque »
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+// Mouvements : in (entrée en stock) · out (sortie pour une réparation) · external (pièce achetée dans un autre magasin)
+// · adjust (correction, casse, perte) · return (pièce remise en stock)
+db.exec(`CREATE TABLE IF NOT EXISTS part_moves (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL DEFAULT (datetime('now')),
+  part_id INTEGER REFERENCES parts(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL,
+  label TEXT NOT NULL,
+  qty INTEGER NOT NULL,
+  unit_cost INTEGER NOT NULL DEFAULT 0,
+  total_cost INTEGER NOT NULL DEFAULT 0,
+  repair_ref TEXT,
+  supplier TEXT,
+  note TEXT,
+  user_id INTEGER,
+  user_name TEXT
+)`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_moves_at ON part_moves(at)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_moves_repair ON part_moves(repair_ref)');
+db.exec(`CREATE TABLE IF NOT EXISTS sales (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ref TEXT NOT NULL UNIQUE,
+  day TEXT NOT NULL,               -- AAAA-MM-JJ
+  product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+  label TEXT NOT NULL,
+  qty INTEGER NOT NULL DEFAULT 1,
+  unit_price INTEGER NOT NULL,
+  total INTEGER NOT NULL,
+  unit_cost INTEGER NOT NULL DEFAULT 0,
+  cost_total INTEGER NOT NULL DEFAULT 0,
+  provenance TEXT NOT NULL DEFAULT 'stock', -- stock · commande (achetée chez le fournisseur pour la vente)
+  payment_method TEXT,
+  status TEXT NOT NULL DEFAULT 'paye',      -- paye · acompte · credit
+  paid_amount INTEGER NOT NULL DEFAULT 0,
+  customer_name TEXT,
+  customer_phone TEXT,
+  note TEXT,
+  stock_moved INTEGER NOT NULL DEFAULT 0,   -- 1 si le stock du produit a été décrémenté
+  user_id INTEGER,
+  user_name TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_sales_day ON sales(day)');
+db.exec(`CREATE TABLE IF NOT EXISTS expenses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  day TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'divers',
+  label TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  payment_method TEXT,
+  user_id INTEGER,
+  user_name TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_expenses_day ON expenses(day)');
 // Page Réparation : marques et modèles gérés depuis l'admin (photo par modèle)
 db.exec(`CREATE TABLE IF NOT EXISTS repair_brands (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

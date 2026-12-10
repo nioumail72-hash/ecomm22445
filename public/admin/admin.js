@@ -381,6 +381,7 @@
             <div id="price-wrap"><label class="label">Prix de vente (CFA) *</label><input name="price" type="number" min="0" step="1" required class="field text-lg font-bold" value="${esc(p.price)}"></div>
             <div><label class="label">Ancien prix barré (CFA)</label><input name="old_price" type="number" min="0" step="1" class="field" value="${esc(p.old_price || '')}" placeholder="Laisser vide si pas de promo"><p id="disc" class="text-xs text-emerald-700 font-bold mt-1"></p></div>
             <div><label class="label">Quantité en stock *</label><input name="stock" type="number" min="0" step="1" class="field" value="${esc(p.stock)}"></div>
+            <div><label class="label">Prix d'achat / prix de gros (CFA)</label><input name="cost_price" type="number" min="0" step="1" class="field" value="${esc(p.cost_price || '')}" placeholder="Interne, jamais affiché sur le site"><p class="text-xs text-ink-500 mt-1">Sert au calcul du bénéfice dans la caisse et le tableau de bord.</p></div>
             <div><label class="label">Badge</label><select name="badge" class="field">${Object.entries(BADGES).map(([k, v]) => `<option value="${k}" ${k === (p.badge || '') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
             <div class="space-y-2.5 pt-1 text-sm">
               <label class="flex items-center justify-between gap-3"><span><b>En ligne</b><span class="block text-xs text-ink-500">Visible dans la boutique</span></span><input type="checkbox" name="active" class="w-5 h-5 accent-cobalt" ${p.active ? 'checked' : ''}></label>
@@ -401,7 +402,7 @@
       const f = form.elements;
       return {
         name: f.name.value, brand: f.brand.value, sku: f.sku.value.toUpperCase(), category_id: f.category_id.value,
-        price: f.price.value, old_price: f.old_price.value, stock: f.stock.value, badge: f.badge.value,
+        price: f.price.value, old_price: f.old_price.value, stock: f.stock.value, cost_price: f.cost_price.value, badge: f.badge.value,
         description: f.description.value, specs: f.specs.value, images, variants: readVariants(),
         active: f.active.checked, featured: f.featured.checked, is_new: f.is_new.checked,
       };
@@ -986,6 +987,7 @@
               ${tech || shop || src !== 'site' ? '' : '<button id="rnotify" class="font-bold text-cobalt hover:underline">Renvoyer l\'alerte</button>'}
             </div></div>`)}
           ${card(handover, out ? 'border-emerald-200' : 'border-cobalt-100')}
+          ${card('<div id="r-parts" class="p-5"></div>')}
           ${card(`<div class="p-5"><h2 class="font-extrabold flex items-center gap-2 mb-3"><span class="material-symbols-outlined text-cobalt">fingerprint</span>IMEI</h2><div id="r-imei"></div></div>`)}
           ${card(`<form id="r-form" class="p-5 space-y-4">
             <h2 class="font-extrabold">Suivi atelier</h2>
@@ -1026,6 +1028,7 @@
     if (rf.motherboard) rf.motherboard.addEventListener('change', upd);
     upd();
     if (window.FABCRM) FABCRM.cfg().then(upd).catch(() => {});
+    if (window.FABSTOCK) FABSTOCK.repairParts($('#r-parts'), r, () => viewRepair(r.ref));
     if ($('#hand-out')) $('#hand-out').addEventListener('click', () => FABCRM.outModal(r, () => viewRepair(r.ref)));
     if ($('#reopen')) $('#reopen').addEventListener('click', async () => {
       if (!confirm('Annuler la remise ? Le téléphone repasse en « Prêt à récupérer ».')) return;
