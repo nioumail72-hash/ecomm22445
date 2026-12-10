@@ -236,6 +236,7 @@ const DEFAULT_SETTINGS = {
   // Réparation : ateliers (une ligne « Nom | adresse »), jours (0 = dimanche … 6 = samedi), horaires, capacité par créneau
   repair_agencies: 'Abidjan – Treichville | Gare de Bassam, centre commercial Koubessi\nBouaké – Quartier Commerce | Quartier Commerce, Bouaké',
   // Vente flash (gérée depuis l'admin) : désactivée par défaut
+  snow_mode: 'auto', // flocons de neige : auto (1er déc. → 6 janv.) / on / off
   flash_active: '0',
   flash_title: 'Vente flash de la semaine',
   flash_start: '',

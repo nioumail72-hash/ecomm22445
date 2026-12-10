@@ -294,7 +294,7 @@
           <td class="px-4 py-3"><span class="font-bold ${p.stock <= 0 ? 'text-red-600' : p.stock <= 3 ? 'text-bolt-700' : ''}">${p.stock}</span></td>
           <td class="px-4 py-3"><div class="flex flex-wrap gap-1">${p.active ? pill(['En ligne', 'bg-emerald-100 text-emerald-700']) : pill(['Masqué', 'bg-ink-100 text-ink-500'])}${p.featured ? pill(['À la une', 'bg-bolt text-ink']) : ''}${(p.variants || []).length ? pill([`${p.variants.length} capacité(s)`, 'bg-cobalt-50 text-cobalt']) : ''}${p.is_new ? pill(['Nouveau', 'bg-cobalt-50 text-cobalt']) : ''}</div></td>
           <td class="px-4 py-3 text-right whitespace-nowrap">
-            <a href="/produit?slug=${encodeURIComponent(p.slug)}" target="_blank" class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1" title="Voir">visibility</a>
+            <a href="/produit/${encodeURIComponent(p.slug)}" target="_blank" class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1" title="Voir">visibility</a>
             <a href="#produit/${p.id}" class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1" title="Modifier">edit</a>
             <button data-dup="${p.id}" class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1" title="Dupliquer">content_copy</button>
             <button data-del="${p.id}" class="material-symbols-outlined text-ink-400 hover:text-red-600 p-1" title="Supprimer">delete</button>
@@ -1509,6 +1509,8 @@
             ${f('address', 'Adresse', { full: true })}
             ${f('announcement', 'Message du bandeau supérieur', { full: true })}
             ${f('banner_image', 'Image de la bannière « Mobilité » (URL)', { full: true })}
+            <div class="sm:col-span-2"><label class="label">❄️ Flocons de neige sur le site</label><select name="snow_mode" class="field">${[['auto', 'Automatique : du 1er décembre au 6 janvier'], ['on', 'Toujours activés'], ['off', 'Désactivés']].map(([k, v]) => `<option value="${k}" ${k === (s.snow_mode || 'auto') ? 'selected' : ''}>${v}</option>`).join('')}</select>
+              <p class="text-xs text-ink-500 mt-1">Chaque visiteur peut aussi les masquer avec le petit bouton ❄ en bas à gauche.</p></div>
           </div></div>`)}
         <div class="flex justify-end"><button class="h-12 px-8 rounded-md bg-cobalt hover:bg-cobalt-700 text-white font-extrabold flex items-center gap-2"><span class="material-symbols-outlined">save</span>Enregistrer les réglages</button></div>
       </form>`;

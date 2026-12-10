@@ -319,7 +319,7 @@
   };
   FAB.productCard = (p) => {
     const d = FAB.discount(p);
-    const url = `/produit?slug=${encodeURIComponent(p.slug)}`;
+    const url = `/produit/${encodeURIComponent(p.slug)}`;
     const out = p.stock <= 0;
     const caps = p.variants || [];
     return `<article class="product-card bg-white border border-ink-200 rounded-lg overflow-hidden flex flex-col">
@@ -358,7 +358,7 @@
     if (!p) return;
     const caps = p.variants || [];
     // Plusieurs capacités : le client choisit sur la fiche produit
-    if (caps.length > 1) { location.href = `/produit?slug=${encodeURIComponent(p.slug)}`; return; }
+    if (caps.length > 1) { location.href = `/produit/${encodeURIComponent(p.slug)}`; return; }
     FAB.cart.add(p, 1, '', caps[0] ? caps[0].label : '');
     FAB.toast(`« ${p.name.slice(0, 40)} » ajouté au panier`);
     btn.classList.add('bg-bolt', 'text-ink');
@@ -368,5 +368,6 @@
   FAB.init = (active) => {
     FAB.renderHeader(active);
     FAB.renderFooter();
+    FAB.settings().then((s) => { if (window.FABSnow) window.FABSnow.start(s.snow_mode); });
   };
 })();

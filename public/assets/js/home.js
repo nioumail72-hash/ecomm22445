@@ -65,7 +65,7 @@
   show('news-wrap', news.length > 0);
 
   const mini = (p) => `
-    <a href="/produit?slug=${encodeURIComponent(p.slug)}" class="border border-ink-200 rounded-lg p-3 hover:border-cobalt hover:shadow-card transition block">
+    <a href="/produit/${encodeURIComponent(p.slug)}" class="border border-ink-200 rounded-lg p-3 hover:border-cobalt hover:shadow-card transition block">
       <div class="aspect-square">${FAB.img(p.images[0], p.name, 'w-full h-full object-contain')}</div>
       <div class="text-[13px] font-semibold mt-2 line-clamp-2 min-h-[2.5em]">${esc(p.name)}</div>
       <div class="font-extrabold mt-1">${fmt(p.price)}</div>
@@ -86,7 +86,7 @@
   const top = featured[0] || deals[0];
   if (top) {
     const card = document.getElementById('hero-deal');
-    card.href = `/produit?slug=${encodeURIComponent(top.slug)}`;
+    card.href = `/produit/${encodeURIComponent(top.slug)}`;
     card.querySelector('[data-name]').textContent = top.name;
     card.querySelector('[data-price]').textContent = fmt(top.price);
     const img = card.querySelector('[data-img]');
@@ -128,7 +128,7 @@ function initSlider(items) {
     const caps = p.variants || [];
     const cap = caps.length ? caps[0].label : '';
     const brand = (p.brand || '').toUpperCase();
-    return `<a href="/produit?slug=${encodeURIComponent(p.slug)}" class="slide ${i ? '' : 'on'} grid grid-rows-[210px_1fr] md:grid-rows-1 md:grid-cols-[1.1fr_1fr] md:items-center" data-i="${i}">
+    return `<a href="/produit/${encodeURIComponent(p.slug)}" class="slide ${i ? '' : 'on'} grid grid-rows-[210px_1fr] md:grid-rows-1 md:grid-cols-[1.1fr_1fr] md:items-center" data-i="${i}">
       <div class="absolute inset-0 overflow-hidden pointer-events-none">${confetti()}</div>
       <div class="relative z-10 px-6 pt-2 md:pl-14 md:pt-0 order-2 md:order-1 pb-16 md:pb-0">
         <div class="anim s-brand flex items-center gap-2"><span class="bg-bolt text-ink text-[10px] font-extrabold tracking-wider px-2 py-0.5 rounded-sm">À LA UNE</span>${p.flash ? '<span class="bg-white text-ink text-[10px] font-extrabold px-2 py-0.5 rounded-sm">VENTE FLASH</span>' : ''}</div>

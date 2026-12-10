@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/assets/css/tailwind.css">
   <link rel="stylesheet" href="/assets/css/style.css">
   <script src="/assets/js/app.js"></script>
+  <script src="/assets/js/snow.js" defer></script>
 </head>
 <body>
   <header id="site-header" class="sticky top-0 z-50 shadow-sm"></header>
@@ -32,7 +33,7 @@
   (async function () {
     const { esc, fmt, api } = FAB;
     FAB.init('');
-    const slug = FAB.qs('slug') || FAB.qs('id');
+    const slug = decodeURIComponent((location.pathname.match(/^\/produit\/([^/?#]+)/) || [])[1] || '') || FAB.qs('slug') || FAB.qs('id');
     const root = document.getElementById('product');
     let p, s;
     try {

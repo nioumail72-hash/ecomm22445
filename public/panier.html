@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/assets/css/tailwind.css">
   <link rel="stylesheet" href="/assets/css/style.css">
   <script src="/assets/js/app.js"></script>
+  <script src="/assets/js/snow.js" defer></script>
 </head>
 <body>
   <header id="site-header" class="sticky top-0 z-50 shadow-sm"></header>
@@ -217,10 +218,10 @@
       const items = cart.normalize(cart.read());
       document.getElementById('lines').innerHTML = items.map((i) => `
         <div class="flex gap-3 md:gap-4 border border-ink-200 rounded-lg p-3">
-          <a href="/produit?slug=${encodeURIComponent(i.slug)}" class="w-20 h-20 md:w-24 md:h-24 shrink-0 bg-white border border-ink-100 rounded-md p-1.5">${FAB.img(i.image, i.name, 'w-full h-full object-contain')}</a>
+          <a href="/produit/${encodeURIComponent(i.slug)}" class="w-20 h-20 md:w-24 md:h-24 shrink-0 bg-white border border-ink-100 rounded-md p-1.5">${FAB.img(i.image, i.name, 'w-full h-full object-contain')}</a>
           <div class="flex-1 min-w-0">
             <div class="flex justify-between gap-3">
-              <a href="/produit?slug=${encodeURIComponent(i.slug)}" class="font-semibold text-sm md:text-[15px] leading-snug line-clamp-2 hover:text-cobalt">${esc(i.name)}${i.capacity || i.variant ? `<span class="block text-xs font-bold text-cobalt mt-0.5">${esc([i.capacity, i.variant].filter(Boolean).join(' · '))}</span>` : ''}</a>
+              <a href="/produit/${encodeURIComponent(i.slug)}" class="font-semibold text-sm md:text-[15px] leading-snug line-clamp-2 hover:text-cobalt">${esc(i.name)}${i.capacity || i.variant ? `<span class="block text-xs font-bold text-cobalt mt-0.5">${esc([i.capacity, i.variant].filter(Boolean).join(' · '))}</span>` : ''}</a>
               <div class="text-right shrink-0"><div class="font-extrabold">${fmt(i.price * i.qty)}</div>${i.qty > 1 ? `<div class="text-[11px] text-ink-500">${fmt(i.price)} / unité</div>` : ''}</div>
             </div>
             <div class="flex items-center justify-between mt-3">

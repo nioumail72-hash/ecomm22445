@@ -125,6 +125,16 @@ Si plusieurs services sont configurés, l'ordre de priorité est Green-API, puis
 
 ---
 
+## Être trouvé sur Google
+
+1. Vérifiez que `PUBLIC_URL` vaut bien `https://www.fabci.store` dans Railway.
+2. Ouvrez https://search.google.com/search-console, ajoutez la propriété **`https://www.fabci.store`** (méthode « Préfixe d'URL » ; validation par balise HTML ou par enregistrement TXT chez LWS).
+3. Menu **Sitemaps** : envoyez `sitemap.xml`. Google découvre alors toutes les pages et tous les produits.
+4. Créez (ou revendiquez) la fiche **Google Business Profile** de la boutique (adresse à Treichville, téléphone, horaires, photos) avec le lien du site : c'est ce qui fait apparaître FAB sur Google Maps et dans « réparation téléphone Abidjan ».
+5. Remplissez bien les descriptions des produits dans l'admin : elles servent de texte pour Google.
+
+L'indexation prend en général quelques jours à quelques semaines.
+
 ## Avant d'annoncer le site : checklist
 
 - [ ] `ADMIN_PASSWORD` est défini : le bandeau jaune « mot de passe par défaut » a disparu de l'admin.

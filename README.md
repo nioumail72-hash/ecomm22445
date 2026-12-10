@@ -69,6 +69,17 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 **Reçu client**
 - Après chaque commande, le client peut **télécharger son reçu PDF**, le **partager** (menu de partage du téléphone, fichier PDF joint : WhatsApp, e-mail, etc.) ou l'envoyer sur **WhatsApp** en un clic. Le reçu est aussi disponible depuis la page de suivi.
 
+**Référencement Google (SEO)**
+- Adresses produit propres : `/produit/<nom-du-produit>` (les anciens liens `?slug=` redirigent en 301)
+- Titre, description, lien canonique, aperçu de partage (WhatsApp, Facebook…) générés côté serveur pour chaque page, catégorie et produit (prix en FCFA, disponibilité)
+- Données structurées schema.org : boutique locale (adresse, téléphone, zone desservie), produit + prix + stock, fil d'Ariane, service de réparation, recherche du site
+- `/sitemap.xml` (pages, catégories, produits avec photo) et `/robots.txt` ; panier, commande, recherches et API non indexés
+- L'adresse technique `*.up.railway.app` redirige vers le nom de domaine (`PUBLIC_URL`)
+
+**Flocons de neige ❄️**
+- Animation légère de flocons cristallins et paillettes dorées, du 1er décembre au 6 janvier (Réglages › Boutique : automatique / toujours / désactivé)
+- Chaque visiteur peut les masquer (bouton ❄ en bas à gauche) ; coupée automatiquement si l'appareil demande moins d'animations
+
 **Import de catalogue**
 - Admin › Importer des produits : fichier CSV (Excel / Google Sheets) avec modèle téléchargeable, aperçu avant import, **majoration automatique** (5 000 FCFA par défaut) ajoutée au prix fournisseur, création automatique des catégories, mise à jour par référence ou remplacement complet du catalogue
 - Ajustement de prix en masse (par catégorie ou sur tout le catalogue)

@@ -8,6 +8,7 @@ const { db, getSettings, uniqueSlug, slugify, seedIfEmpty, migrateCatalogV2, mig
 const notify = require('./notify');
 const { buildOrderPdf, buildRepairPdf } = require('./pdf');
 const imei = require('./imei');
+const seo = require('./seo');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
@@ -136,6 +137,7 @@ function publicSettings() {
     installment_percent: toInt(s.installment_percent, 30),
     flash: (() => { const f = flashState(); return { live: f.live, title: f.title, end: f.end, count: f.live ? f.items.size : 0 }; })(),
     banner_image: s.banner_image,
+    snow_mode: s.snow_mode || 'auto',
     // Seuls les modes activés dans les réglages sont proposés (Abidjan toujours actif)
     delivery: Object.fromEntries(Object.entries({
       abidjan: { label: 'Livraison Abidjan', fee: toInt(s.fee_abidjan), info: 'À domicile ou au bureau sous 24h ouvrées' },
@@ -1572,7 +1574,7 @@ admin.get('/settings', (req, res) => {
 admin.put('/settings', (req, res) => {
   const allowed = ['store_name', 'announcement', 'phone', 'whatsapp', 'email', 'address', 'deposit_threshold', 'deposit_percent',
     'wave_number', 'wave_link', 'wave_name', 'fee_abidjan', 'fee_interieur', 'fee_retrait', 'pickup_address', 'banner_image', 'enable_retrait', 'enable_interieur', 'installment_percent',
-    'repair_agencies', 'repair_days', 'repair_open', 'repair_close', 'repair_slot_minutes', 'repair_slot_capacity', 'repair_days_ahead', 'imei_services', 'imei_daily_limit'];
+    'repair_agencies', 'repair_days', 'repair_open', 'repair_close', 'repair_slot_minutes', 'repair_slot_capacity', 'repair_days_ahead', 'imei_services', 'imei_daily_limit', 'snow_mode'];
   const up = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
   db.transaction(() => {
     for (const k of allowed) if (req.body[k] !== undefined) up.run(k, str(req.body[k], ['repair_agencies', 'imei_services'].includes(k) ? 2000 : 500));
@@ -1585,6 +1587,149 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Route inconnue' }))
 
 // ---------- Fichiers statiques ----------
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '30d' }));
+
+// ---------- Référencement (SEO) ----------
+// L'adresse technique *.up.railway.app redirige vers le nom de domaine public (évite le contenu en double)
+app.use((req, res, next) => {
+  if (!PUBLIC_URL || req.method !== 'GET' || req.path === '/healthz' || req.path.startsWith('/api/')) return next();
+  const host = String(req.get('host') || '').toLowerCase();
+  if (host.endsWith('.up.railway.app') && !PUBLIC_URL.toLowerCase().includes(host)) return res.redirect(301, PUBLIC_URL + req.originalUrl);
+  next();
+});
+const sendSeo = (res, html, status = 200) => { res.status(status).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=120' }).send(html); };
+const notFoundPage = (res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html'));
+
+app.get(['/', '/index.html'], (req, res) => {
+  const base = baseUrlOf(req); const st = getSettings();
+  sendSeo(res, seo.render('index.html', base, {
+    title: "FAB – Frarence's All Biz | Smartphones Xiaomi & objets connectés à Abidjan",
+    description: 'Smartphones Xiaomi, Redmi et POCO, tablettes, TV et objets connectés à Abidjan. Réparation de smartphones, livraison express, paiement à la livraison.',
+    canonical: `${base}/`,
+    jsonld: [seo.storeLd(base, st), { '@context': 'https://schema.org', '@type': 'WebSite', name: st.store_name, url: `${base}/`, inLanguage: 'fr-CI',
+      potentialAction: { '@type': 'SearchAction', target: `${base}/boutique?q={search_term_string}`, 'query-input': 'required name=search_term_string' } }],
+  }, st));
+});
+
+app.get(['/boutique', '/boutique.html'], (req, res) => {
+  const base = baseUrlOf(req); const st = getSettings();
+  const cat = req.query.category ? db.prepare('SELECT * FROM categories WHERE slug = ?').get(str(req.query.category, 80)) : null;
+  const filtered = Object.keys(req.query).some((k) => k !== 'category');
+  const count = cat ? db.prepare('SELECT COUNT(*) AS n FROM products p WHERE p.active = 1 AND (p.category_id = ? OR p.category_id IN (SELECT id FROM categories WHERE parent_id = ?))').get(cat.id, cat.id).n
+    : db.prepare('SELECT COUNT(*) AS n FROM products WHERE active = 1').get().n;
+  const canonical = cat ? `${base}/boutique?category=${encodeURIComponent(cat.slug)}` : `${base}/boutique`;
+  const crumbs = [{ name: 'Accueil', item: `${base}/` }, { name: 'Boutique', item: `${base}/boutique` }];
+  if (cat) crumbs.push({ name: cat.name, item: canonical });
+  sendSeo(res, seo.render('boutique.html', base, {
+    title: cat ? `${cat.name} à Abidjan – Prix en FCFA | FAB Frarence's All Biz` : "Boutique : smartphones, tablettes, TV & objets connectés | FAB Abidjan",
+    description: cat
+      ? `${cat.name} au meilleur prix à Abidjan : ${count} produit(s) disponible(s), du moins cher au plus cher. Livraison express, paiement à la livraison.`
+      : `Tout le catalogue FAB : ${count} produits Xiaomi, Redmi, POCO, Apple, tablettes, TV et accessoires. Prix en FCFA, livraison express à Abidjan.`,
+    canonical,
+    robots: filtered ? 'noindex, follow' : undefined,
+    jsonld: [{ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: crumbs.map((c, i) => ({ '@type': 'ListItem', position: i + 1, ...c })) }],
+  }, st));
+});
+
+// Ancienne adresse produit (?slug=) → adresse propre /produit/<slug>
+app.get(['/produit', '/produit.html'], (req, res) => {
+  const slug = str(req.query.slug, 200);
+  if (slug) return res.redirect(301, `/produit/${encodeURIComponent(slug)}`);
+  if (req.query.id) { const p = db.prepare('SELECT slug FROM products WHERE id = ?').get(toInt(req.query.id)); if (p) return res.redirect(301, `/produit/${encodeURIComponent(p.slug)}`); }
+  res.redirect(302, '/boutique');
+});
+app.get('/produit/:slug', (req, res) => {
+  const row = db.prepare(`SELECT p.*, c.name AS category_name, c.slug AS category_slug FROM products p LEFT JOIN categories c ON c.id = p.category_id
+    WHERE p.slug = ? AND p.active = 1`).get(str(req.params.slug, 200));
+  if (!row) return notFoundPage(res);
+  const base = baseUrlOf(req); const st = getSettings();
+  const p = parseProduct(row, flashState());
+  const url = `${base}/produit/${encodeURIComponent(p.slug)}`;
+  const images = (p.images || []).slice(0, 5).map((u) => seo.abs(base, u));
+  const prices = (p.variants && p.variants.length ? p.variants.map((v) => v.price) : [p.price]).filter((x) => x > 0);
+  const low = Math.min(...prices), high = Math.max(...prices);
+  const inStock = p.stock > 0;
+  const availability = `https://schema.org/${inStock ? 'InStock' : 'OutOfStock'}`;
+  const brand = p.brand || String(p.name).split(' ')[0];
+  const desc = seo.plain(p.description);
+  const offer = prices.length > 1 && low !== high
+    ? { '@type': 'AggregateOffer', priceCurrency: 'XOF', lowPrice: low, highPrice: high, offerCount: prices.length, availability, url }
+    : { '@type': 'Offer', priceCurrency: 'XOF', price: low, availability, url, itemCondition: 'https://schema.org/NewCondition', seller: { '@type': 'Organization', name: st.store_name } };
+  const crumbs = [{ name: 'Accueil', item: `${base}/` }, { name: 'Boutique', item: `${base}/boutique` }];
+  if (p.category_slug) crumbs.push({ name: p.category_name, item: `${base}/boutique?category=${encodeURIComponent(p.category_slug)}` });
+  crumbs.push({ name: p.name, item: url });
+  const priceTxt = (low !== high ? 'Dès ' : '') + seo.fmtPrice(low);
+  const img = images[0] ? `<img src="${seo.esc(p.images[0])}" alt="${seo.esc(p.name)}" class="max-h-full max-w-full object-contain" fetchpriority="high">` : '';
+  sendSeo(res, seo.render('produit.html', base, {
+    title: `${p.name} – ${priceTxt} à Abidjan | FAB`,
+    description: seo.cut(`${p.name} à ${priceTxt} chez FAB à Abidjan${inStock ? ', en stock' : ''}. ${desc || 'Livraison express à Abidjan, paiement à la livraison.'}`),
+    canonical: url,
+    image: images[0],
+    type: 'product',
+    extraHead: [`<meta property="product:price:amount" content="${low}">`, '<meta property="product:price:currency" content="XOF">', `<meta property="product:availability" content="${inStock ? 'in stock' : 'out of stock'}">`],
+    jsonld: [
+      { '@context': 'https://schema.org', '@type': 'Product', name: p.name, image: images, description: seo.cut(desc || p.name, 500), sku: p.sku || String(p.id),
+        brand: { '@type': 'Brand', name: brand }, category: p.category_name || undefined, offers: offer },
+      { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: crumbs.map((c, i) => ({ '@type': 'ListItem', position: i + 1, ...c })) },
+    ],
+    // Contenu visible dès le chargement (remplacé ensuite par la fiche complète)
+    body: [
+      ['<div class="skeleton aspect-square rounded-xl"></div>', `<div class="aspect-square rounded-xl bg-white border border-ink-200 grid place-items-center p-6">${img}</div>`],
+      ['<div class="space-y-3"><div class="skeleton h-8 rounded w-3/4"></div><div class="skeleton h-5 rounded w-1/3"></div><div class="skeleton h-24 rounded"></div></div>',
+        `<div class="space-y-3"><h1 class="text-2xl md:text-3xl font-extrabold">${seo.esc(p.name)}</h1><div class="text-2xl font-extrabold text-cobalt">${seo.esc(priceTxt)}</div><p class="text-ink-600 text-[15px] leading-relaxed">${seo.esc(seo.cut(desc, 400))}</p></div>`],
+    ],
+  }, st));
+});
+
+app.get(['/reparation', '/reparation.html'], (req, res) => {
+  const base = baseUrlOf(req); const st = getSettings();
+  sendSeo(res, seo.render('reparation.html', base, {
+    title: 'Réparation de smartphones à Abidjan – iPhone, Samsung, Xiaomi | FAB',
+    description: 'Écran cassé, batterie, connecteur de charge… Réparation de smartphones toutes marques à Abidjan (Treichville). Diagnostic gratuit, devis avant réparation, RDV en ligne.',
+    canonical: `${base}/reparation`,
+    jsonld: [seo.storeLd(base, st), { '@context': 'https://schema.org', '@type': 'Service', serviceType: 'Réparation de smartphones', name: 'Réparation de smartphones à Abidjan',
+      provider: { '@id': `${base}/#boutique` }, areaServed: { '@type': 'City', name: 'Abidjan' }, url: `${base}/reparation`,
+      description: 'Remplacement d’écran, batterie, connecteur de charge, caméra, haut-parleur… pour iPhone, Samsung, Xiaomi, Redmi, POCO, Google Pixel, Huawei, Honor, Oppo et plus. Hors Tecno, itel et Infinix.' }],
+  }, st));
+});
+app.get(['/aide', '/aide.html'], (req, res) => {
+  const base = baseUrlOf(req); const st = getSettings();
+  sendSeo(res, seo.render('aide.html', base, {
+    title: 'Aide : livraison à Abidjan, paiement à la livraison, paiement par tranche | FAB',
+    description: 'Livraison express à Abidjan, paiement à la livraison, acompte Wave pour les grosses commandes, paiement par tranche, retours et conditions de vente FAB.',
+    canonical: `${base}/aide`,
+  }, st));
+});
+for (const [route, file] of [[['/panier', '/panier.html'], 'panier.html'], [['/commande', '/commande.html'], 'commande.html']]) {
+  app.get(route, (req, res) => {
+    const base = baseUrlOf(req);
+    const html = seo.render(file, base, { title: file === 'panier.html' ? 'Mon panier | FAB' : 'Ma commande | FAB', description: 'FAB – Frarence’s All Biz, Abidjan.', robots: 'noindex, follow' }, getSettings());
+    res.set('Cache-Control', 'no-store'); sendSeo(res, html);
+  });
+}
+
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /panier\nDisallow: /commande\nDisallow: /r/\n\nSitemap: ${baseUrlOf(req)}/sitemap.xml\n`);
+});
+app.get('/sitemap.xml', (req, res) => {
+  const base = baseUrlOf(req);
+  const x = (u) => u.replace(/&/g, '&amp;');
+  const day = (d) => (d ? String(d).slice(0, 10) : undefined);
+  const urls = [
+    { loc: `${base}/`, freq: 'daily', pr: '1.0' },
+    { loc: `${base}/boutique`, freq: 'daily', pr: '0.9' },
+    { loc: `${base}/reparation`, freq: 'weekly', pr: '0.9' },
+    { loc: `${base}/aide`, freq: 'monthly', pr: '0.4' },
+    ...db.prepare('SELECT slug FROM categories ORDER BY position').all().map((c) => ({ loc: `${base}/boutique?category=${encodeURIComponent(c.slug)}`, freq: 'daily', pr: '0.8' })),
+    ...db.prepare('SELECT slug, name, images, updated_at FROM products WHERE active = 1 ORDER BY id').all().map((p) => {
+      let imgs = []; try { imgs = JSON.parse(p.images || '[]'); } catch { /* */ }
+      return { loc: `${base}/produit/${encodeURIComponent(p.slug)}`, mod: day(p.updated_at), freq: 'weekly', pr: '0.7', img: imgs[0] ? seo.abs(base, imgs[0]) : null, title: p.name };
+    }),
+  ];
+  res.type('application/xml').set('Cache-Control', 'public, max-age=3600').send(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+${urls.map((u) => `  <url><loc>${x(u.loc)}</loc>${u.mod ? `<lastmod>${u.mod}</lastmod>` : ''}<changefreq>${u.freq}</changefreq><priority>${u.pr}</priority>${u.img ? `<image:image><image:loc>${x(u.img)}</image:loc><image:title>${seo.esc(u.title)}</image:title></image:image>` : ''}</url>`).join('\n')}
+</urlset>`);
+});
 // Espace admin servi uniquement à son adresse (jamais indexé, jamais en cache)
 const adminDir = path.join(__dirname, 'public', 'admin');
 const noStore = (res) => { res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Robots-Tag', 'noindex, nofollow'); };
