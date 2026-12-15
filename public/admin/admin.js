@@ -36,7 +36,7 @@
   let ME = null;
   let LINKS = {};
   // Pages du Super CRM (les autres restent dans le back-office)
-  const CRM_PAGES = ['dashboard', 'recherche', 'reparations', 'reparation', 'depot', 'sav-depot', 'partenaires', 'partenaire', 'stock', 'caisse', 'points-caisse', 'depenses', 'import-excel', 'zone', 'mot-de-passe'];
+  const CRM_PAGES = ['dashboard', 'recherche', 'reparations', 'reparation', 'depot', 'sav-depot', 'partenaires', 'partenaire', 'stock', 'caisse', 'points-caisse', 'depenses', 'import-excel', 'mot-de-passe'];
   // Lien vers une page du back-office depuis le Super CRM (et inversement)
   const adminHref = (hash) => (['crm', 'vente'].includes(MODE) && !CRM_PAGES.includes(hash.replace('#', '').split('/')[0]) ? (LINKS.admin ? LINKS.admin + hash : null) : hash);
   const crmHref = (hash) => (['crm', 'vente'].includes(MODE) ? hash : (LINKS.crm || '/supercrm/') + hash);
@@ -89,34 +89,10 @@
     if (lc && LINKS.crm) lc.href = LINKS.crm;
     // Page réservée au super admin : retour au tableau de bord pour les autres
     if (ME.role !== 'superadmin' && location.hash.startsWith('#utilisateurs')) history.replaceState(null, '', '#dashboard');
-    startZone(me.zone);
     route();
     refreshBadge();
   }
 
-  // ---------- Zone de travail (vendeuse, réparateurs) : position GPS envoyée avec chaque enregistrement ----------
-  let POS = null;
-  function startZone(z) {
-    if (!z || !z.enabled || !ME || !['vendeur', 'reparateur'].includes(ME.role)) return;
-    FAB.extraHeaders = () => (POS ? { 'X-FAB-Pos': `${POS.lat.toFixed(6)},${POS.lng.toFixed(6)},${Math.round(POS.acc)}` } : {});
-    let bar = $('#zone-bar');
-    if (!bar) { bar = document.createElement('div'); bar.id = 'zone-bar'; $('#page').before(bar); }
-    const show = (cls, icon, txt) => { bar.className = `text-xs font-bold px-4 md:px-8 py-2 flex items-center gap-2 border-b ${cls}`; bar.innerHTML = `<span class="material-symbols-outlined text-base">${icon}</span><span>${txt}</span>`; };
-    if (!navigator.geolocation) return show('bg-red-50 text-red-700 border-red-200', 'location_off', 'Ce navigateur ne donne pas la position : les enregistrements seront refusés.');
-    show('bg-ink-50 text-ink-600 border-ink-200', 'my_location', `Localisation en cours… (enregistrements possibles uniquement à la ${esc(z.label)})`);
-    navigator.geolocation.watchPosition(
-      (p) => {
-        POS = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy || 50 };
-        // Même calcul que le serveur (qui reste seul juge)
-        const r = (x) => (x * Math.PI) / 180, dLat = r(POS.lat - z.lat), dLng = r(POS.lng - z.lng);
-        const d = Math.round(2 * 6371000 * Math.asin(Math.sqrt(Math.sin(dLat / 2) ** 2 + Math.cos(r(z.lat)) * Math.cos(r(POS.lat)) * Math.sin(dLng / 2) ** 2)));
-        if (d <= z.radius + Math.min(POS.acc, 150)) show('bg-emerald-50 text-emerald-800 border-emerald-200', 'location_on', `Vous êtes à la ${esc(z.label)} ✓ — ventes et enregistrements autorisés`);
-        else show('bg-red-50 text-red-700 border-red-200', 'wrong_location', `Hors zone : vous êtes à ~${d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d + ' m'} de la ${esc(z.label)}. Vous pouvez consulter, mais pas vendre ni enregistrer.`);
-      },
-      (e) => { POS = null; show('bg-red-50 text-red-700 border-red-200', 'location_off', e.code === 1 ? 'Localisation refusée : autorisez la position pour ce site (cadenas de la barre d’adresse), sinon ventes et dépôts sont bloqués.' : 'Position introuvable : activez le GPS du téléphone.'); },
-      { enableHighAccuracy: true, maximumAge: 60000, timeout: 30000 },
-    );
-  }
 
   // Écran de connexion en étapes : mot de passe · numéro (code WhatsApp) · code · nouveau mot de passe
   let authPhone = '';

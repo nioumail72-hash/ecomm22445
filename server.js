@@ -12,7 +12,6 @@ const { buildOrderPdf, buildRepairPdf } = pdfLib;
 const crm = require('./crm');
 const stock = require('./stock');
 const report = require('./report');
-const zone = require('./zone');
 const cash = require('./cash');
 const importExcel = require('./import-excel');
 const imei = require('./imei');
@@ -80,7 +79,7 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   if (req.secure || req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   next();
 });
@@ -227,13 +226,6 @@ function requireAdmin(req, res, next) {
   // Vendeuse : SAV (dépôts, sorties, partenaires), caisse et dépenses
   if (a.role === 'vendeur' && !(/^\/(repairs|sav\/|parts|pos|expenses|cash\/)/.test(req.path) || req.path === '/password')) return res.status(403).json({ error: 'Accès réservé à la boutique (SAV et caisse).' });
   req.admin = a;
-  // Zone de travail : vendeuse et réparateurs n'enregistrent que sur place (boutique de Treichville)
-  const out = zone.check(req, getSettings());
-  if (out) {
-    const k = `zone:${a.id}`;
-    if (!tooMany(k, 1, 15) && crmApi.logActivity) { hit(k); crmApi.logActivity(req, 'hors_zone', null, out.zone === 'nopos' ? `Tentative sans localisation (${req.method} ${req.path})` : `Tentative hors zone à ~${out.distance} m (${req.method} ${req.path})`); }
-    return res.status(out.status).json({ error: out.error, zone: out.zone });
-  }
   next();
 }
 const requireSuper = (req, res, next) => (req.admin && req.admin.role === 'superadmin' ? next() : res.status(403).json({ error: 'Réservé au super admin.' }));
@@ -362,8 +354,7 @@ app.get('/api/admin/me', (req, res) => {
   // Chaque rôle n'a que le lien de son espace : patronne (Super CRM + back-office), vendeuse, atelier
   const mgr = a && ['superadmin', 'admin'].includes(a.role);
   const links = !a ? {} : mgr ? { crm: CRM_PATH + '/', admin: ADMIN_PATH + '/' } : a.role === 'vendeur' ? { vente: VENTE_PATH + '/' } : { atelier: REPAIR_PATH + '/' };
-  const z = a && zone.STAFF.includes(a.role) ? zone.zoneOf(getSettings()) : null;
-  res.json({ authenticated: !!a, user: a, links, zone: z && z.enabled ? { enabled: true, label: z.label, radius: z.radius, lat: z.lat, lng: z.lng } : null, defaultPassword: !process.env.ADMIN_PASSWORD, otp_available: notify.canSendDirect() });
+  res.json({ authenticated: !!a, user: a, links, defaultPassword: !process.env.ADMIN_PASSWORD, otp_available: notify.canSendDirect() });
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
@@ -896,7 +887,6 @@ const crmApi = { db, str, toInt, todayAbj, loadRepair, getSettings, REPAIR_ISSUE
 crm.mount(admin, crmApi);
 stock.mount(admin, crmApi); // stock de pièces, caisse boutique, dépenses
 report.mount(admin, crmApi); // tableau de bord de la patronne
-zone.mount(admin, crmApi); // zone de travail (géolocalisation de la boutique)
 cash.mount(admin, crmApi); // points de caisse (vendeuse → patronne)
 importExcel.mount(admin, crmApi); // migration du fichier Excel des ventes
 
@@ -957,7 +947,7 @@ function inviteText(u, link, tempPwd) {
   const intro = u.role === 'reparateur'
     ? `👋 Bonjour ${u.name}, votre accès *réparateur* à *${getSettings().store_name}* est prêt. Vous recevrez sur WhatsApp les nouvelles demandes de réparation${u.agency ? ` (${u.agency})` : ''} avec leur fiche PDF.`
     : u.role === 'vendeur'
-      ? `👋 Bonjour ${u.name}, votre accès *boutique* (SAV, partenaires, caisse) à *${getSettings().store_name}* est prêt. Les ventes et enregistrements se font sur place, à la boutique (localisation du téléphone activée).`
+      ? `👋 Bonjour ${u.name}, votre accès *boutique* (SAV, partenaires, caisse) à *${getSettings().store_name}* est prêt.`
       : `👋 Bonjour ${u.name}, votre accès à l'administration de *${getSettings().store_name}* est prêt.`;
   const steps = tempPwd
     ? `1. Ouvrez : ${link}\n2. Numéro : ${u.phone.startsWith('225') ? u.phone.slice(3) : '+' + u.phone}\n3. Mot de passe provisoire : *${tempPwd}*\n4. Créez ensuite votre propre mot de passe.`

@@ -246,8 +246,12 @@
             <div><label class="label">État</label><select name="status" class="field"><option value="paye">Payé</option><option value="acompte">Acompte versé</option><option value="credit">À crédit</option></select></div>
             <div id="pos-paid" class="hidden"><label class="label">Montant reçu</label><input name="paid_amount" type="number" min="0" step="500" class="field"></div>
           </div>
-          <details class="text-sm"><summary class="cursor-pointer font-bold text-ink-500">Client, date, note (facultatif)</summary>
-            <div class="grid grid-cols-2 gap-3 mt-3"><div><label class="label">Client</label><input name="customer_name" class="field"></div><div><label class="label">Téléphone</label><input name="customer_phone" inputmode="tel" class="field"></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="label">Nom du client <span id="pos-cust-req" class="hidden text-red-600">*</span></label><input name="customer_name" class="field" placeholder="Ex. M. Kouassi" maxlength="80" autocomplete="off"></div>
+            <div><label class="label">Téléphone du client</label><input name="customer_phone" inputmode="tel" class="field" placeholder="07 00 00 00 00" maxlength="30"></div>
+          </div>
+          <details class="text-sm"><summary class="cursor-pointer font-bold text-ink-500">Date, note (facultatif)</summary>
+            <div class="grid grid-cols-2 gap-3 mt-3">
               <div><label class="label">Date de vente</label><input name="day" type="date" max="${today()}" value="${today()}" class="field"></div><div><label class="label">Note</label><input name="note" class="field"></div></div></details>
           <button class="w-full h-12 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">add_shopping_cart</span>Enregistrer la vente</button>
         </form>`)}
@@ -258,7 +262,7 @@
             <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-4 py-3">DATE</th><th class="px-4 py-3">PRODUIT</th><th class="px-4 py-3 text-center">QTÉ</th><th class="px-4 py-3 text-right">PRIX</th><th class="px-4 py-3 text-right">TOTAL</th>${showProfit ? '<th class="px-4 py-3 text-right">BÉNÉFICE</th>' : ''}<th class="px-4 py-3">ÉTAT</th><th class="px-4 py-3">PAR</th><th></th></tr></thead>
             <tbody class="divide-y divide-ink-100">${d.sales.map((s) => `<tr>
               <td class="px-4 py-3 whitespace-nowrap text-xs">${dfr(s.day)}</td>
-              <td class="px-4 py-3"><div class="font-bold">${esc(s.label)}</div><div class="text-[11px] text-ink-500">${s.provenance === 'commande' ? 'Commandé' : 'Stock'} · ${esc(pays[s.payment_method] || '')}${s.customer_name ? ' · ' + esc(s.customer_name) : ''}</div></td>
+              <td class="px-4 py-3"><div class="font-bold">${esc(s.label)}</div><div class="text-[11px] text-ink-500">${s.provenance === 'commande' ? 'Commandé' : 'Stock'} · ${esc(pays[s.payment_method] || '')}</div>${s.customer_name || s.customer_phone ? `<div class="text-xs font-semibold text-ink-700 flex items-center gap-1 mt-0.5"><span class="material-symbols-outlined text-sm">person</span>${esc(s.customer_name || '')}${s.customer_phone ? ' · ' + esc(s.customer_phone) : ''}</div>` : ''}</td>
               <td class="px-4 py-3 text-center font-bold">${s.qty}</td><td class="px-4 py-3 text-right">${fmt(s.unit_price)}</td><td class="px-4 py-3 text-right font-extrabold">${fmt(s.total)}</td>
               ${showProfit ? `<td class="px-4 py-3 text-right ${s.total - s.cost_total < 0 ? 'text-red-600' : 'text-emerald-700'} font-bold">${s.cost_total ? fmt(s.total - s.cost_total) : '<span class="text-ink-400 font-normal">prix d’achat ?</span>'}</td>` : ''}
               <td class="px-4 py-3">${pill(ST[s.status] || ST.paye)}${s.status !== 'paye' ? `<div class="text-[11px] text-ink-500 mt-1">reste ${fmt(s.total - s.paid_amount)} <button data-spay="${s.id}" class="font-bold text-cobalt">encaisser</button></div>` : ''}</td>
@@ -279,6 +283,9 @@
       if (picked && f.provenance.value === 'stock' && qty > picked.stock) msgs.push(`⚠️ Stock du site : ${picked.stock} seulement.`);
       w.textContent = msgs.join(' '); w.classList.toggle('hidden', !msgs.length);
       $('#pos-paid').classList.toggle('hidden', f.status.value === 'paye');
+      // Acompte ou crédit : il faut savoir qui doit l'argent
+      const owe = f.status.value !== 'paye';
+      $('#pos-cust-req').classList.toggle('hidden', !owe); f.customer_name.required = owe;
     };
     f.addEventListener('input', upd); f.addEventListener('change', upd);
     // Recherche dans le catalogue

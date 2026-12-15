@@ -207,6 +207,7 @@ function mount(admin, d) {
     if (!unit) return res.status(400).json({ error: 'Prix de vente invalide.' });
     const cost = b.unit_cost === '' || b.unit_cost === undefined ? (product ? product.cost_price || 0 : 0) : pos(b.unit_cost);
     const status = ['paye', 'acompte', 'credit'].includes(b.status) ? b.status : 'paye';
+    if (status !== 'paye' && !str(b.customer_name, 80).trim()) return res.status(400).json({ error: 'Acompte ou crédit : indiquez le nom du client.' });
     const total = qty * unit;
     const paid = status === 'paye' ? total : Math.min(pos(b.paid_amount), total);
     const provenance = b.provenance === 'commande' ? 'commande' : 'stock';
