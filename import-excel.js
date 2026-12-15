@@ -122,8 +122,9 @@ function mount(admin, d) {
       clean.push({ day, label, qty, unit, cost, status, provenance: r.provenance === 'commande' ? 'commande' : 'stock', customer: str(r.customer, 80).trim() || null });
     }
     const note = `Import Excel : ${str(b.filename, 100) || 'fichier'}`;
-    const ins = db.prepare(`INSERT INTO sales (ref, day, product_id, label, qty, unit_price, total, unit_cost, cost_total, provenance, payment_method, status, paid_amount, customer_name, note, stock_moved, user_id, user_name)
-      VALUES (?,?,NULL,?,?,?,?,?,?,?,'especes',?,?,?,?,0,?,?)`);
+    const ins = db.prepare(`INSERT INTO sales (ref, day, product_id, label, qty, unit_price, total, unit_cost, cost_total, provenance, payment_method, status, paid_amount, customer_name, note, stock_moved, user_id, user_name, import_id)
+      VALUES (?,?,NULL,?,?,?,?,?,?,?,'especes',?,?,?,?,0,?,?,?)`);
+    const batch = 'imp-' + crypto.randomBytes(6).toString('hex');
     const exists = db.prepare('SELECT 1 FROM sales WHERE ref = ?');
     const ref = () => { let r; do { r = 'V-' + Array.from({ length: 6 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[crypto.randomInt(31)]).join(''); } while (exists.get(r)); return r; };
     let total = 0;
@@ -131,12 +132,39 @@ function mount(admin, d) {
       for (const c of clean) {
         const t = c.qty * c.unit;
         total += t;
-        ins.run(ref(), c.day, c.label, c.qty, c.unit, t, c.cost, c.qty * c.cost, c.provenance, c.status, c.status === 'paye' ? t : 0, c.customer, note, req.admin.id || null, req.admin.name || 'Super admin');
+        ins.run(ref(), c.day, c.label, c.qty, c.unit, t, c.cost, c.qty * c.cost, c.provenance, c.status, c.status === 'paye' ? t : 0, c.customer, note, req.admin.id || null, req.admin.name || 'Super admin', batch);
       }
     })();
     const days = clean.map((c) => c.day).sort();
     log(req, 'import', null, `Import Excel : ${clean.length} vente(s) du ${days[0]} au ${days[days.length - 1]} (${str(b.filename, 80)})`, total);
     res.json({ ok: true, count: clean.length, total, from: days[0], to: days[days.length - 1] });
+  });
+
+  // Fichiers déjà importés : liste et suppression (les ventes du fichier et leurs encaissements disparaissent des calculs)
+  admin.get('/import/sales/batches', (req, res) => {
+    if (!isManager(req)) return res.status(403).json({ error: 'Réservé à l’administration.' });
+    res.json(db.prepare(`SELECT import_id AS id, MAX(note) AS note, MIN(created_at) AS at, MAX(user_name) AS user_name, COUNT(*) AS n,
+      SUM(total) AS total, SUM(total - cost_total) AS profit, MIN(day) AS since, MAX(day) AS until
+      FROM sales WHERE import_id IS NOT NULL GROUP BY import_id ORDER BY at DESC`).all()
+      .map((b) => ({ ...b, filename: String(b.note || '').replace(/^Import Excel : /, '') })));
+  });
+  admin.delete('/import/sales/batches/:id', (req, res) => {
+    if (!isManager(req)) return res.status(403).json({ error: 'Réservé à l’administration.' });
+    const id = str(req.params.id, 300);
+    const rows = db.prepare('SELECT ref, total, note FROM sales WHERE import_id = ?').all(id);
+    if (!rows.length) return res.status(404).json({ error: 'Import introuvable.' });
+    const refs = rows.map((r) => r.ref);
+    let payments = 0;
+    db.transaction(() => {
+      for (let i = 0; i < refs.length; i += 500) {
+        const part = refs.slice(i, i + 500);
+        payments += db.prepare(`DELETE FROM payments WHERE kind IN ('sale','sale_pay') AND ref IN (${part.map(() => '?').join(',')})`).run(...part).changes;
+      }
+      db.prepare('DELETE FROM sales WHERE import_id = ?').run(id);
+    })();
+    const total = rows.reduce((a, r) => a + r.total, 0);
+    log(req, 'import_delete', null, `Import supprimé : ${rows[0].note.replace(/^Import Excel : /, '')} (${rows.length} vente(s))`, total);
+    res.json({ ok: true, deleted: rows.length, payments, total });
   });
 }
 

@@ -134,12 +134,35 @@
         <div class="px-6 pb-6 grid md:grid-cols-2 gap-4 text-sm text-ink-600">
           <div><b class="text-ink">Colonnes reconnues automatiquement</b><ul class="mt-1 list-disc pl-5 space-y-0.5"><li>DATE, MARQUE DE TÉLÉPHONE (ou produit), quantité, prix unitaire</li><li>prix gros (prix d'achat unitaire) ou PRIX D'ACHAT total</li><li>PROVENANCE (stock / commande), ÉTAT (payé, acompte, crédit)</li></ul></div>
           <div><b class="text-ink">Avant d'importer, vous verrez</b><ul class="mt-1 list-disc pl-5 space-y-0.5"><li>chaque ligne, modifiable (date, prix, état…)</li><li>les erreurs à corriger (date dans le futur, prix manquant)</li><li>les ventes déjà présentes, décochées pour éviter les doublons</li></ul></div>
-        </div>`, 'mt-4')}`;
+        </div>`, 'mt-4')}
+      ${card('<div id="imp-batches" class="p-5"><div class="text-sm text-ink-400">Chargement des fichiers importés…</div></div>', 'mt-4')}`;
+    loadBatches();
     const drop = $('#imp-drop'), input = $('#imp-file');
     input.addEventListener('change', () => input.files[0] && sendFile(input.files[0]));
     ['dragover', 'dragenter'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('border-emerald-600'); }));
     drop.addEventListener('dragleave', () => drop.classList.remove('border-emerald-600'));
     drop.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) sendFile(f); });
+  }
+
+  // Fichiers déjà importés : la patronne peut en supprimer un (ses ventes sortent des calculs)
+  async function loadBatches() {
+    const box = $('#imp-batches');
+    if (!box) return;
+    let list;
+    try { list = await call('/api/admin/import/sales/batches'); } catch (e) { box.innerHTML = `<p class="text-sm text-red-600">${esc(e.message)}</p>`; return; }
+    const d = (x) => (x ? `${x.slice(8, 10)}/${x.slice(5, 7)}/${x.slice(0, 4)}` : '');
+    box.innerHTML = `<h3 class="font-extrabold flex items-center gap-2 mb-3"><span class="material-symbols-outlined text-emerald-600">folder_open</span>Fichiers déjà importés</h3>
+      ${list.length ? `<div class="divide-y divide-ink-100">${list.map((b) => `<div class="py-3 flex flex-wrap items-center gap-3">
+        <span class="material-symbols-outlined text-emerald-600">description</span>
+        <div class="flex-1 min-w-[200px]"><div class="font-bold break-all">${esc(b.filename || 'Fichier')}</div><div class="text-xs text-ink-500">${b.n} vente(s) du ${d(b.since)} au ${d(b.until)} · importé le ${d(b.at)}${b.user_name ? ' par ' + esc(b.user_name) : ''}</div></div>
+        <div class="text-right text-sm"><b>${fmt(b.total)}</b><div class="text-xs text-emerald-700">bénéfice ${fmt(b.profit)}</div></div>
+        <button data-del-imp="${esc(b.id)}" data-name="${esc(b.filename || '')}" data-n="${b.n}" class="h-9 px-3 rounded-md text-red-600 hover:bg-red-50 border border-red-200 font-bold text-sm flex items-center gap-1"><span class="material-symbols-outlined text-base">delete</span>Supprimer</button></div>`).join('')}</div>
+        <p class="mt-2 text-xs text-ink-500">Supprimer un fichier retire toutes ses ventes du chiffre d'affaires, du bénéfice et de la caisse. Vous pourrez le réimporter ensuite si besoin.</p>`
+        : '<p class="text-sm text-ink-400">Aucun fichier importé pour l’instant.</p>'}`;
+    box.querySelectorAll('[data-del-imp]').forEach((btn) => btn.addEventListener('click', async () => {
+      if (!confirm(`Supprimer l'import « ${btn.dataset.name} » et ses ${btn.dataset.n} vente(s) ?`)) return;
+      try { const r = await call(`/api/admin/import/sales/batches/${encodeURIComponent(btn.dataset.delImp)}`, { method: 'DELETE' }); toast(`${r.deleted} vente(s) supprimée(s) ✓`); loadBatches(); } catch (e) { toast(e.message, 'err'); }
+    }));
   }
 
   routes['import-excel'] = ['Importer mon Excel', viewImport];

@@ -1335,6 +1335,83 @@ admin.post('/repairs-delete', requireSuper, (req, res) => {
   res.json({ ok: true, deleted });
 });
 
+// Réinitialisation des données d'essai (super admin) : ventes caisse, SAV, encaissements/points, dépenses.
+// Une copie complète de la base est faite avant (DATA_DIR/sauvegardes).
+const RESET_PARTS = {
+  ventes: 'Ventes en caisse (y compris les fichiers Excel importés)',
+  sav: 'SAV boutique et partenaires (dépôts, pièces utilisées, points partenaires)',
+  rdv: 'Rendez-vous réparation pris sur le site',
+  caisse: 'Encaissements et points de caisse',
+  depenses: 'Dépenses',
+};
+function resetCounts() {
+  const n = (sql) => db.prepare(sql).get().n;
+  return {
+    ventes: n('SELECT COUNT(*) AS n FROM sales'),
+    sav: n("SELECT COUNT(*) AS n FROM repairs WHERE source != 'site'"),
+    rdv: n("SELECT COUNT(*) AS n FROM repairs WHERE source = 'site'"),
+    caisse: n('SELECT COUNT(*) AS n FROM payments') + n('SELECT COUNT(*) AS n FROM cash_points'),
+    depenses: n('SELECT COUNT(*) AS n FROM expenses'),
+  };
+}
+admin.get('/reset-data', requireSuper, (req, res) => {
+  const c = resetCounts();
+  res.json(Object.entries(RESET_PARTS).map(([key, label]) => ({ key, label, count: c[key] })));
+});
+admin.post('/reset-data', requireSuper, (req, res) => {
+  const want = new Set((Array.isArray(req.body.parts) ? req.body.parts : []).filter((k) => RESET_PARTS[k]));
+  if (!want.size) return res.status(400).json({ error: 'Choisissez ce qu’il faut effacer.' });
+  if (String(req.body.confirm || '').trim().toUpperCase() !== 'EFFACER') return res.status(400).json({ error: 'Tapez EFFACER pour confirmer.' });
+  // Sauvegarde avant effacement
+  const dir = path.join(DATA_DIR, 'sauvegardes');
+  fs.mkdirSync(dir, { recursive: true });
+  const backup = path.join(dir, `avant-reinitialisation-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.db`);
+  try { db.exec(`VACUUM INTO '${backup.replace(/'/g, "''")}'`); } catch (e) { return res.status(500).json({ error: 'Sauvegarde impossible, rien n’a été effacé : ' + e.message }); }
+  const before = resetCounts();
+  const repairs = [];
+  const del = (sql, ...a) => db.prepare(sql).run(...a).changes;
+  db.transaction(() => {
+    if (want.has('ventes')) {
+      // le stock des produits vendus en caisse est remis
+      for (const x of db.prepare('SELECT product_id, SUM(qty) AS q FROM sales WHERE stock_moved = 1 AND product_id IS NOT NULL GROUP BY product_id').all()) db.prepare('UPDATE products SET stock = stock + ? WHERE id = ?').run(x.q, x.product_id);
+      del("DELETE FROM payments WHERE kind IN ('sale','sale_pay')");
+      del('DELETE FROM sales');
+    }
+    const kinds = [want.has('sav') && "source != 'site'", want.has('rdv') && "source = 'site'"].filter(Boolean);
+    if (kinds.length) {
+      for (const r of db.prepare(`SELECT ref FROM repairs WHERE ${kinds.join(' OR ')}`).all()) repairs.push(loadRepair(r.ref));
+      const refs = repairs.map((r) => r.ref);
+      for (let i = 0; i < refs.length; i += 500) {
+        const part = refs.slice(i, i + 500), q = part.map(() => '?').join(',');
+        // pièces sorties du stock pour ces réparations : remises en stock (moins celles déjà retournées)
+        for (const m of db.prepare(`SELECT part_id, SUM(CASE kind WHEN 'out' THEN qty WHEN 'return' THEN -qty ELSE 0 END) AS q FROM part_moves WHERE part_id IS NOT NULL AND repair_ref IN (${q}) GROUP BY part_id`).all(...part)) if (m.q > 0) db.prepare("UPDATE parts SET qty = qty + ?, updated_at = datetime('now') WHERE id = ?").run(m.q, m.part_id);
+        del(`DELETE FROM part_moves WHERE kind IN ('out','return','external') AND repair_ref IN (${q})`, ...part);
+        del(`DELETE FROM payments WHERE kind = 'sav' AND ref IN (${q})`, ...part);
+        del(`DELETE FROM imei_checks WHERE repair_ref IN (${q})`, ...part);
+        del(`DELETE FROM repairs WHERE ref IN (${q})`, ...part);
+      }
+      if (want.has('sav')) {
+        del("DELETE FROM payments WHERE kind = 'partner'");
+        del('DELETE FROM partner_statements');
+        del("DELETE FROM part_moves WHERE kind = 'external'"); // pièces achetées ailleurs sans réparation liée
+      }
+    }
+    if (want.has('caisse')) { del('DELETE FROM payments'); del('DELETE FROM cash_points'); }
+    if (want.has('depenses')) del('DELETE FROM expenses');
+  })();
+  // fichiers des réparations effacées (photos, signatures)
+  for (const r of repairs) {
+    for (const f of r.photo_paths) { try { fs.unlinkSync(f); } catch { /* */ } }
+    if (r.signature && crmApi.signaturePath && !db.prepare('SELECT 1 FROM repairs WHERE signature = ?').get(r.signature)) { try { fs.unlinkSync(crmApi.signaturePath(r.signature)); } catch { /* */ } }
+  }
+  const after = resetCounts();
+  const done = [...want].map((k) => ({ key: k, label: RESET_PARTS[k], deleted: before[k] - after[k] }));
+  if (crmApi.logActivity) crmApi.logActivity(req, 'reset', null, `Réinitialisation : ${done.map((d) => `${d.label} (${d.deleted})`).join(' · ')}`);
+  dataVersion++;
+  console.log(`🧹 Réinitialisation par ${req.admin.name} : ${[...want].join(', ')} — sauvegarde ${backup}`);
+  res.json({ ok: true, done, backup: path.basename(backup) });
+});
+
 // Codes promo
 function promoFromBody(b) {
   const code = str(b.code, 40).toUpperCase().replace(/\s+/g, '');

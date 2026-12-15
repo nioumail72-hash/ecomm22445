@@ -1153,13 +1153,42 @@
     });
   }
 
+  // Réinitialisation des données d'essai (super admin)
+  async function mountReset() {
+    const box = $('#reset-box');
+    if (!box) return;
+    let parts;
+    try { parts = await call('/api/admin/reset-data'); } catch (e) { box.innerHTML = `<p class="text-sm text-red-600">${esc(e.message)}</p>`; return; }
+    box.innerHTML = `
+      <h2 class="font-extrabold flex items-center gap-2 text-red-700"><span class="material-symbols-outlined">restart_alt</span>Réinitialiser les données d'essai</h2>
+      <p class="text-sm text-ink-600 mt-1">Efface les ventes, SAV et encaissements saisis pendant les essais pour repartir de zéro. Les produits, pièces, partenaires, clients du site et utilisateurs sont gardés ; le stock vendu ou utilisé pendant les essais est remis. Une copie complète de la base est faite avant.</p>
+      <form id="reset-form" class="mt-4 grid lg:grid-cols-[minmax(0,1fr)_320px] gap-5 items-end">
+        <div class="space-y-2">${parts.map((p) => `<label class="flex items-center gap-3 rounded-lg border border-ink-200 px-3 py-2 text-sm cursor-pointer hover:border-red-300"><input type="checkbox" name="part" value="${p.key}" ${p.key === 'rdv' || !p.count ? '' : 'checked'} class="w-4 h-4 accent-red-600"><span class="flex-1">${esc(p.label)}</span><b class="${p.count ? '' : 'text-ink-400'}">${p.count}</b></label>`).join('')}</div>
+        <div><label class="label">Tapez <b>EFFACER</b> pour confirmer</label><input name="confirm" class="field" autocomplete="off" placeholder="EFFACER">
+          <button class="mt-3 w-full h-11 rounded-md bg-red-600 hover:bg-red-700 text-white font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">delete_sweep</span>Tout effacer</button></div>
+      </form>`;
+    $('#reset-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const chosen = [...f.querySelectorAll('[name=part]:checked')].map((c) => c.value);
+      if (!chosen.length) return toast('Cochez ce qu’il faut effacer.', 'err');
+      if (f.confirm.value.trim().toUpperCase() !== 'EFFACER') return toast('Tapez EFFACER pour confirmer.', 'err');
+      if (!confirm('Effacer définitivement ces données ? Cette action ne peut pas être annulée depuis l’écran.')) return;
+      try {
+        const r = await call('/api/admin/reset-data', { method: 'POST', body: { parts: chosen, confirm: f.confirm.value } });
+        toast(`Données effacées ✓ (${r.done.map((d) => d.deleted).reduce((a, b) => a + b, 0)} éléments)`);
+        mountReset();
+      } catch (ex) { toast(ex.message, 'err'); }
+    });
+  }
+
   // ---------- Utilisateurs (super admin) ----------
   async function viewUsers() {
     const [users, me, rcfg] = await Promise.all([call('/api/admin/users'), call('/api/admin/me'), api('/api/repair/config').catch(() => ({ agencies: [] }))]);
     const ROLES = { admin: 'Administrateur', superadmin: 'Super admin', reparateur: 'Réparateur', vendeur: 'Vendeuse (SAV & caisse)' };
     const agencyOpts = (cur) => `<option value="">Tous les ateliers</option>${rcfg.agencies.map((a) => `<option value="${esc(a.name)}" ${a.name === cur ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}`;
     page.innerHTML = `
-      <div class="grid xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
+      <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] [&>*]:min-w-0 gap-6 items-start">
         ${card(`<div class="overflow-x-auto"><table class="w-full text-sm min-w-[640px]">
           <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-4 py-3">NOM</th><th class="px-4 py-3">NUMÉRO</th><th class="px-4 py-3">RÔLE</th><th class="px-4 py-3">STATUT</th><th class="px-4 py-3">DERNIÈRE CONNEXION</th><th class="px-4 py-3 text-right">ACTIONS</th></tr></thead>
           <tbody class="divide-y divide-ink-100">${users.map((u) => `<tr>
@@ -1190,7 +1219,8 @@
           ${me.otp_available ? '' : '<p class="text-xs text-red-600">Green-API n’est pas configuré : les codes WhatsApp ne pourront pas être envoyés.</p>'}
           <p class="text-xs text-ink-500">À sa première connexion, la personne reçoit un code sur WhatsApp puis crée son mot de passe. Chaque connexion vous est signalée par WhatsApp.</p>
         </form>`)}
-      </div>`;
+      </div>
+      ${card(`<div id="reset-box" class="p-5"><div class="text-sm text-ink-400">Chargement…</div></div>`, 'mt-6 border-2 !border-red-200')}`;
     // Secours : mot de passe provisoire envoyé depuis le WhatsApp de l'admin (sans Green-API)
     const tempAccess = async (id, why = '') => {
       try {
@@ -1237,6 +1267,7 @@
     page.querySelectorAll('[data-reset]').forEach((b) => b.addEventListener('click', () => confirm('Réinitialiser ce mot de passe ? La personne sera déconnectée et devra se reconnecter avec un code WhatsApp.') && act(() => call(`/api/admin/users/${b.dataset.reset}/reset`, { method: 'POST' }), 'Mot de passe réinitialisé')));
     page.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('click', () => act(() => call(`/api/admin/users/${b.dataset.toggle}`, { method: 'PUT', body: { active: b.dataset.active !== '1' } }), b.dataset.active === '1' ? 'Accès désactivé' : 'Accès réactivé')));
     page.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => confirm('Supprimer définitivement cet accès ?') && act(() => call(`/api/admin/users/${b.dataset.del}`, { method: 'DELETE' }), 'Accès supprimé')));
+    mountReset();
   }
 
   async function viewMyPassword() {

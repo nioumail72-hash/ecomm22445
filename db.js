@@ -289,6 +289,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS sales (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 )`);
 db.exec('CREATE INDEX IF NOT EXISTS idx_sales_day ON sales(day)');
+// Lot d'import Excel (pour pouvoir supprimer un fichier importé) ; anciens imports regroupés par nom de fichier
+addColumn('sales', 'import_id', 'TEXT');
+db.exec("UPDATE sales SET import_id = 'ancien:' || note WHERE import_id IS NULL AND note LIKE 'Import Excel :%'");
 db.exec(`CREATE TABLE IF NOT EXISTS expenses (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   day TEXT NOT NULL,
@@ -337,7 +340,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS cash_points (
   received_note TEXT
 )`);
 // Première mise en place : reprise des encaissements déjà saisis
-if (!db.prepare('SELECT COUNT(*) AS n FROM payments').get().n) {
+// (une seule fois : après une réinitialisation, le journal vide ne doit pas être reconstruit)
+if (!db.prepare("SELECT 1 FROM settings WHERE key = 'payments_bootstrapped'").get() && !db.prepare('SELECT COUNT(*) AS n FROM payments').get().n) {
   const ins = db.prepare('INSERT INTO payments (at, kind, ref, label, amount, method, user_id, user_name) VALUES (?,?,?,?,?,?,?,?)');
   const uname = (id) => (id ? (db.prepare('SELECT name FROM admin_users WHERE id = ?').get(id) || {}).name || null : 'Super admin');
   db.transaction(() => {
@@ -346,6 +350,7 @@ if (!db.prepare('SELECT COUNT(*) AS n FROM payments').get().n) {
     for (const t of db.prepare('SELECT s.*, p.name FROM partner_statements s JOIN partners p ON p.id = s.partner_id WHERE s.paid_at IS NOT NULL AND s.total > 0').all()) ins.run(t.paid_at, 'partner', t.ref, `Point partenaire ${t.name}`, t.total, t.paid_method || 'especes', t.created_by || null, uname(t.created_by));
   })();
 }
+db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('payments_bootstrapped', '1')").run();
 // Page Réparation : marques et modèles gérés depuis l'admin (photo par modèle)
 db.exec(`CREATE TABLE IF NOT EXISTS repair_brands (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
