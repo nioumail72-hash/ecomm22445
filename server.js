@@ -1877,6 +1877,46 @@ app.get(VENTE_PATH, (req, res) => {
   res.sendFile(path.join(venteDir, 'index.html'));
 });
 app.get(VENTE_PATH + '/app.js', (req, res) => { noCache(res); res.sendFile(path.join(adminDir, 'admin.js')); });
+// ---------- Applications installables (PWA) : une par espace + la boutique ----------
+const PWA_APPS = [
+  { path: CRM_PATH, name: 'FAB Super CRM', short: 'FAB CRM', desc: 'Tableau de bord, SAV, ventes, caisse et stock' },
+  { path: VENTE_PATH, name: 'FAB Boutique – Vendeuse', short: 'FAB Vente', desc: 'Ventes, SAV, caisse et point de caisse' },
+  { path: REPAIR_PATH, name: 'FAB Atelier', short: 'FAB Atelier', desc: 'Réparations et stock de pièces' },
+  { path: ADMIN_PATH, name: 'FAB Admin', short: 'FAB Admin', desc: 'Back-office de la boutique en ligne' },
+  { path: '', name: "FAB – Frarence's All Biz", short: 'FAB', desc: 'Smartphones, accessoires et réparation à Abidjan', shop: true },
+];
+const PWA_ICONS = [
+  { src: '/assets/img/app/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+  { src: '/assets/img/app/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+  { src: '/assets/img/app/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+];
+const swSource = (name) => `// Service worker FAB : rend l'application installable et affiche une page claire sans connexion.
+// Aucune donnée n'est mise en cache : tout vient toujours du serveur.
+const OFFLINE = ${JSON.stringify(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name} – hors ligne</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0B0B0F;color:#fff;font-family:system-ui,sans-serif;text-align:center;padding:24px}b{color:#F5B21B}button{margin-top:18px;height:44px;padding:0 22px;border:0;border-radius:8px;background:#F5B21B;font-weight:800;font-size:15px}</style></head><body><div><div style="font-size:42px">📶</div><h1 style="font-size:20px">Pas de connexion Internet</h1><p>Vérifiez le Wi-Fi ou les données mobiles,<br>puis réessayez.</p><button onclick="location.reload()">Réessayer</button><p style="margin-top:24px;font-size:12px;opacity:.6"><b>FAB</b> – Frarence's All Biz</p></div></body></html>`)};
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET' || e.request.mode !== 'navigate') return;
+  e.respondWith(fetch(e.request).catch(() => new Response(OFFLINE, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })));
+});
+`;
+for (const a of PWA_APPS) {
+  app.get(`${a.path}/manifest.webmanifest`, (req, res) => {
+    res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.send(JSON.stringify({
+      id: `${a.path}/`, name: a.name, short_name: a.short, description: a.desc, lang: 'fr', dir: 'ltr',
+      start_url: `${a.path}/`, scope: `${a.path}/`, display: 'standalone', orientation: 'any',
+      background_color: a.shop ? '#FFFFFF' : '#0B0B0F', theme_color: '#0B0B0F', icons: PWA_ICONS,
+      ...(a.shop ? { categories: ['shopping'] } : { categories: ['business', 'productivity'] }),
+    }));
+  });
+  app.get(`${a.path}/sw.js`, (req, res) => {
+    res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.send(swSource(a.name));
+  });
+}
 if (CRM_PATH !== '/crm') app.use('/crm', (req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
 if (REPAIR_PATH !== '/atelier') app.use('/atelier', (req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
 if (ADMIN_PATH !== '/admin') app.use('/admin', (req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));

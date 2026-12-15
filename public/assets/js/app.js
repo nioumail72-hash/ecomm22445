@@ -371,3 +371,28 @@
     FAB.settings().then((s) => { if (window.FABSnow) window.FABSnow.start(s.snow_mode); });
   };
 })();
+
+// ---------- Application installable (PWA) ----------
+// Le service worker est servi à côté du manifeste de la page (boutique, Super CRM, vente, atelier, admin).
+(function () {
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+  const link = document.querySelector('link[rel="manifest"]');
+  if (!link) return;
+  const sw = new URL('sw.js', link.href);
+  window.addEventListener('load', () => { navigator.serviceWorker.register(sw.pathname, { scope: sw.pathname.replace(/sw\.js$/, '') }).catch(() => {}); });
+})();
+window.FABInstall = (function () {
+  let deferred = null;
+  const listeners = [];
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; listeners.forEach((f) => f()); });
+  window.addEventListener('appinstalled', () => { deferred = null; listeners.forEach((f) => f()); });
+  const ua = navigator.userAgent;
+  return {
+    installed: () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,
+    canPrompt: () => !!deferred,
+    ios: /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1),
+    android: /android/i.test(ua),
+    onChange: (f) => listeners.push(f),
+    async prompt() { if (!deferred) return false; deferred.prompt(); const r = await deferred.userChoice.catch(() => ({})); deferred = null; return r.outcome === 'accepted'; },
+  };
+})();

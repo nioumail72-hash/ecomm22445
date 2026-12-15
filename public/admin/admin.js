@@ -210,6 +210,52 @@
   $('#menu').addEventListener('click', () => { sidebar.classList.remove('hidden'); sidebar.classList.add('flex'); backdrop.classList.remove('hidden'); });
   backdrop.addEventListener('click', closeMenu);
 
+  // Installer l'application (ordinateur, Android, iPhone)
+  function installHelp() {
+    const I = window.FABInstall || {};
+    const steps = I.ios
+      ? ['Ouvrez cette page dans <b>Safari</b>.', 'Touchez le bouton <b>Partager</b> <span class="material-symbols-outlined align-middle text-lg">ios_share</span> en bas de l’écran.', 'Choisissez <b>« Sur l’écran d’accueil »</b>, puis <b>Ajouter</b>.']
+      : I.android
+        ? ['Ouvrez cette page dans <b>Chrome</b>.', 'Touchez le menu <b>⋮</b> en haut à droite.', 'Choisissez <b>« Installer l’application »</b> ou <b>« Ajouter à l’écran d’accueil »</b>.']
+        : ['Ouvrez cette page dans <b>Chrome</b> ou <b>Microsoft Edge</b>.', 'Cliquez sur l’icône <b>Installer</b> <span class="material-symbols-outlined align-middle text-lg">install_desktop</span> à droite de la barre d’adresse (ou menu <b>⋮</b> › <b>« Installer… »</b>).', 'L’application s’ouvre dans sa propre fenêtre et apparaît dans le menu Démarrer / le Dock.'];
+    const o = document.createElement('div');
+    o.className = 'fixed inset-0 z-[90] bg-black/60 grid place-items-center p-4';
+    o.innerHTML = `<div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-pop text-ink"><div class="flex items-center gap-3"><img src="/assets/img/app/icon-192.png" alt="" class="w-12 h-12 rounded-xl border border-ink-200"><div class="flex-1"><div class="font-extrabold text-lg">Installer l’application</div><div class="text-xs text-ink-500">${I.ios ? 'iPhone / iPad' : I.android ? 'Téléphone Android' : 'Ordinateur'}</div></div><button type="button" data-x class="material-symbols-outlined text-ink-400 hover:text-ink-700">close</button></div>
+      <ol class="mt-4 space-y-3 text-sm">${steps.map((t, i) => `<li class="flex gap-3"><span class="w-6 h-6 shrink-0 rounded-full bg-bolt text-ink font-extrabold grid place-items-center text-xs">${i + 1}</span><span>${t}</span></li>`).join('')}</ol>
+      <p class="mt-4 text-xs text-ink-500">Une fois installée, l’application s’ouvre comme les autres, avec l’icône FAB. Il faut toujours Internet pour l’utiliser.</p></div>`;
+    o.addEventListener('click', (e) => { if (e.target === o || e.target.closest('[data-x]')) o.remove(); });
+    document.body.appendChild(o);
+  }
+  async function doInstall() {
+    const I = window.FABInstall;
+    if (I && I.canPrompt()) { if (await I.prompt()) toast('Application installée ✓'); return; }
+    installHelp();
+  }
+  function mountInstall() {
+    const I = window.FABInstall;
+    if (!I || I.installed()) return;
+    const shop = document.querySelector('#sidebar a[href="/"]');
+    if (shop && !document.getElementById('install-app')) {
+      const a = document.createElement('button');
+      a.type = 'button'; a.id = 'install-app';
+      a.className = 'w-full flex items-center gap-3 px-3 py-2.5 rounded-md bg-bolt/15 text-bolt hover:bg-bolt hover:text-ink font-bold';
+      a.innerHTML = '<span class="material-symbols-outlined">install_mobile</span>Installer l’application';
+      a.addEventListener('click', doInstall);
+      shop.parentNode.insertBefore(a, shop);
+    }
+    const card = document.getElementById('auth-card');
+    if (card && !document.getElementById('install-login')) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.id = 'install-login';
+      b.className = 'mt-4 mx-auto flex items-center gap-2 text-sm font-bold text-bolt hover:text-white';
+      b.innerHTML = '<span class="material-symbols-outlined">install_mobile</span>Installer l’application sur cet appareil';
+      b.addEventListener('click', doInstall);
+      card.insertAdjacentElement('afterend', b);
+    }
+    I.onChange(() => { if (I.installed()) ['install-app', 'install-login'].forEach((id) => { const el = document.getElementById(id); if (el) el.remove(); }); });
+  }
+  mountInstall();
+
   async function refreshBadge() {
     if (ME && ROLE_PAGES[ME.role]) return;
     try {
