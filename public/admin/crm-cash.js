@@ -6,6 +6,13 @@
   const { call, card, esc, fmt, toast, $, page, routes } = A;
   const modal = (...a) => window.FABCRM.modal(...a);
   const today = () => new Date().toISOString().slice(0, 10);
+  const addDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const monday = (d) => addDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
+  // Période choisie → [début, fin] en jours (null = depuis le dernier point)
+  const range = () => (state.mode === 'today' ? [today(), today()]
+    : state.mode === 'week' ? [monday(today()), today()]
+      : state.mode === 'lastweek' ? [addDays(monday(today()), -7), addDays(monday(today()), -1)]
+        : state.mode === 'custom' ? [state.from, state.to] : null);
   const role = () => (A.me() || {}).role;
   const manager = () => ['superadmin', 'admin'].includes(role());
   const ts = (t, o = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) => (t ? new Date(t.replace(' ', 'T') + 'Z').toLocaleString('fr-FR', { timeZone: 'UTC', ...o }) : '');
@@ -38,13 +45,35 @@
     </div>`;
   }
 
+  // Récapitulatif jour par jour (point de la semaine)
+  const dayKey = (t) => String(t || '').slice(0, 10);
+  const dayLabel = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('fr-FR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'short' });
+  function perDay(s) {
+    const D = {};
+    const g = (k) => (D[k] = D[k] || { day: k, in: 0, cash: 0, out: 0 });
+    s.payments.forEach((p) => { const x = g(dayKey(p.at)); x.in += p.amount; if (p.method === 'especes') x.cash += p.amount; });
+    s.expenses.forEach((e) => { g(dayKey(e.at)).out += e.amount; });
+    (s.external || []).forEach((e) => { g(dayKey(e.at)).out += e.amount || 0; });
+    return Object.values(D).sort((a, b) => a.day.localeCompare(b.day));
+  }
+  function perDayHtml(s) {
+    const rows = perDay(s);
+    if (rows.length < 2) return '';
+    return `<div class="mt-4 rounded-xl border border-ink-200 overflow-hidden"><div class="px-3 py-2 bg-ink-50 text-xs font-extrabold tracking-wider text-ink-600 flex items-center gap-2"><span class="material-symbols-outlined text-base">calendar_view_week</span>JOUR PAR JOUR</div>
+      <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="text-[11px] font-bold text-ink-500 tracking-wider"><tr><th class="text-left px-3 py-2">JOUR</th><th class="text-right px-3 py-2">ENCAISSÉ</th><th class="text-right px-3 py-2">DONT ESPÈCES</th><th class="text-right px-3 py-2">SORTIES</th></tr></thead>
+      <tbody class="divide-y divide-ink-100">${rows.map((r) => `<tr><td class="px-3 py-2 capitalize">${dayLabel(r.day)}</td><td class="px-3 py-2 text-right font-bold whitespace-nowrap">${fmt(r.in)}</td><td class="px-3 py-2 text-right whitespace-nowrap">${fmt(r.cash)}</td><td class="px-3 py-2 text-right whitespace-nowrap ${r.out ? 'text-red-600' : 'text-ink-400'}">${r.out ? '− ' + fmt(r.out) : '—'}</td></tr>`).join('')}</tbody></table></div></div>`;
+  }
+
   // Message WhatsApp du point (texte prêt à envoyer à la patronne)
   const F = (n) => `${Math.round(n || 0).toLocaleString('fr-FR').replace(/ | /g, ' ')} F`;
   const tsTxt = (t) => ts(t, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   function waText(p, s) {
     const L = [];
     const cap = (arr, n, fn) => { const out = arr.slice(0, n).map(fn); if (arr.length > n) out.push(`… et ${arr.length - n} autre(s)`); return out; };
-    L.push(`*POINT DE CAISSE – FAB*${p.ref ? ` (${p.ref})` : ''}`);
+    const days = perDay(s);
+    const span = (new Date(s.until.replace(' ', 'T') + 'Z') - new Date(s.since.replace(' ', 'T') + 'Z')) / 86400000;
+    const weekly = span > 5 || (span >= 2 && s.since.slice(11) === '00:00:00' && new Date(s.since.slice(0, 10) + 'T00:00:00Z').getUTCDay() === 1);
+    L.push(`*POINT DE CAISSE${weekly ? ' DE LA SEMAINE' : ''} – FAB*${p.ref ? ` (${p.ref})` : ''}`);
     L.push(`${p.user_name || ''} · du ${tsTxt(s.since)} au ${tsTxt(s.until)}`);
     L.push('');
     L.push(`💵 *Espèces à remettre : ${F(s.expected_cash)}*`);
@@ -55,6 +84,7 @@
     const mob = s.methods.filter((m) => m.method !== 'especes' && (m.in || m.out));
     if (mob.length) L.push(`📱 Mobile money : ${mob.map((m) => `${m.label} ${F(m.net)}`).join(' · ')}`);
     L.push(`Total encaissé : ${F(s.total_in)} · Sorties : ${F(s.total_out)}`);
+    if (days.length > 1) { L.push('', '📅 *Jour par jour*'); days.forEach((r) => L.push(`• ${dayLabel(r.day)} : ${F(r.in)}${r.out ? ` (sorties ${F(r.out)})` : ''}`)); }
     const sl = s.sales_list || [];
     if (sl.length) {
       L.push('', `🛒 *Ventes en caisse (${sl.length}) : ${F(sl.reduce((a, x) => a + x.total, 0))}*`);
@@ -103,6 +133,7 @@
       ${s.expenses.length || s.external.length ? `<div class="mt-4 rounded-xl border border-red-100 bg-red-50/40 p-3"><div class="text-xs font-extrabold text-red-700 tracking-wider mb-2">SORTIES D'ARGENT</div>
         <div class="divide-y divide-red-100 text-sm">${s.expenses.map((e) => `<div class="py-1.5 flex gap-3"><span class="flex-1">${esc(e.label)} <span class="text-[11px] text-ink-500">· ${esc(PAY[e.method] || e.method)} · ${ts(e.at)}</span></span><b class="text-red-600">− ${fmt(e.amount)}</b></div>`).join('')}
         ${s.external.map((x) => `<div class="py-1.5 flex gap-3"><span class="flex-1">Pièce achetée ailleurs : ${esc(x.label)} <span class="text-[11px] text-ink-500">· ${esc(x.supplier || '')}${x.ref ? ' · ' + esc(x.ref) : ''} · espèces</span></span><b class="text-red-600">− ${fmt(x.amount)}</b></div>`).join('')}</div></div>` : ''}
+      ${perDayHtml(s)}
       ${detailLists(s)}
       <details class="mt-3"><summary class="cursor-pointer text-sm font-bold text-cobalt">Voir chaque encaissement (${s.payments.length})</summary>
         <div class="mt-2 rounded-xl border border-ink-200 divide-y divide-ink-100 text-sm max-h-80 overflow-y-auto">${s.payments.map((p) => `<div class="px-3 py-2 flex items-center gap-3"><span class="material-symbols-outlined text-lg text-ink-400">${KIND_ICON[p.kind] || 'paid'}</span><span class="flex-1 min-w-0"><span class="block truncate">${esc(p.label)}</span><span class="text-[11px] text-ink-500">${ts(p.at)} · ${esc(PAY[p.method] || p.method)}${p.ref ? ' · ' + esc(p.ref) : ''}</span></span><b>${fmt(p.amount)}</b></div>`).join('') || '<div class="px-3 py-6 text-center text-ink-400">Aucun encaissement sur cette période.</div>'}</div></details>`;
@@ -171,8 +202,7 @@
     const list = await call('/api/admin/cash/points');
     if (manager() && !picked) { picked = true; const v = list.team.find((u) => u.role === 'vendeur'); if (v) state.user = String(v.id); }
     const qs = new URLSearchParams();
-    if (state.mode === 'today') { qs.set('since', today()); qs.set('until', today()); }
-    if (state.mode === 'custom') { qs.set('since', state.from); qs.set('until', state.to); }
+    if (range()) { qs.set('since', range()[0]); qs.set('until', range()[1]); }
     if (manager() && state.user !== '') qs.set('user', state.user);
     let sum = null, err = '';
     try { sum = await call(`/api/admin/cash/summary?${qs}`); } catch (e) { err = e.message; }
@@ -200,7 +230,7 @@
       ${card(`<div class="p-5">
         <div class="flex flex-wrap items-center gap-2">
           <h3 class="font-extrabold flex items-center gap-2 mr-2"><span class="material-symbols-outlined text-cobalt">calculate</span>${self ? 'Mon point' : 'Caisse en direct'}</h3>
-          ${chip('last', sum && sum.last ? 'Depuis le dernier point' : 'Depuis ce matin')}${chip('today', 'Aujourd’hui')}${chip('custom', 'Autre période')}
+          ${chip('last', sum && sum.last ? 'Depuis le dernier point' : 'Depuis ce matin')}${chip('today', 'Aujourd’hui')}${chip('week', 'Cette semaine')}${chip('lastweek', 'Semaine dernière')}${chip('custom', 'Autre période')}
           ${state.mode === 'custom' ? `<span class="flex items-center gap-1"><input type="date" id="cp-from" value="${state.from}" class="field !h-9 !w-auto text-sm"><span class="text-ink-400">→</span><input type="date" id="cp-to" value="${state.to}" class="field !h-9 !w-auto text-sm"></span>` : ''}
           ${manager() ? `<select id="cp-user" class="field !h-9 !w-auto text-sm sm:ml-auto"><option value="">Moi</option>${list.team.filter((u) => u.id !== me.id).map((u) => `<option value="${u.id}" ${String(u.id) === state.user ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : ''}
         </div>
@@ -242,8 +272,7 @@
         e.preventDefault();
         if (!sum.total_in && !sum.total_out && !confirm('Aucun encaissement ni dépense sur cette période. Envoyer quand même ?')) return;
         const body = { declared_cash: f.declared.value, note: f.note.value };
-        if (state.mode === 'today') { body.since = today(); body.until = today(); }
-        if (state.mode === 'custom') { body.since = state.from; body.until = state.to; }
+        if (range()) { body.since = range()[0]; body.until = range()[1]; }
         try {
           let r;
           try { r = await call('/api/admin/cash/points', { method: 'POST', body }); }
