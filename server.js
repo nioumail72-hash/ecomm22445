@@ -412,12 +412,40 @@ function notifyAsync(kind, ref, base) {
 }
 
 // Lien signé (envoyé dans l'alerte WhatsApp) : ouvre le PDF sans connexion admin
+// Reçu de vente boutique : la vente + les autres achats du même client le même jour
+function loadSaleGroup(ref) {
+  const s = db.prepare('SELECT * FROM sales WHERE ref = ?').get(ref);
+  if (!s) return null;
+  let lines = [s];
+  if (s.customer_name && s.customer_name.trim()) {
+    lines = db.prepare(`SELECT * FROM sales WHERE day = ? AND lower(trim(customer_name)) = lower(trim(?))
+      AND (? IS NULL OR customer_phone IS NULL OR customer_phone = ?) ORDER BY id`).all(s.day, s.customer_name, s.customer_phone, s.customer_phone);
+    if (!lines.some((x) => x.id === s.id)) lines.push(s);
+  }
+  const first = lines[0];
+  return { ref: s.ref, created_at: s.created_at, customer_name: (first.customer_name || '').trim() || null, customer_phone: first.customer_phone || s.customer_phone, user_name: s.user_name, lines };
+}
+const saleReceiptPath = (ref) => `/r/${encodeURIComponent(ref)}.pdf?k=${pdfToken(ref)}`;
+async function sendSalePdf(req, res, ref, signed) {
+  if (signed) {
+    const k = String(req.query.k || ''), expected = pdfToken(ref);
+    if (k.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(k), Buffer.from(expected))) return res.status(403).send('Lien invalide');
+  }
+  const g = loadSaleGroup(ref);
+  if (!g) return res.status(404).send('Vente introuvable');
+  const pdf = await pdfLib.buildSaleReceiptPdf(g, getSettings());
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="Recu-${ref}.pdf"`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(pdf);
+}
 app.get('/r/:file', async (req, res, next) => {
-  const m = /^((?:FAB|REP|SAV|PAR|DEP)-[A-Z0-9]{6})\.pdf$/i.exec(req.params.file);
+  const m = /^((?:FAB|REP|SAV|PAR|DEP|V)-[A-Z0-9]{6})\.pdf$/i.exec(req.params.file);
   if (!m) return next();
   const ref = m[1].toUpperCase();
   if (/^(REP|SAV|PAR)-/.test(ref)) return sendRepairPdf(req, res, ref);
   if (ref.startsWith('DEP-')) return sendDepositPdf(req, res, ref);
+  if (ref.startsWith('V-')) return sendSalePdf(req, res, ref, true);
   const k = String(req.query.k || '');
   const expected = pdfToken(ref);
   if (k.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(k), Buffer.from(expected))) return res.status(403).send('Lien invalide');
@@ -884,7 +912,8 @@ app.post('/api/orders/:ref/deposit', (req, res) => {
 const admin = express.Router();
 admin.use(requireAdmin);
 // CRM : SAV boutique, partenaires, journal d'activité
-const crmApi = { db, str, toInt, todayAbj, loadRepair, getSettings, REPAIR_ISSUES, repairSettings, pdf: pdfLib, DATA_DIR, pdfToken, dataVersion: () => dataVersion };
+const crmApi = { db, str, toInt, todayAbj, loadRepair, getSettings, REPAIR_ISSUES, repairSettings, pdf: pdfLib, DATA_DIR, pdfToken, dataVersion: () => dataVersion, saleReceiptPath };
+admin.get('/pos/sales/:ref/receipt.pdf', (req, res) => sendSalePdf(req, res, str(req.params.ref, 12).toUpperCase(), false));
 crm.mount(admin, crmApi);
 stock.mount(admin, crmApi); // stock de pièces, caisse boutique, dépenses
 report.mount(admin, crmApi); // tableau de bord de la patronne

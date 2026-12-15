@@ -186,6 +186,7 @@ function mount(admin, d) {
     const rows = db.prepare('SELECT * FROM sales WHERE day BETWEEN ? AND ? ORDER BY day DESC, id DESC').all(from, to);
     const sum = rows.reduce((a, s) => ({ total: a.total + s.total, cost: a.cost + s.cost_total, qty: a.qty + s.qty, due: a.due + (s.status === 'paye' ? 0 : s.total - s.paid_amount) }), { total: 0, cost: 0, qty: 0, due: 0 });
     // Prix d'achat et bénéfice : patronne uniquement
+    if (d.saleReceiptPath) rows.forEach((r) => { r.receipt_url = d.saleReceiptPath(r.ref); });
     if (!isManager(req)) {
       rows.forEach((r) => { delete r.unit_cost; delete r.cost_total; });
       delete sum.cost;
@@ -223,7 +224,7 @@ function mount(admin, d) {
       if (d.recordPayment) d.recordPayment(req, 'sale', ref, `${qty} × ${label}`, paid, PAYMENTS[b.payment_method] ? b.payment_method : 'especes');
     })();
     log(req, 'sale', ref, `Vente boutique : ${qty} × ${label}${status !== 'paye' ? ` (${status === 'acompte' ? 'acompte' : 'à crédit'})` : ''}`, total);
-    res.status(201).json({ ref, total });
+    res.status(201).json({ ref, total, receipt_url: d.saleReceiptPath ? d.saleReceiptPath(ref) : null });
   });
   // Encaissement du reste (acompte / crédit)
   admin.post('/pos/sales/:id/pay', (req, res) => {

@@ -216,6 +216,9 @@
 
   // ---------- Caisse boutique ----------
   let posRange = null;
+  let LAST_SALE = null;
+  const absUrl = (u) => location.origin + u;
+  const saleWa = (s) => (s.customer_phone && A.waLink ? A.waLink(s.customer_phone, `Bonjour${s.customer_name ? ' ' + s.customer_name : ''}, merci pour votre achat chez FAB ! Voici votre reçu ${s.ref} : ${absUrl(s.receipt_url)}`) : '');
   async function viewPos() {
     const [from, to] = posRange || [today(), today()];
     const d = await call(`/api/admin/pos/sales?from=${from}&to=${to}`);
@@ -225,7 +228,7 @@
     const showProfit = role() !== 'vendeur';
     page.innerHTML = `
       ${['crm', 'vente'].includes(A.mode) && role() === 'vendeur' ? `<a href="#points-caisse" class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 flex items-center gap-2 hover:shadow-card transition"><span class="material-symbols-outlined">calculate</span><span class="flex-1">Fin de journée ou de semaine ? Faites le point de caisse et envoyez-le à la patronne.</span><span class="material-symbols-outlined">chevron_right</span></a>` : ''}
-      <div class="grid xl:grid-cols-[420px_1fr] gap-6 items-start">
+      <div class="grid grid-cols-1 xl:grid-cols-[420px_minmax(0,1fr)] gap-6 items-start [&>*]:min-w-0">
         ${card(`<form id="pos-form" class="p-5 space-y-4">
           <h2 class="font-extrabold text-lg flex items-center gap-2"><span class="material-symbols-outlined text-bolt-700">point_of_sale</span>Nouvelle vente</h2>
           <div class="relative"><label class="label">Produit *</label><input name="label" required autocomplete="off" class="field" placeholder="Tapez : Note 17, A7, 14C…"><input type="hidden" name="product_id">
@@ -256,18 +259,25 @@
           <button class="w-full h-12 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">add_shopping_cart</span>Enregistrer la vente</button>
         </form>`)}
         <div class="space-y-4">
+          ${LAST_SALE ? `<div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 flex flex-wrap items-center gap-3">
+            <span class="material-symbols-outlined text-emerald-700 text-3xl">check_circle</span>
+            <div class="flex-1 min-w-[180px]"><div class="font-extrabold">Vente ${esc(LAST_SALE.ref)} enregistrée · ${fmt(LAST_SALE.total)}</div><div class="text-xs text-ink-600">${LAST_SALE.customer_name ? `Le reçu regroupe les achats de ${esc(LAST_SALE.customer_name)} aujourd’hui.` : 'Remettez le reçu au client.'}</div></div>
+            <a href="/api/admin/pos/sales/${encodeURIComponent(LAST_SALE.ref)}/receipt.pdf" target="_blank" class="h-10 px-4 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">receipt_long</span>Reçu client</a>
+            ${LAST_SALE.customer_phone && LAST_SALE.receipt_url ? `<a href="${saleWa(LAST_SALE)}" target="_blank" rel="noopener" class="h-10 px-4 rounded-md bg-[#22C55E] hover:bg-[#16A34A] text-white font-bold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">chat</span>WhatsApp</a>` : ''}
+            <button type="button" id="last-close" class="material-symbols-outlined text-ink-400 hover:text-ink-700" title="Fermer">close</button>
+          </div>` : ''}
           ${bar.html}
           <div class="grid sm:grid-cols-${showProfit ? 4 : 3} gap-4">${kpi('payments', 'Chiffre d’affaires', fmt(d.sum.total), 'text-emerald-600', `${d.sales.length} vente(s)`)}${kpi('smartphone', 'Articles vendus', d.sum.qty, 'text-cobalt')}${showProfit ? kpi('trending_up', 'Bénéfice', fmt(d.sum.profit), 'text-bolt-700', d.sum.total ? `marge ${Math.round(d.sum.profit / d.sum.total * 100)} %` : '') : ''}${kpi('schedule', 'Reste à encaisser', fmt(d.sum.due), d.sum.due ? 'text-red-600' : 'text-ink-400')}</div>
           ${card(`<div class="overflow-x-auto"><table class="w-full text-sm min-w-[760px]">
             <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="px-4 py-3">DATE</th><th class="px-4 py-3">PRODUIT</th><th class="px-4 py-3 text-center">QTÉ</th><th class="px-4 py-3 text-right">PRIX</th><th class="px-4 py-3 text-right">TOTAL</th>${showProfit ? '<th class="px-4 py-3 text-right">BÉNÉFICE</th>' : ''}<th class="px-4 py-3">ÉTAT</th><th class="px-4 py-3">PAR</th><th></th></tr></thead>
             <tbody class="divide-y divide-ink-100">${d.sales.map((s) => `<tr>
               <td class="px-4 py-3 whitespace-nowrap text-xs">${dfr(s.day)}</td>
-              <td class="px-4 py-3"><div class="font-bold">${esc(s.label)}</div><div class="text-[11px] text-ink-500">${s.provenance === 'commande' ? 'Commandé' : 'Stock'} · ${esc(pays[s.payment_method] || '')}</div>${s.customer_name || s.customer_phone ? `<div class="text-xs font-semibold text-ink-700 flex items-center gap-1 mt-0.5"><span class="material-symbols-outlined text-sm">person</span>${esc(s.customer_name || '')}${s.customer_phone ? ' · ' + esc(s.customer_phone) : ''}</div>` : ''}</td>
+              <td class="px-4 py-3"><div class="font-bold">${esc(s.label)}</div><div class="text-[11px] text-ink-500">${s.provenance === 'commande' ? 'Commandé' : 'Stock'} · ${esc(pays[s.payment_method] || '')}</div>${s.customer_name || s.customer_phone ? `<div class="text-xs font-semibold text-ink-700 flex items-center gap-1 mt-0.5"><span class="material-symbols-outlined text-sm">person</span>${esc(s.customer_name || '')}${s.customer_phone ? ' · ' + esc(s.customer_phone) : ''}</div>` : ''}<div class="mt-1.5 flex flex-wrap gap-1.5"><a href="/api/admin/pos/sales/${encodeURIComponent(s.ref)}/receipt.pdf" target="_blank" class="h-7 px-2 rounded-md border border-emerald-300 text-emerald-700 hover:bg-emerald-50 text-xs font-bold inline-flex items-center gap-1" title="Reçu client"><span class="material-symbols-outlined text-base">receipt_long</span>Reçu</a>${s.customer_phone && s.receipt_url ? `<a href="${saleWa(s)}" target="_blank" rel="noopener" class="h-7 px-2 rounded-md border border-green-300 text-green-700 hover:bg-green-50 text-xs font-bold inline-flex items-center gap-1" title="Envoyer le reçu sur WhatsApp"><span class="material-symbols-outlined text-base">chat</span>WhatsApp</a>` : ''}</div></td>
               <td class="px-4 py-3 text-center font-bold">${s.qty}</td><td class="px-4 py-3 text-right">${fmt(s.unit_price)}</td><td class="px-4 py-3 text-right font-extrabold">${fmt(s.total)}</td>
               ${showProfit ? `<td class="px-4 py-3 text-right ${s.total - s.cost_total < 0 ? 'text-red-600' : 'text-emerald-700'} font-bold">${s.cost_total ? fmt(s.total - s.cost_total) : '<span class="text-ink-400 font-normal">prix d’achat ?</span>'}</td>` : ''}
               <td class="px-4 py-3">${pill(ST[s.status] || ST.paye)}${s.status !== 'paye' ? `<div class="text-[11px] text-ink-500 mt-1">reste ${fmt(s.total - s.paid_amount)} <button data-spay="${s.id}" class="font-bold text-cobalt">encaisser</button></div>` : ''}</td>
               <td class="px-4 py-3 text-xs">${esc(s.user_name || '')}</td>
-              <td class="px-4 py-3 text-right">${manager() ? `<button data-sdel="${s.id}" class="material-symbols-outlined text-ink-300 hover:text-red-600" title="Supprimer">delete</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="9" class="px-4 py-12 text-center text-ink-500">Aucune vente sur cette période.</td></tr>`}</tbody></table></div>`)}
+              <td class="px-4 py-3 text-right whitespace-nowrap">${manager() ? `<button data-sdel="${s.id}" class="material-symbols-outlined text-ink-300 hover:text-red-600 align-middle ml-1" title="Supprimer">delete</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="9" class="px-4 py-12 text-center text-ink-500">Aucune vente sur cette période.</td></tr>`}</tbody></table></div>`)}
         </div>
       </div>`;
     bar.bind(page);
@@ -311,7 +321,7 @@
     const submit = async (force) => {
       const body = Object.fromEntries(new FormData(f).entries());
       if (force) body.force = true;
-      try { const r = await call('/api/admin/pos/sales', { method: 'POST', body }); toast(`Vente enregistrée ✓ ${fmt(r.total)}`); viewPos(); }
+      try { const r = await call('/api/admin/pos/sales', { method: 'POST', body }); LAST_SALE = { ...r, customer_name: (body.customer_name || '').trim(), customer_phone: (body.customer_phone || '').trim() }; toast(`Vente enregistrée ✓ ${fmt(r.total)}`); viewPos(); }
       catch (err) { if (err.status === 409 && confirm(err.message)) return submit(true); toast(err.message, 'err'); }
     };
     f.addEventListener('submit', (e) => {
@@ -321,6 +331,7 @@
       if (+f.unit_cost.value && +f.unit_price.value < +f.unit_cost.value && !confirm('Le prix de vente est inférieur au prix d’achat. Continuer ?')) return;
       submit(false);
     });
+    if ($('#last-close')) $('#last-close').onclick = () => { LAST_SALE = null; viewPos(); };
     page.querySelectorAll('[data-sdel]').forEach((b) => b.addEventListener('click', async () => {
       if (!confirm('Supprimer cette vente ? Le stock du site est remis si besoin.')) return;
       try { await call(`/api/admin/pos/sales/${b.dataset.sdel}`, { method: 'DELETE' }); toast('Vente supprimée'); viewPos(); } catch (e) { toast(e.message, 'err'); }
@@ -348,7 +359,7 @@
     const bar = periodBar(from, to, (f, t) => { expRange = [f, t]; viewExpenses(); });
     const byCat = Object.entries(d.expenses.reduce((a, e) => { a[e.category] = (a[e.category] || 0) + e.amount; return a; }, {})).sort((a, b) => b[1] - a[1]);
     page.innerHTML = `
-      <div class="grid xl:grid-cols-[380px_1fr] gap-6 items-start">
+      <div class="grid grid-cols-1 xl:grid-cols-[380px_minmax(0,1fr)] gap-6 items-start [&>*]:min-w-0">
         ${card(`<form id="ex-form" class="p-5 space-y-4">
           <h2 class="font-extrabold text-lg flex items-center gap-2"><span class="material-symbols-outlined text-red-600">payments</span>Nouvelle dépense</h2>
           <div><label class="label">Objet *</label><input name="label" required class="field" placeholder="Ex. Transport livraison Cocody"></div>
