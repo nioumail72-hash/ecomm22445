@@ -22,6 +22,63 @@
     ? `<span class="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-700 text-xs font-extrabold px-2.5 py-1"><span class="material-symbols-outlined text-sm">verified</span>Reçu</span>`
     : '<span class="inline-flex items-center gap-1 rounded-full bg-bolt-100 text-bolt-700 text-xs font-extrabold px-2.5 py-1"><span class="material-symbols-outlined text-sm">schedule</span>À valider</span>');
 
+  const ST_SALE = { paye: 'payé', acompte: 'acompte', credit: 'crédit' };
+  // Détail automatique : ventes en caisse + téléphones SAV déposés et rendus
+  function detailLists(s) {
+    const sl = s.sales_list, si = s.sav_in, so = s.sav_out;
+    if (!sl && !si && !so) return ''; // ancien point : pas de détail enregistré
+    const box = (icon, title, n, total, rows, empty) => `<div class="rounded-xl border border-ink-200 overflow-hidden">
+      <div class="px-3 py-2 bg-ink-50 flex items-center gap-2 text-xs font-extrabold tracking-wider text-ink-600"><span class="material-symbols-outlined text-base">${icon}</span><span class="flex-1">${title} (${n})</span>${total !== null ? `<span class="text-ink">${fmt(total)}</span>` : ''}</div>
+      <div class="divide-y divide-ink-100 text-sm max-h-72 overflow-y-auto">${rows || `<div class="px-3 py-4 text-center text-ink-400 text-xs">${empty}</div>`}</div></div>`;
+    const line = (main, sub, amount, cls = '') => `<div class="px-3 py-2 flex items-start gap-3"><span class="flex-1 min-w-0"><span class="block font-semibold">${main}</span>${sub ? `<span class="text-[11px] text-ink-500">${sub}</span>` : ''}</span>${amount !== null ? `<b class="whitespace-nowrap ${cls}">${amount}</b>` : ''}</div>`;
+    return `<div class="mt-4 grid lg:grid-cols-3 gap-4">
+      ${box('point_of_sale', 'VENTES EN CAISSE', (sl || []).length, (sl || []).reduce((a, x) => a + x.total, 0), (sl || []).map((x) => line(`${x.qty} × ${esc(x.label)}`, [x.customer_name ? esc(x.customer_name) : '', esc(PAY[x.payment_method] || ''), x.status !== 'paye' ? `<span class="text-bolt-700 font-bold">${ST_SALE[x.status]} · reste ${fmt(x.total - x.paid_amount)}</span>` : ''].filter(Boolean).join(' · '), fmt(x.total))).join(''), 'Aucune vente saisie.')}
+      ${box('move_to_inbox', 'SAV DÉPOSÉS', (si || []).length, null, (si || []).map((x) => line(esc(x.device), [esc(x.client), x.partner ? 'partenaire' : '', esc(x.issue), esc(x.ref)].filter(Boolean).join(' · '), x.quote ? fmt(x.quote) : '', 'text-ink-500 font-semibold')).join(''), 'Aucun téléphone déposé.')}
+      ${box('outbox', 'SAV RENDUS', (so || []).length, (so || []).reduce((a, x) => a + x.amount, 0), (so || []).map((x) => line(esc(x.device), [esc(x.client), x.repaired ? 'réparé' : '<span class="text-red-600 font-bold">non réparé</span>', x.method ? esc(PAY[x.method] || (x.method === 'compte' ? 'sur compte partenaire' : x.method)) : '', esc(x.ref)].filter(Boolean).join(' · '), fmt(x.amount))).join(''), 'Aucun téléphone rendu.')}
+    </div>`;
+  }
+
+  // Message WhatsApp du point (texte prêt à envoyer à la patronne)
+  const F = (n) => `${Math.round(n || 0).toLocaleString('fr-FR').replace(/ | /g, ' ')} F`;
+  const tsTxt = (t) => ts(t, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  function waText(p, s) {
+    const L = [];
+    const cap = (arr, n, fn) => { const out = arr.slice(0, n).map(fn); if (arr.length > n) out.push(`… et ${arr.length - n} autre(s)`); return out; };
+    L.push(`*POINT DE CAISSE – FAB*${p.ref ? ` (${p.ref})` : ''}`);
+    L.push(`${p.user_name || ''} · du ${tsTxt(s.since)} au ${tsTxt(s.until)}`);
+    L.push('');
+    L.push(`💵 *Espèces à remettre : ${F(s.expected_cash)}*`);
+    if (p.declared_cash !== null && p.declared_cash !== undefined && p.declared_cash !== '') {
+      const g = p.declared_cash - s.expected_cash;
+      L.push(`Espèces comptées : ${F(p.declared_cash)}${g ? (g < 0 ? ` (il manque ${F(-g)})` : ` (${F(g)} en trop)`) : ' (caisse juste)'}`);
+    }
+    const mob = s.methods.filter((m) => m.method !== 'especes' && (m.in || m.out));
+    if (mob.length) L.push(`📱 Mobile money : ${mob.map((m) => `${m.label} ${F(m.net)}`).join(' · ')}`);
+    L.push(`Total encaissé : ${F(s.total_in)} · Sorties : ${F(s.total_out)}`);
+    const sl = s.sales_list || [];
+    if (sl.length) {
+      L.push('', `🛒 *Ventes en caisse (${sl.length}) : ${F(sl.reduce((a, x) => a + x.total, 0))}*`);
+      L.push(...cap(sl, 25, (x) => `• ${x.qty} × ${x.label} – ${F(x.total)}${x.customer_name ? ` (${x.customer_name})` : ''}${x.status !== 'paye' ? ` – ${ST_SALE[x.status]}, reste ${F(x.total - x.paid_amount)}` : ''}`));
+    }
+    const si = s.sav_in || [], so = s.sav_out || [];
+    if (si.length) { L.push('', `📥 *SAV déposés (${si.length})*`); L.push(...cap(si, 20, (x) => `• ${x.device} – ${x.client}${x.issue ? ` – ${x.issue}` : ''}${x.quote ? ` (prix ${F(x.quote)})` : ''}`)); }
+    if (so.length) { L.push('', `📤 *SAV rendus (${so.length}) : ${F(so.reduce((a, x) => a + x.amount, 0))}*`); L.push(...cap(so, 20, (x) => `• ${x.device} – ${x.client} – ${x.repaired ? F(x.amount) : 'non réparé'}${x.method ? ` (${PAY[x.method] || (x.method === 'compte' ? 'compte partenaire' : x.method)})` : ''}`)); }
+    const other = s.kinds.filter((k) => ['sale_pay', 'partner', 'order'].includes(k.kind) && k.amount);
+    if (other.length) { L.push(''); other.forEach((k) => L.push(`${k.label} (${k.n}) : ${F(k.amount)}`)); }
+    if (s.expenses.length || s.external.length) {
+      L.push('', `🧾 *Dépenses : ${F(s.total_out)}*`);
+      L.push(...cap(s.expenses, 15, (e) => `• ${e.label} – ${F(e.amount)}`));
+      L.push(...s.external.map((x) => `• Pièce achetée : ${x.label} – ${F(x.amount)}`));
+    }
+    if (p.note) L.push('', `📝 ${p.note}`);
+    return L.join('\n');
+  }
+  const waUrl = (num, text) => (num ? A.waLink(num, text) : '');
+  const waBtn = (num, text, label = 'Envoyer sur WhatsApp') => (num
+    ? `<a href="${waUrl(num, text)}" target="_blank" rel="noopener" class="h-10 px-4 rounded-md bg-[#22C55E] hover:bg-[#16A34A] text-white font-bold text-sm inline-flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">chat</span>${label}</a>`
+    : '<span class="text-xs text-ink-500">Numéro WhatsApp de la patronne non renseigné.</span>');
+  let JUST_SENT = null; // dernier point envoyé : bouton WhatsApp proposé
+
   // Détail d'un point (aperçu en direct ou point enregistré)
   function summaryHtml(s) {
     const tile = (lbl, v, sub, cls = 'bg-white border border-ink-200') => `<div class="rounded-xl p-4 ${cls}"><div class="text-[11px] font-extrabold tracking-wider opacity-70">${lbl}</div><div class="text-2xl font-extrabold mt-1">${v}</div>${sub ? `<div class="text-xs mt-0.5 opacity-70">${sub}</div>` : ''}</div>`;
@@ -46,6 +103,7 @@
       ${s.expenses.length || s.external.length ? `<div class="mt-4 rounded-xl border border-red-100 bg-red-50/40 p-3"><div class="text-xs font-extrabold text-red-700 tracking-wider mb-2">SORTIES D'ARGENT</div>
         <div class="divide-y divide-red-100 text-sm">${s.expenses.map((e) => `<div class="py-1.5 flex gap-3"><span class="flex-1">${esc(e.label)} <span class="text-[11px] text-ink-500">· ${esc(PAY[e.method] || e.method)} · ${ts(e.at)}</span></span><b class="text-red-600">− ${fmt(e.amount)}</b></div>`).join('')}
         ${s.external.map((x) => `<div class="py-1.5 flex gap-3"><span class="flex-1">Pièce achetée ailleurs : ${esc(x.label)} <span class="text-[11px] text-ink-500">· ${esc(x.supplier || '')}${x.ref ? ' · ' + esc(x.ref) : ''} · espèces</span></span><b class="text-red-600">− ${fmt(x.amount)}</b></div>`).join('')}</div></div>` : ''}
+      ${detailLists(s)}
       <details class="mt-3"><summary class="cursor-pointer text-sm font-bold text-cobalt">Voir chaque encaissement (${s.payments.length})</summary>
         <div class="mt-2 rounded-xl border border-ink-200 divide-y divide-ink-100 text-sm max-h-80 overflow-y-auto">${s.payments.map((p) => `<div class="px-3 py-2 flex items-center gap-3"><span class="material-symbols-outlined text-lg text-ink-400">${KIND_ICON[p.kind] || 'paid'}</span><span class="flex-1 min-w-0"><span class="block truncate">${esc(p.label)}</span><span class="text-[11px] text-ink-500">${ts(p.at)} · ${esc(PAY[p.method] || p.method)}${p.ref ? ' · ' + esc(p.ref) : ''}</span></span><b>${fmt(p.amount)}</b></div>`).join('') || '<div class="px-3 py-6 text-center text-ink-400">Aucun encaissement sur cette période.</div>'}</div></details>`;
   }
@@ -94,6 +152,7 @@
       </div>
       <div class="mt-4 flex flex-wrap gap-2">
         <button data-print class="h-10 px-4 rounded-md border border-ink-200 hover:border-ink-400 font-bold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">print</span>Imprimer</button>
+        ${manager() ? '' : waBtn(p.owner_whatsapp, waText(p, s))}
         ${manager() && p.status !== 'recu' ? '<button data-ok class="h-10 px-4 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">verified</span>Point reçu</button>' : ''}
         ${manager() && p.status === 'recu' ? '<button data-undo class="h-10 px-4 rounded-md border border-ink-200 font-bold text-sm">Annuler la validation</button>' : ''}
         ${manager() || p.status !== 'recu' ? '<button data-del class="h-10 px-4 rounded-md text-red-600 hover:bg-red-50 font-bold text-sm ml-auto">Supprimer</button>' : ''}
@@ -126,6 +185,12 @@
       <div class="flex flex-wrap items-end justify-between gap-3"><div><h2 class="text-2xl font-extrabold tracking-tight">Point de caisse</h2>
         <p class="text-sm text-ink-500">${manager() ? 'Les points envoyés par la boutique arrivent ici. Vous pouvez aussi regarder la caisse en direct.' : 'Faites le point de ce que vous avez encaissé et dépensé, puis envoyez-le à la patronne.'}</p></div></div>
 
+      ${JUST_SENT ? `<div class="mt-4 rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-4 flex flex-wrap items-center gap-3">
+        <span class="material-symbols-outlined text-emerald-700 text-3xl">check_circle</span>
+        <div class="flex-1 min-w-[200px]"><div class="font-extrabold">Point ${esc(JUST_SENT.p.ref)} envoyé à la patronne ✓</div><div class="text-xs text-ink-600">Il est dans son Super CRM. Vous pouvez aussi lui envoyer le détail sur WhatsApp.</div></div>
+        ${waBtn(JUST_SENT.p.owner_whatsapp, waText(JUST_SENT.p, JUST_SENT.s))}
+        <button type="button" id="js-close" class="material-symbols-outlined text-ink-400 hover:text-ink-700" title="Fermer">close</button></div>` : ''}
+      ${manager() && sum ? `<form id="wa-num" class="mt-3 flex flex-wrap items-center gap-2 text-sm"><span class="material-symbols-outlined text-[#16A34A]">chat</span><span class="text-ink-600">Les points WhatsApp de la vendeuse arrivent sur :</span><input name="number" inputmode="tel" class="field !h-9 !w-44 text-sm" value="${esc(sum.owner_whatsapp || '')}" placeholder="07 00 00 00 00"><button class="h-9 px-3 rounded-md border border-ink-200 hover:border-ink-400 font-bold">Enregistrer</button></form>` : ''}
       ${manager() && pending.length ? `<div class="mt-4 grid md:grid-cols-2 xl:grid-cols-3 gap-3">${pending.map((p) => { const g = p.declared_cash !== null ? p.declared_cash - p.expected_cash : null; return `
         <div class="rounded-2xl border-2 border-emerald-200 bg-emerald-50/50 p-4"><div class="flex items-start gap-2"><span class="material-symbols-outlined text-emerald-700">point_of_sale</span><div class="flex-1 min-w-0"><b>${esc(p.user_name)}</b><div class="text-xs text-ink-500">${ts(p.since)} → ${ts(p.until)}</div></div>${statusPill(p)}</div>
           <div class="mt-3 grid grid-cols-2 gap-2 text-sm"><div><div class="text-[11px] font-bold text-ink-500">ESPÈCES À REMETTRE</div><div class="text-xl font-extrabold">${fmt(p.declared_cash ?? p.expected_cash)}</div></div><div><div class="text-[11px] font-bold text-ink-500">TOTAL ENCAISSÉ</div><div class="text-xl font-extrabold">${fmt(p.total_in)}</div></div></div>
@@ -165,6 +230,10 @@
     page.querySelectorAll('[data-see]').forEach((el) => el.addEventListener('click', () => detailModal(el.dataset.see, reload).catch((e) => toast(e.message, 'err'))));
     page.querySelectorAll('button[data-ok]').forEach((b) => b.addEventListener('click', () => receiveModal(list.points.find((p) => String(p.id) === b.dataset.ok), reload)));
     if ($('#cp-print')) $('#cp-print').onclick = () => printPoint({ user_name: (list.team.find((u) => String(u.id) === state.user) || {}).name || '' }, sum);
+    if (JUST_SENT && !JUST_SENT.shown) { JUST_SENT.shown = true; window.scrollTo({ top: 0, behavior: 'smooth' }); const mainEl = page.closest('main'); if (mainEl) mainEl.scrollTo({ top: 0, behavior: 'smooth' }); }
+    if ($('#js-close')) $('#js-close').onclick = () => { JUST_SENT = null; viewCash(); };
+    const wf = $('#wa-num');
+    if (wf) wf.onsubmit = async (e) => { e.preventDefault(); try { await call('/api/admin/cash/whatsapp', { method: 'POST', body: { number: wf.number.value } }); toast('Numéro enregistré ✓'); viewCash(); } catch (ex) { toast(ex.message, 'err'); } };
     const f = $('#cp-form');
     if (f && sum) {
       const upd = () => { $('#cp-gap').innerHTML = f.declared.value === '' ? '' : gapBadge((+f.declared.value || 0) - sum.expected_cash); };
@@ -176,8 +245,10 @@
         if (state.mode === 'today') { body.since = today(); body.until = today(); }
         if (state.mode === 'custom') { body.since = state.from; body.until = state.to; }
         try {
-          try { await call('/api/admin/cash/points', { method: 'POST', body }); }
-          catch (ex) { if (ex.status !== 409) throw ex; if (!confirm(ex.message)) return; await call('/api/admin/cash/points', { method: 'POST', body: { ...body, force: true } }); }
+          let r;
+          try { r = await call('/api/admin/cash/points', { method: 'POST', body }); }
+          catch (ex) { if (ex.status !== 409) throw ex; if (!confirm(ex.message)) return; r = await call('/api/admin/cash/points', { method: 'POST', body: { ...body, force: true } }); }
+          if (!manager()) { try { const pt = await call(`/api/admin/cash/points/${r.id}`); JUST_SENT = { p: pt, s: pt.data }; } catch { /* */ } }
           state.mode = 'last';
           toast(manager() ? 'Point enregistré ✓' : 'Point envoyé à la patronne ✓'); reload();
         } catch (ex) { toast(ex.message, 'err'); }

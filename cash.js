@@ -33,6 +33,17 @@ function mount(admin, d) {
     const exp = db.prepare('SELECT * FROM expenses WHERE created_at >= ? AND created_at < ? AND user_id IS ? ORDER BY created_at').all(since, until, userId);
     const ext = db.prepare("SELECT * FROM part_moves WHERE kind = 'external' AND at >= ? AND at < ? AND user_id IS ? ORDER BY at").all(since, until, userId);
     const sales = db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(total), 0) AS total, COALESCE(SUM(total - paid_amount), 0) AS due FROM sales WHERE created_at >= ? AND created_at < ? AND user_id IS ?').get(since, until, userId);
+    // Détail automatique : ventes saisies en caisse et téléphones SAV déposés / rendus par la personne
+    const salesList = db.prepare(`SELECT ref, label, qty, total, paid_amount, status, customer_name, payment_method FROM sales
+      WHERE created_at >= ? AND created_at < ? AND user_id IS ? ORDER BY id LIMIT 300`).all(since, until, userId);
+    const ISS = d.REPAIR_ISSUES || {};
+    const issues = (j) => { try { return JSON.parse(j || '[]').map((k) => ISS[k] || k).join(', '); } catch { return ''; } };
+    const savIn = db.prepare(`SELECT r.ref, r.brand, r.model, r.customer_name, r.source, r.quote_amount, r.issues, r.deposit_ref, p.name AS partner FROM repairs r
+      LEFT JOIN partners p ON p.id = r.partner_id WHERE r.created_by IS ? AND r.created_at >= ? AND r.created_at < ? ORDER BY r.id LIMIT 300`).all(userId, since, until)
+      .map((r) => ({ ref: r.ref, device: `${r.brand} ${r.model}`.trim(), client: r.partner || r.customer_name || '', partner: !!r.partner, issue: issues(r.issues), quote: r.quote_amount || 0, deposit_ref: r.deposit_ref }));
+    const savOut = db.prepare(`SELECT r.ref, r.brand, r.model, r.customer_name, r.total_amount, r.outcome, r.payment_method, p.name AS partner FROM repairs r
+      LEFT JOIN partners p ON p.id = r.partner_id WHERE r.out_by IS ? AND r.out_at >= ? AND r.out_at < ? ORDER BY r.out_at LIMIT 300`).all(userId, since, until)
+      .map((r) => ({ ref: r.ref, device: `${r.brand} ${r.model}`.trim(), client: r.partner || r.customer_name || '', partner: !!r.partner, amount: r.total_amount || 0, repaired: r.outcome !== 'non_repare', method: r.payment_method || '' }));
     const methods = {};
     const m = (k) => (methods[k] = methods[k] || { method: k, label: PAYMENTS[k] || k, in: 0, out: 0 });
     const kinds = Object.keys(KINDS).map((k) => ({ kind: k, label: KINDS[k], n: 0, amount: 0 }));
@@ -53,6 +64,9 @@ function mount(admin, d) {
       expenses: exp.map((e) => ({ at: e.created_at, label: e.label, category: e.category, amount: e.amount, method: e.payment_method || 'especes' })),
       external: ext.map((x) => ({ at: x.at, label: `${x.qty} × ${x.label}`, supplier: x.supplier, amount: x.total_cost, ref: x.repair_ref })),
       sales_entered: sales,
+      sales_list: salesList,
+      sav_in: savIn,
+      sav_out: savOut,
     };
   }
   // Période demandée (par défaut : depuis le dernier point de la personne, sinon depuis le début de la journée)
@@ -71,10 +85,21 @@ function mount(admin, d) {
 
   admin.get('/cash/summary', (req, res) => {
     const userId = targetUser(req);
-    const { since, until, last } = period(req.query, userId);
-    if (until <= since) return res.status(400).json({ error: 'La fin de la période doit être après le début.' });
+    const { since, until: u0, last } = period(req.query, userId);
+    if (u0 <= since && req.query.since) return res.status(400).json({ error: 'La fin de la période doit être après le début.' });
+    const until = u0 < since ? since : u0; // point tout juste envoyé : période vide
     const overlap = db.prepare('SELECT ref, since, until FROM cash_points WHERE user_id IS ? AND since < ? AND until > ?').all(userId, until, since);
-    res.json({ ...compute(userId, since, until), last: last ? { ref: last.ref, until: last.until, status: last.status } : null, overlap });
+    res.json({ ...compute(userId, since, until), last: last ? { ref: last.ref, until: last.until, status: last.status } : null, overlap, owner_whatsapp: ownerWa() });
+  });
+  // Numéro WhatsApp de la patronne qui reçoit les points (par défaut : le WhatsApp de la boutique)
+  const ownerWa = () => { const st = d.getSettings ? d.getSettings() : {}; return String(st.cash_point_whatsapp || st.whatsapp || '').replace(/[^\d]/g, ''); };
+  admin.post('/cash/whatsapp', (req, res) => {
+    if (!isManager(req)) return res.status(403).json({ error: 'Réservé à la patronne.' });
+    let n = String((req.body || {}).number || '').replace(/[^\d]/g, '');
+    if (n.length === 10) n = '225' + n;
+    if (n && (n.length < 8 || n.length > 15)) return res.status(400).json({ error: 'Numéro WhatsApp invalide.' });
+    db.prepare("INSERT INTO settings (key, value) VALUES ('cash_point_whatsapp', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(n);
+    res.json({ ok: true, number: ownerWa() });
   });
 
   admin.get('/cash/points', (req, res) => {
@@ -87,7 +112,7 @@ function mount(admin, d) {
   admin.get('/cash/points/:id', (req, res) => {
     const p = db.prepare('SELECT * FROM cash_points WHERE id = ?').get(toInt(req.params.id));
     if (!p || (!isManager(req) && p.user_id !== uid(req))) return res.status(404).json({ error: 'Point introuvable.' });
-    res.json({ ...p, data: JSON.parse(p.data) });
+    res.json({ ...p, data: JSON.parse(p.data), owner_whatsapp: ownerWa() });
   });
 
   admin.post('/cash/points', (req, res) => {
