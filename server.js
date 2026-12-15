@@ -12,6 +12,7 @@ const { buildOrderPdf, buildRepairPdf } = pdfLib;
 const crm = require('./crm');
 const stock = require('./stock');
 const report = require('./report');
+const zone = require('./zone');
 const cash = require('./cash');
 const importExcel = require('./import-excel');
 const imei = require('./imei');
@@ -70,14 +71,16 @@ const cleanPath = (v, def) => { const p = String(v || def).replace(/^\/+|\/+$/g,
 const ADMIN_PATH = cleanPath(process.env.ADMIN_PATH, 'admin');
 // Espace réservé aux réparateurs (variable REPAIR_PATH, « atelier » par défaut)
 const REPAIR_PATH = cleanPath(process.env.REPAIR_PATH, 'atelier') === ADMIN_PATH ? '/atelier' : cleanPath(process.env.REPAIR_PATH, 'atelier');
-// Super CRM de la patronne et de la vendeuse (variable CRM_PATH, « supercrm » par défaut) : mêmes comptes, même session
+// Super CRM de la patronne (variable CRM_PATH, « supercrm » par défaut) : réservé aux administrateurs
 const CRM_PATH = [ADMIN_PATH, REPAIR_PATH].includes(cleanPath(process.env.CRM_PATH, 'supercrm')) ? '/supercrm' : cleanPath(process.env.CRM_PATH, 'supercrm');
+// Espace dédié de la vendeuse (variable VENTE_PATH, « vente » par défaut) : le Super CRM reste réservé à la patronne
+const VENTE_PATH = [ADMIN_PATH, REPAIR_PATH, CRM_PATH].includes(cleanPath(process.env.VENTE_PATH, 'vente')) ? '/vente' : cleanPath(process.env.VENTE_PATH, 'vente');
 // En-têtes de sécurité
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
   if (req.secure || req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   next();
 });
@@ -224,6 +227,13 @@ function requireAdmin(req, res, next) {
   // Vendeuse : SAV (dépôts, sorties, partenaires), caisse et dépenses
   if (a.role === 'vendeur' && !(/^\/(repairs|sav\/|parts|pos|expenses|cash\/)/.test(req.path) || req.path === '/password')) return res.status(403).json({ error: 'Accès réservé à la boutique (SAV et caisse).' });
   req.admin = a;
+  // Zone de travail : vendeuse et réparateurs n'enregistrent que sur place (boutique de Treichville)
+  const out = zone.check(req, getSettings());
+  if (out) {
+    const k = `zone:${a.id}`;
+    if (!tooMany(k, 1, 15) && crmApi.logActivity) { hit(k); crmApi.logActivity(req, 'hors_zone', null, out.zone === 'nopos' ? `Tentative sans localisation (${req.method} ${req.path})` : `Tentative hors zone à ~${out.distance} m (${req.method} ${req.path})`); }
+    return res.status(out.status).json({ error: out.error, zone: out.zone });
+  }
   next();
 }
 const requireSuper = (req, res, next) => (req.admin && req.admin.role === 'superadmin' ? next() : res.status(403).json({ error: 'Réservé au super admin.' }));
@@ -349,8 +359,11 @@ app.post('/api/admin/logout', (req, res) => {
 app.get('/api/admin/me', (req, res) => {
   const a = currentAdmin(req);
   // Liens entre espaces : l'adresse (secrète) du back-office n'est donnée qu'aux administrateurs connectés
-  const links = a ? { crm: CRM_PATH + '/', admin: ['superadmin', 'admin'].includes(a.role) ? ADMIN_PATH + '/' : null } : {};
-  res.json({ authenticated: !!a, user: a, links, defaultPassword: !process.env.ADMIN_PASSWORD, otp_available: notify.canSendDirect() });
+  // Chaque rôle n'a que le lien de son espace : patronne (Super CRM + back-office), vendeuse, atelier
+  const mgr = a && ['superadmin', 'admin'].includes(a.role);
+  const links = !a ? {} : mgr ? { crm: CRM_PATH + '/', admin: ADMIN_PATH + '/' } : a.role === 'vendeur' ? { vente: VENTE_PATH + '/' } : { atelier: REPAIR_PATH + '/' };
+  const z = a && zone.STAFF.includes(a.role) ? zone.zoneOf(getSettings()) : null;
+  res.json({ authenticated: !!a, user: a, links, zone: z && z.enabled ? { enabled: true, label: z.label, radius: z.radius, lat: z.lat, lng: z.lng } : null, defaultPassword: !process.env.ADMIN_PASSWORD, otp_available: notify.canSendDirect() });
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
@@ -883,6 +896,7 @@ const crmApi = { db, str, toInt, todayAbj, loadRepair, getSettings, REPAIR_ISSUE
 crm.mount(admin, crmApi);
 stock.mount(admin, crmApi); // stock de pièces, caisse boutique, dépenses
 report.mount(admin, crmApi); // tableau de bord de la patronne
+zone.mount(admin, crmApi); // zone de travail (géolocalisation de la boutique)
 cash.mount(admin, crmApi); // points de caisse (vendeuse → patronne)
 importExcel.mount(admin, crmApi); // migration du fichier Excel des ventes
 
@@ -943,14 +957,14 @@ function inviteText(u, link, tempPwd) {
   const intro = u.role === 'reparateur'
     ? `👋 Bonjour ${u.name}, votre accès *réparateur* à *${getSettings().store_name}* est prêt. Vous recevrez sur WhatsApp les nouvelles demandes de réparation${u.agency ? ` (${u.agency})` : ''} avec leur fiche PDF.`
     : u.role === 'vendeur'
-      ? `👋 Bonjour ${u.name}, votre accès *boutique* (SAV, partenaires, caisse) à *${getSettings().store_name}* est prêt.`
+      ? `👋 Bonjour ${u.name}, votre accès *boutique* (SAV, partenaires, caisse) à *${getSettings().store_name}* est prêt. Les ventes et enregistrements se font sur place, à la boutique (localisation du téléphone activée).`
       : `👋 Bonjour ${u.name}, votre accès à l'administration de *${getSettings().store_name}* est prêt.`;
   const steps = tempPwd
     ? `1. Ouvrez : ${link}\n2. Numéro : ${u.phone.startsWith('225') ? u.phone.slice(3) : '+' + u.phone}\n3. Mot de passe provisoire : *${tempPwd}*\n4. Créez ensuite votre propre mot de passe.`
     : `1. Ouvrez : ${link}\n2. Cliquez sur « Première connexion », saisissez ce numéro\n3. Entrez le code reçu ici sur WhatsApp, puis créez votre mot de passe.`;
   return `${intro}\n\n${steps}\n\nGardez ce lien pour vous.`;
 }
-const linkFor = (req, u) => `${baseUrlOf(req)}${u.role === 'reparateur' ? REPAIR_PATH : u.role === 'vendeur' ? CRM_PATH : ADMIN_PATH}/`;
+const linkFor = (req, u) => `${baseUrlOf(req)}${u.role === 'reparateur' ? REPAIR_PATH : u.role === 'vendeur' ? VENTE_PATH : ADMIN_PATH}/`;
 admin.post('/users/:id/invite', requireSuper, async (req, res) => {
   const u = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(toInt(req.params.id));
   if (!u) return res.status(404).json({ error: 'Utilisateur introuvable.' });
@@ -1816,7 +1830,7 @@ app.get(ADMIN_PATH, (req, res) => {
   res.sendFile(path.join(adminDir, 'index.html'));
 });
 app.get(ADMIN_PATH + '/admin.js', (req, res) => { noCache(res); res.sendFile(path.join(adminDir, 'admin.js')); });
-for (const f of ['crm.js', 'crm-stock.js', 'crm-dashboard.js', 'crm-cash.js', 'crm-import.js']) app.get([ADMIN_PATH + '/' + f, REPAIR_PATH + '/' + f, CRM_PATH + '/' + f], (req, res) => { noCache(res); res.sendFile(path.join(adminDir, f)); });
+for (const f of ['crm.js', 'crm-stock.js', 'crm-dashboard.js', 'crm-cash.js', 'crm-import.js']) app.get([ADMIN_PATH + '/' + f, REPAIR_PATH + '/' + f, CRM_PATH + '/' + f, VENTE_PATH + '/' + f], (req, res) => { noCache(res); res.sendFile(path.join(adminDir, f)); });
 // Espace atelier (réparateurs) : même application, en mode « atelier »
 const atelierDir = path.join(__dirname, 'public', 'atelier');
 app.get(REPAIR_PATH, (req, res) => {
@@ -1833,6 +1847,14 @@ app.get(CRM_PATH, (req, res) => {
   res.sendFile(path.join(crmDir, 'index.html'));
 });
 app.get(CRM_PATH + '/app.js', (req, res) => { noCache(res); res.sendFile(path.join(adminDir, 'admin.js')); });
+// Espace vendeuse : même application, en mode « vente » (SAV, caisse, dépenses, point de caisse — rien de la patronne)
+const venteDir = path.join(__dirname, 'public', 'vente');
+app.get(VENTE_PATH, (req, res) => {
+  if (!req.originalUrl.split('?')[0].endsWith('/')) return res.redirect(301, VENTE_PATH + '/');
+  noStore(res);
+  res.sendFile(path.join(venteDir, 'index.html'));
+});
+app.get(VENTE_PATH + '/app.js', (req, res) => { noCache(res); res.sendFile(path.join(adminDir, 'admin.js')); });
 if (CRM_PATH !== '/crm') app.use('/crm', (req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
 if (REPAIR_PATH !== '/atelier') app.use('/atelier', (req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
 if (ADMIN_PATH !== '/admin') app.use('/admin', (req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
@@ -1849,7 +1871,7 @@ app.use((err, req, res, next) => {
 // Une erreur imprévue ne doit jamais arrêter le site pour tout le monde : on la journalise et on continue
 process.on('unhandledRejection', (e) => console.error('✗ Promesse rejetée non gérée :', e && e.stack ? e.stack : e));
 process.on('uncaughtException', (e) => console.error('✗ Erreur imprévue :', e && e.stack ? e.stack : e));
-const server = app.listen(PORT, () => console.log(`🚀 Boutique en ligne sur http://localhost:${PORT}  —  admin : http://localhost:${PORT}${ADMIN_PATH}/  —  atelier : http://localhost:${PORT}${REPAIR_PATH}/  —  CRM : http://localhost:${PORT}${CRM_PATH}/`));
+const server = app.listen(PORT, () => console.log(`🚀 Boutique en ligne sur http://localhost:${PORT}  —  admin : http://localhost:${PORT}${ADMIN_PATH}/  —  atelier : http://localhost:${PORT}${REPAIR_PATH}/  —  CRM : http://localhost:${PORT}${CRM_PATH}/  —  vendeuse : http://localhost:${PORT}${VENTE_PATH}/`));
 // Connexions gardées ouvertes un peu plus longtemps que le proxy de l'hébergeur (évite des erreurs 502 aléatoires)
 server.keepAliveTimeout = 65000;
 server.headersTimeout = 66000;

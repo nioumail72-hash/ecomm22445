@@ -51,7 +51,7 @@ function mount(admin, d) {
     res.status(201).json({ id });
   });
   admin.put('/parts/:id', (req, res) => {
-    if (req.admin.role === 'reparateur') return res.status(403).json({ error: 'Réservé à la boutique.' });
+    if (!isManager(req)) return res.status(403).json({ error: 'Modification des pièces (prix, seuils) réservée à la patronne.' });
     const p = db.prepare('SELECT * FROM parts WHERE id = ?').get(toInt(req.params.id));
     if (!p) return res.status(404).json({ error: 'Pièce introuvable.' });
     const v = partBody(req.body || {}, p);
@@ -75,6 +75,7 @@ function mount(admin, d) {
   });
   // Correction d'inventaire (casse, perte, recomptage) : quantité réelle constatée
   admin.post('/parts/:id/adjust', (req, res) => {
+    if (!isManager(req)) return res.status(403).json({ error: 'Correction de stock réservée à la patronne.' });
     const p = db.prepare('SELECT * FROM parts WHERE id = ?').get(toInt(req.params.id));
     if (!p) return res.status(404).json({ error: 'Pièce introuvable.' });
     const real = toInt(req.body.real_qty, -1);
@@ -174,14 +175,22 @@ function mount(admin, d) {
   const saleRef = () => { let r; do { r = 'V-' + crypto.randomBytes(3).toString('hex').toUpperCase(); } while (db.prepare('SELECT 1 FROM sales WHERE ref = ?').get(r)); return r; };
   admin.get('/pos/products', (req, res) => {
     const q = `%${str(req.query.q, 60).trim()}%`;
+    const mgr = isManager(req);
+    // Prix d'achat : visible par la patronne uniquement
     res.json(db.prepare(`SELECT id, name, sku, price, cost_price, stock, variants FROM products WHERE name LIKE ? OR sku LIKE ? ORDER BY (stock > 0) DESC, name LIMIT 15`).all(q, q)
-      .map((p) => { let v = []; try { v = JSON.parse(p.variants || '[]'); } catch { /* */ } return { ...p, variants: v }; }));
+      .map((p) => { let v = []; try { v = JSON.parse(p.variants || '[]'); } catch { /* */ } const o = { ...p, variants: v }; if (!mgr) delete o.cost_price; return o; }));
   });
   admin.get('/pos/sales', (req, res) => {
     const from = isDay(req.query.from) ? req.query.from : todayAbj();
     const to = isDay(req.query.to) ? req.query.to : from;
     const rows = db.prepare('SELECT * FROM sales WHERE day BETWEEN ? AND ? ORDER BY day DESC, id DESC').all(from, to);
     const sum = rows.reduce((a, s) => ({ total: a.total + s.total, cost: a.cost + s.cost_total, qty: a.qty + s.qty, due: a.due + (s.status === 'paye' ? 0 : s.total - s.paid_amount) }), { total: 0, cost: 0, qty: 0, due: 0 });
+    // Prix d'achat et bénéfice : patronne uniquement
+    if (!isManager(req)) {
+      rows.forEach((r) => { delete r.unit_cost; delete r.cost_total; });
+      delete sum.cost;
+      return res.json({ from, to, sales: rows, sum, payments: PAYMENTS });
+    }
     res.json({ from, to, sales: rows, sum: { ...sum, profit: sum.total - sum.cost }, payments: PAYMENTS });
   });
   admin.post('/pos/sales', (req, res) => {
@@ -244,7 +253,9 @@ function mount(admin, d) {
   admin.get('/expenses', (req, res) => {
     const from = isDay(req.query.from) ? req.query.from : todayAbj();
     const to = isDay(req.query.to) ? req.query.to : from;
-    const rows = db.prepare('SELECT * FROM expenses WHERE day BETWEEN ? AND ? ORDER BY day DESC, id DESC').all(from, to);
+    // Vendeuse / réparateur : seulement leurs propres dépenses (celles de la patronne restent privées)
+    const rows = isManager(req) ? db.prepare('SELECT * FROM expenses WHERE day BETWEEN ? AND ? ORDER BY day DESC, id DESC').all(from, to)
+      : db.prepare('SELECT * FROM expenses WHERE day BETWEEN ? AND ? AND user_id IS ? ORDER BY day DESC, id DESC').all(from, to, req.admin.id || null);
     res.json({ from, to, expenses: rows, total: rows.reduce((a, e) => a + e.amount, 0), categories: EXP_CATS, payments: PAYMENTS });
   });
   admin.post('/expenses', (req, res) => {

@@ -93,7 +93,11 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 - Bouton « Voir le PDF » / téléchargement sur chaque commande
 - **Suppression des commandes et réparations de test** (super admin uniquement) : cases à cocher dans les listes (ou bouton 🗑 dans la fiche), articles remis en stock et code promo libéré pour les commandes non annulées, photos effacées pour les réparations
 
-**Super CRM (`/supercrm/`, variable `CRM_PATH`)** — lien à part, mêmes comptes et même session que l'administration ; la vendeuse y est envoyée automatiquement, le back-office garde la boutique en ligne et un raccourci « Super CRM »
+**Super CRM (`/supercrm/`, variable `CRM_PATH`)** — réservé à la patronne (super admin / admin) ; le back-office garde la boutique en ligne et un raccourci « Super CRM ».
+
+**Espace vendeuse (`/vente/`, variable `VENTE_PATH`)** — même application en mode « vente » : uniquement SAV, recherche client, partenaires, caisse, point de caisse, ses dépenses et le stock. La vendeuse est renvoyée ici depuis `/supercrm/` ou le back-office, la patronne est renvoyée vers `/supercrm/`, le réparateur reste sur `/atelier/`. Côté serveur : prix d'achat, bénéfices, dépenses des autres, corrections/modifications de pièces et partenaires (réparateur) sont refusés.
+
+**Zone de travail (`zone.js`)** — la patronne enregistre la position GPS de la boutique et un rayon ; toute écriture (POST/PUT/DELETE) d'une vendeuse ou d'un réparateur doit porter l'en-tête `X-FAB-Pos` (position du téléphone) dans la zone, sinon 403. La lecture reste possible partout. Tentatives hors zone journalisées (`hors_zone`). C'est une barrière pratique : une personne très motivée peut falsifier une position GPS.
 
 **Retrouver un client** (Super CRM et atelier) — une seule recherche par n° de réservation (`REP-…`), de dépôt (`SAV-…`, `PAR-…`, `DEP-…`), de commande du site (`FAB-…`, boutique seulement), nom, téléphone (quel que soit le format) ou IMEI. Bouton « Client arrivé » pour un RDV pris en ligne (passe en diagnostic) et « Remettre au client » pour une commande du site retirée en boutique (le reste encaissé va dans le point de caisse). Dans les dépôts, la marque se choisit dans la liste ou se saisit librement (« Autre marque… »).
 - Rôles : super admin, admin, réparateur, **vendeuse** (dépôts SAV, partenaires, caisse, dépenses, stock — sans accès aux chiffres globaux)

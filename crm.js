@@ -69,7 +69,7 @@ function mount(admin, d) {
       hints: hints(),
       payments: PAYMENTS,
       sources: SOURCES,
-      partners: db.prepare('SELECT id, name, contact_name, phone FROM partners WHERE active = 1 ORDER BY name').all(),
+      partners: req.admin.role === 'reparateur' ? [] : db.prepare('SELECT id, name, contact_name, phone FROM partners WHERE active = 1 ORDER BY name').all(),
       devices: brands.flatMap((b) => (b.models ? b.models.split('|').map((m) => `${b.name} ${m}`) : [b.name])),
       brands: brands.map((b) => ({ name: b.name, models: b.models ? b.models.split('|') : [] })),
       team: db.prepare("SELECT id, name, agency FROM admin_users WHERE role = 'reparateur' AND active = 1 ORDER BY name").all(),
@@ -301,6 +301,7 @@ function mount(admin, d) {
     FROM repairs WHERE partner_id = ?`);
   const unpaid = db.prepare('SELECT COALESCE(SUM(total),0) AS n, COUNT(*) AS c FROM partner_statements WHERE partner_id = ? AND paid_at IS NULL');
   admin.get('/sav/partners', (req, res) => {
+    if (req.admin.role === 'reparateur') return res.status(403).json({ error: 'Réservé à la boutique.' });
     res.json(db.prepare('SELECT * FROM partners ORDER BY active DESC, name').all().map((p) => ({ ...p, ...partnerStats.get(p.id), unpaid: unpaid.get(p.id) })));
   });
   const partnerBody = (b, p = {}) => ({
@@ -333,6 +334,7 @@ function mount(admin, d) {
   const repairRow = (r) => { let issues = []; try { issues = JSON.parse(r.issues || '[]'); } catch { /* */ } return { ...r, issues, issue_labels: issues.map((k) => REPAIR_ISSUES[k] || k) }; };
   // Fiche partenaire : téléphones à l'atelier, sortis sur la période, points
   admin.get('/sav/partners/:id', (req, res) => {
+    if (req.admin.role === 'reparateur') return res.status(403).json({ error: 'Réservé à la boutique.' });
     const p = db.prepare('SELECT * FROM partners WHERE id = ?').get(toInt(req.params.id));
     if (!p) return res.status(404).json({ error: 'Partenaire introuvable.' });
     const ws = weekStart(todayAbj());
@@ -396,6 +398,7 @@ function mount(admin, d) {
     res.json({ ok: true });
   });
   admin.get('/sav/statements/:id/pdf', async (req, res) => {
+    if (req.admin.role === 'reparateur') return res.status(403).json({ error: 'Réservé à la boutique.' });
     const st = db.prepare('SELECT * FROM partner_statements WHERE id = ?').get(toInt(req.params.id));
     if (!st) return res.status(404).json({ error: 'Point introuvable.' });
     const p = db.prepare('SELECT * FROM partners WHERE id = ?').get(st.partner_id);
@@ -407,6 +410,7 @@ function mount(admin, d) {
   });
   // Aperçu PDF d'une période avant de la clôturer (ce que voit le partenaire)
   admin.get('/sav/partners/:id/preview.pdf', async (req, res) => {
+    if (req.admin.role === 'reparateur') return res.status(403).json({ error: 'Réservé à la boutique.' });
     const p = db.prepare('SELECT * FROM partners WHERE id = ?').get(toInt(req.params.id));
     if (!p || !isDay(req.query.from) || !isDay(req.query.to)) return res.status(400).json({ error: 'Période invalide.' });
     const rows = db.prepare("SELECT * FROM repairs WHERE partner_id = ? AND (date(created_at) BETWEEN ? AND ? OR date(out_at) BETWEEN ? AND ? OR status NOT IN ('recuperee','annulee')) ORDER BY created_at")

@@ -14,7 +14,7 @@
     `<img src="${FAB.esc(src || FAB.placeholder)}" alt="${FAB.esc(alt || '')}" class="${cls}" loading="lazy" onerror="this.onerror=null;this.src=FAB.placeholder">`;
 
   FAB.api = async (path, opts = {}) => {
-    const init = { credentials: 'same-origin', ...opts, headers: { ...(opts.headers || {}) } };
+    const init = { credentials: 'same-origin', ...opts, headers: { ...(FAB.extraHeaders ? FAB.extraHeaders() : {}), ...(opts.headers || {}) } };
     if (opts.body && !(opts.body instanceof FormData) && typeof opts.body !== 'string') {
       init.body = JSON.stringify(opts.body);
       init.headers['Content-Type'] = 'application/json';

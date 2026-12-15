@@ -549,6 +549,46 @@
     }
     run(q0);
   }
+  // ---------- Zone de travail (patronne) : ventes et enregistrements uniquement à la boutique ----------
+  async function viewZone() {
+    if (!manager()) { location.hash = 'reparations'; return; }
+    const z = await call('/api/admin/zone');
+    const here = { lat: z.lat, lng: z.lng };
+    page.innerHTML = `<div class="max-w-2xl space-y-6">
+      ${card(`<form id="z-form" class="p-5 md:p-6 space-y-5">
+        <div class="rounded-lg bg-cobalt-50 border border-cobalt/20 p-4 text-sm text-ink-700"><b class="block mb-1">Comment ça marche</b>
+          La vendeuse et les réparateurs peuvent <b>consulter</b> leur espace partout, mais <b>vendre, déposer un téléphone, rendre un téléphone, saisir une dépense, sortir une pièce ou envoyer un point de caisse</b> uniquement s’ils sont dans la zone ci-dessous (position GPS de leur téléphone). Les tentatives hors zone apparaissent dans l’activité du tableau de bord.</div>
+        <label class="flex items-center gap-3 font-extrabold"><input type="checkbox" name="enabled" ${z.enabled ? 'checked' : ''} class="w-5 h-5 accent-emerald-600">Activer la zone de travail</label>
+        <div class="grid sm:grid-cols-[1fr_160px] gap-4">
+          <div><label class="label">Nom de la zone</label><input name="label" class="field" value="${esc(z.label)}" maxlength="60"></div>
+          <div><label class="label">Rayon (mètres)</label><input name="radius" type="number" min="30" max="2000" step="10" class="field" value="${z.radius}"></div>
+        </div>
+        <div class="rounded-lg border border-ink-200 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2"><b>Position de la boutique</b><span id="z-pos" class="text-sm text-ink-600">${z.lat !== null ? `${z.lat.toFixed(5)}, ${z.lng.toFixed(5)} · <a target="_blank" rel="noopener" class="text-cobalt font-bold" href="https://www.google.com/maps?q=${z.lat},${z.lng}">voir sur la carte</a>` : '<span class="text-red-600 font-bold">non définie</span>'}</span></div>
+          <button type="button" id="z-here" class="w-full h-11 rounded-md bg-ink text-white font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">my_location</span>Prendre ma position actuelle (je suis dans la boutique)</button>
+          <p id="z-msg" class="text-xs text-ink-500">À faire une fois, depuis la boutique de Treichville, avec le GPS activé.</p>
+        </div>
+        <button class="w-full h-12 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold">Enregistrer</button>
+      </form>`)}
+    </div>`;
+    const f = $('#z-form');
+    $('#z-here').onclick = () => {
+      const msg = $('#z-msg');
+      if (!navigator.geolocation) return toast('Ce navigateur ne donne pas la position.', 'err');
+      msg.textContent = 'Localisation en cours… (restez à l’intérieur de la boutique)';
+      navigator.geolocation.getCurrentPosition((p) => {
+        here.lat = p.coords.latitude; here.lng = p.coords.longitude;
+        $('#z-pos').innerHTML = `${here.lat.toFixed(5)}, ${here.lng.toFixed(5)} · <a target="_blank" rel="noopener" class="text-cobalt font-bold" href="https://www.google.com/maps?q=${here.lat},${here.lng}">voir sur la carte</a>`;
+        msg.textContent = `Position relevée (précision ~${Math.round(p.coords.accuracy)} m). Vérifiez sur la carte puis enregistrez.`;
+        if (p.coords.accuracy > 100) msg.textContent += ' Précision faible : rapprochez-vous d’une fenêtre et recommencez.';
+      }, (e) => { msg.textContent = e.code === 1 ? 'Localisation refusée : autorisez la position pour ce site.' : 'Position introuvable : activez le GPS et réessayez.'; }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 });
+    };
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try { await call('/api/admin/zone', { method: 'PUT', body: { enabled: f.enabled.checked, label: f.label.value, radius: f.radius.value, lat: here.lat, lng: here.lng } }); toast('Zone de travail enregistrée ✓'); viewZone(); } catch (err) { toast(err.message, 'err'); }
+    });
+  }
+  routes.zone = ['Zone de travail', viewZone];
   routes.recherche = ['Retrouver un client', viewLookup];
   routes.depot = ['Dépôt groupé', viewDepot];
   routes['sav-depot'] = ['Nouveau dépôt SAV', (arg) => viewDeposit(String(arg || 'boutique').split('?')[0])];

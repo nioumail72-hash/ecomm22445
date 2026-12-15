@@ -31,14 +31,15 @@
   // ---------- Auth ----------
   // Même application pour deux espaces : « admin » (boutique) et « atelier » (réparateurs uniquement)
   // Même application pour trois espaces : « admin » (boutique en ligne), « crm » (Super CRM) et « atelier »
-  const MODE = ['atelier', 'crm'].includes(window.FAB_MODE) ? window.FAB_MODE : 'admin';
+  // … et « vente » : espace dédié de la vendeuse (le Super CRM est réservé à la patronne)
+  const MODE = ['atelier', 'crm', 'vente'].includes(window.FAB_MODE) ? window.FAB_MODE : 'admin';
   let ME = null;
   let LINKS = {};
   // Pages du Super CRM (les autres restent dans le back-office)
-  const CRM_PAGES = ['dashboard', 'recherche', 'reparations', 'reparation', 'depot', 'sav-depot', 'partenaires', 'partenaire', 'stock', 'caisse', 'points-caisse', 'depenses', 'import-excel', 'mot-de-passe'];
+  const CRM_PAGES = ['dashboard', 'recherche', 'reparations', 'reparation', 'depot', 'sav-depot', 'partenaires', 'partenaire', 'stock', 'caisse', 'points-caisse', 'depenses', 'import-excel', 'zone', 'mot-de-passe'];
   // Lien vers une page du back-office depuis le Super CRM (et inversement)
-  const adminHref = (hash) => (MODE === 'crm' && !CRM_PAGES.includes(hash.replace('#', '').split('/')[0]) ? (LINKS.admin ? LINKS.admin + hash : null) : hash);
-  const crmHref = (hash) => (MODE === 'crm' ? hash : (LINKS.crm || '/supercrm/') + hash);
+  const adminHref = (hash) => (['crm', 'vente'].includes(MODE) && !CRM_PAGES.includes(hash.replace('#', '').split('/')[0]) ? (LINKS.admin ? LINKS.admin + hash : null) : hash);
+  const crmHref = (hash) => (['crm', 'vente'].includes(MODE) ? hash : (LINKS.crm || '/supercrm/') + hash);
   // Pages accessibles par rôle limité (les autres rôles voient tout)
   const ROLE_PAGES = {
     reparateur: ['reparations', 'recherche', 'reparation', 'depot', 'mot-de-passe', 'sav-depot', 'stock'],
@@ -49,9 +50,11 @@
     if (!me.authenticated) return showLogin();
     ME = me.user;
     LINKS = me.links || {};
-    // La vendeuse travaille dans le Super CRM : elle y est envoyée automatiquement (même session)
-    if (MODE === 'admin' && ME.role === 'vendeur' && LINKS.crm) return location.replace(LINKS.crm + location.hash);
-    if (MODE === 'crm' && ME.role === 'reparateur') {
+    // Chaque rôle a son espace : la vendeuse est envoyée dans le sien (même session), la patronne dans le Super CRM
+    const boss = ['superadmin', 'admin'].includes(ME.role);
+    if (['admin', 'crm', 'atelier'].includes(MODE) && ME.role === 'vendeur' && LINKS.vente) return location.replace(LINKS.vente + location.hash);
+    if (MODE === 'vente' && boss && LINKS.crm) return location.replace(LINKS.crm + location.hash);
+    if (['crm', 'vente'].includes(MODE) && ME.role === 'reparateur') {
       await api('/api/admin/logout', { method: 'POST' }); ME = null;
       return showLogin('password', 'Réparateurs : connectez-vous depuis l’espace atelier (lien reçu sur WhatsApp).');
     }
@@ -86,8 +89,33 @@
     if (lc && LINKS.crm) lc.href = LINKS.crm;
     // Page réservée au super admin : retour au tableau de bord pour les autres
     if (ME.role !== 'superadmin' && location.hash.startsWith('#utilisateurs')) history.replaceState(null, '', '#dashboard');
+    startZone(me.zone);
     route();
     refreshBadge();
+  }
+
+  // ---------- Zone de travail (vendeuse, réparateurs) : position GPS envoyée avec chaque enregistrement ----------
+  let POS = null;
+  function startZone(z) {
+    if (!z || !z.enabled || !ME || !['vendeur', 'reparateur'].includes(ME.role)) return;
+    FAB.extraHeaders = () => (POS ? { 'X-FAB-Pos': `${POS.lat.toFixed(6)},${POS.lng.toFixed(6)},${Math.round(POS.acc)}` } : {});
+    let bar = $('#zone-bar');
+    if (!bar) { bar = document.createElement('div'); bar.id = 'zone-bar'; $('#page').before(bar); }
+    const show = (cls, icon, txt) => { bar.className = `text-xs font-bold px-4 md:px-8 py-2 flex items-center gap-2 border-b ${cls}`; bar.innerHTML = `<span class="material-symbols-outlined text-base">${icon}</span><span>${txt}</span>`; };
+    if (!navigator.geolocation) return show('bg-red-50 text-red-700 border-red-200', 'location_off', 'Ce navigateur ne donne pas la position : les enregistrements seront refusés.');
+    show('bg-ink-50 text-ink-600 border-ink-200', 'my_location', `Localisation en cours… (enregistrements possibles uniquement à la ${esc(z.label)})`);
+    navigator.geolocation.watchPosition(
+      (p) => {
+        POS = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy || 50 };
+        // Même calcul que le serveur (qui reste seul juge)
+        const r = (x) => (x * Math.PI) / 180, dLat = r(POS.lat - z.lat), dLng = r(POS.lng - z.lng);
+        const d = Math.round(2 * 6371000 * Math.asin(Math.sqrt(Math.sin(dLat / 2) ** 2 + Math.cos(r(z.lat)) * Math.cos(r(POS.lat)) * Math.sin(dLng / 2) ** 2)));
+        if (d <= z.radius + Math.min(POS.acc, 150)) show('bg-emerald-50 text-emerald-800 border-emerald-200', 'location_on', `Vous êtes à la ${esc(z.label)} ✓ — ventes et enregistrements autorisés`);
+        else show('bg-red-50 text-red-700 border-red-200', 'wrong_location', `Hors zone : vous êtes à ~${d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d + ' m'} de la ${esc(z.label)}. Vous pouvez consulter, mais pas vendre ni enregistrer.`);
+      },
+      (e) => { POS = null; show('bg-red-50 text-red-700 border-red-200', 'location_off', e.code === 1 ? 'Localisation refusée : autorisez la position pour ce site (cadenas de la barre d’adresse), sinon ventes et dépôts sont bloqués.' : 'Position introuvable : activez le GPS du téléphone.'); },
+      { enableHighAccuracy: true, maximumAge: 60000, timeout: 30000 },
+    );
   }
 
   // Écran de connexion en étapes : mot de passe · numéro (code WhatsApp) · code · nouveau mot de passe
@@ -101,7 +129,7 @@
     const err = `<p id="auth-err" class="${msg ? '' : 'hidden'} text-sm text-red-600 mt-3">${esc(msg)}</p>`;
     const btn = (label, icon) => `<button class="mt-5 w-full h-11 rounded-md bg-bolt hover:bg-bolt-400 disabled:opacity-60 font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">${icon}</span>${label}</button>`;
     if (step === 'password') {
-      card.innerHTML = `<form id="f-login">${MODE === 'atelier' ? head('Espace atelier', 'Réparateurs : connectez-vous avec votre numéro et votre mot de passe.') : MODE === 'crm' ? head('Super CRM', 'SAV, partenaires, stock, caisse et tableau de bord. Mêmes numéro et mot de passe que l’administration.') : head('Espace administrateur', 'Connectez-vous avec votre numéro et votre mot de passe.')}
+      card.innerHTML = `<form id="f-login">${MODE === 'atelier' ? head('Espace atelier', 'Réparateurs : connectez-vous avec votre numéro et votre mot de passe.') : MODE === 'crm' ? head('Super CRM', 'Espace de la patronne : tableau de bord, SAV, partenaires, stock, caisse.') : MODE === 'vente' ? head('Espace vendeuse', 'Boutique de Treichville : connectez-vous avec votre numéro et votre mot de passe.') : head('Espace administrateur', 'Connectez-vous avec votre numéro et votre mot de passe.')}
         <label class="label mt-6" for="a-phone">Numéro WhatsApp</label><input id="a-phone" required autocomplete="username" inputmode="tel" class="field" placeholder="07 00 00 00 00" value="${esc(authPhone)}">
         <label class="label mt-4" for="a-pwd">Mot de passe</label><input id="a-pwd" type="password" required autocomplete="current-password" class="field">
         ${err}${btn('Se connecter', 'login')}

@@ -73,9 +73,9 @@
           <td class="px-4 py-3 text-center font-bold">${p.used_30d || '—'}</td>
           <td class="px-4 py-3 text-right whitespace-nowrap">
             <button data-in="${p.id}" class="h-8 px-2.5 rounded-md bg-emerald-600 text-white text-xs font-extrabold" title="Entrée en stock">+ Entrée</button>
-            <button data-adj="${p.id}" class="material-symbols-outlined text-ink-400 hover:text-red-600 p-1 align-middle" title="Correction (casse, perte, recomptage)">rule</button>
+            ${manager() ? `<button data-adj="${p.id}" class="material-symbols-outlined text-ink-400 hover:text-red-600 p-1 align-middle" title="Correction (casse, perte, recomptage)">rule</button>` : ''}
             <a href="#stock" data-hist="${p.id}" class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1 align-middle" title="Historique">history</a>
-            ${canEdit ? `<button data-edit="${p.id}" class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1 align-middle" title="Modifier">edit</button>` : ''}
+            ${manager() ? `<button data-edit="${p.id}" class="material-symbols-outlined text-ink-400 hover:text-cobalt p-1 align-middle" title="Modifier">edit</button>` : ''}
           </td></tr>`).join('') || '<tr><td colspan="7" class="px-4 py-12 text-center text-ink-500">Aucune pièce. Ajoutez vos écrans, batteries, connecteurs… avec « Nouvelle pièce ».</td></tr>'}</tbody></table></div>`)}`;
     $('#pt-q').addEventListener('input', (e) => { const v = e.target.value.trim().toLowerCase(); body.querySelectorAll('#pt-rows tr[data-name]').forEach((tr) => tr.classList.toggle('hidden', v && !tr.dataset.name.includes(v))); });
     const byId = (id) => parts.find((p) => String(p.id) === String(id));
@@ -224,7 +224,7 @@
     const bar = periodBar(from, to, (f, t) => { posRange = [f, t]; viewPos(); });
     const showProfit = role() !== 'vendeur';
     page.innerHTML = `
-      ${A.mode === 'crm' ? `<a href="#points-caisse" class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 flex items-center gap-2 hover:shadow-card transition"><span class="material-symbols-outlined">calculate</span><span class="flex-1">Fin de journée ou de semaine ? Faites le point de caisse et envoyez-le à la patronne.</span><span class="material-symbols-outlined">chevron_right</span></a>` : ''}
+      ${['crm', 'vente'].includes(A.mode) && role() === 'vendeur' ? `<a href="#points-caisse" class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 flex items-center gap-2 hover:shadow-card transition"><span class="material-symbols-outlined">calculate</span><span class="flex-1">Fin de journée ou de semaine ? Faites le point de caisse et envoyez-le à la patronne.</span><span class="material-symbols-outlined">chevron_right</span></a>` : ''}
       <div class="grid xl:grid-cols-[420px_1fr] gap-6 items-start">
         ${card(`<form id="pos-form" class="p-5 space-y-4">
           <h2 class="font-extrabold text-lg flex items-center gap-2"><span class="material-symbols-outlined text-bolt-700">point_of_sale</span>Nouvelle vente</h2>
