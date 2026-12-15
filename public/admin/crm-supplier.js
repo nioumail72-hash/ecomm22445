@@ -13,26 +13,43 @@
     page.innerHTML = `<div class="max-w-6xl space-y-6">
       ${card(`<form id="sp-form" class="p-5 md:p-6 space-y-4">
         <div class="flex items-start gap-3"><span class="w-11 h-11 rounded-xl bg-bolt-100 text-bolt-700 grid place-items-center shrink-0"><span class="material-symbols-outlined">document_scanner</span></span>
-          <div><h2 class="font-extrabold text-lg">Liste de prix d’un fournisseur</h2><p class="text-sm text-ink-600">Envoyez la photo ou la capture WhatsApp de la liste (jusqu’à 5 photos). Les téléphones et leurs prix sont lus automatiquement, puis vous choisissez ce qui va dans vos produits : prix d’achat, prix de vente, stock.</p></div></div>
-        ${CFG.configured ? '' : '<div class="rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700 font-bold">Lecture automatique pas encore activée : ajoutez la variable <code>ANTHROPIC_API_KEY</code> dans Railway › Variables.</div>'}
-        <label class="block rounded-xl border-2 border-dashed border-ink-300 hover:border-bolt-700 p-6 text-center cursor-pointer">
+          <div><h2 class="font-extrabold text-lg">Liste de prix d’un fournisseur</h2><p class="text-sm text-ink-600">${CFG.configured ? 'Envoyez la photo ou la capture WhatsApp de la liste (jusqu’à 5 photos), ou le fichier Excel / CSV. Les téléphones et leurs prix sont lus automatiquement' : 'Importez le fichier Excel ou CSV de la liste : les téléphones et leurs prix sont lus automatiquement'}, puis vous choisissez ce qui va dans vos produits : prix d’achat, prix de vente, stock.</p></div></div>
+        ${CFG.configured ? `<label class="block rounded-xl border-2 border-dashed border-ink-300 hover:border-bolt-700 p-6 text-center cursor-pointer">
           <input type="file" name="images" accept="image/jpeg,image/png,image/webp" multiple class="sr-only">
           <span class="material-symbols-outlined text-4xl text-ink-400">add_photo_alternate</span>
           <span class="block font-bold mt-1">Choisir les photos de la liste</span><span class="block text-xs text-ink-500">JPEG, PNG ou WebP · 5 Mo maximum par photo</span>
         </label>
         <div id="sp-thumbs" class="flex flex-wrap gap-2"></div>
         <button id="sp-go" class="w-full h-12 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold flex items-center justify-center gap-2 disabled:opacity-50" disabled><span class="material-symbols-outlined">auto_awesome</span>Lire la liste</button>
+        <div class="flex items-center gap-3 text-xs font-bold text-ink-400"><span class="flex-1 h-px bg-ink-200"></span>OU<span class="flex-1 h-px bg-ink-200"></span></div>` : '<div class="rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700 font-bold">Lecture automatique pas encore activée</div>'}
+        <div class="rounded-xl border border-ink-200 bg-ink-50 p-4">
+          <div class="flex items-center gap-2 font-bold"><span class="material-symbols-outlined text-emerald-700">table_view</span>Importer le fichier Excel ou CSV de la liste</div>
+          <p class="text-xs text-ink-500 mt-1">.xlsx, .xls ou .csv · une colonne avec le modèle du téléphone et une colonne avec le prix suffisent (marque, capacité, quantité si présentes).</p>
+          <div class="mt-3 flex flex-col sm:flex-row gap-2">
+            <label class="flex-1 h-11 rounded-md border border-ink-300 bg-white px-3 flex items-center gap-2 cursor-pointer text-sm min-w-0"><input type="file" name="file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="sr-only"><span class="material-symbols-outlined text-ink-400">attach_file</span><span id="sp-fname" class="truncate text-ink-500">Choisir le fichier…</span></label>
+            <button type="button" id="sp-file-go" class="h-11 px-5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold flex items-center justify-center gap-2 disabled:opacity-50" disabled><span class="material-symbols-outlined">upload_file</span>Importer le fichier</button>
+          </div>
+        </div>
       </form>`)}
       <div id="sp-res"></div>
     </div>`;
-    const f = $('#sp-form'), input = f.images;
-    input.addEventListener('change', () => {
+    const f = $('#sp-form'), input = f.images, fileIn = f.file;
+    fileIn.addEventListener('change', () => { const x = fileIn.files[0]; $('#sp-fname').textContent = x ? x.name : 'Choisir le fichier…'; $('#sp-fname').classList.toggle('text-ink-500', !x); $('#sp-file-go').disabled = !x; });
+    $('#sp-file-go').addEventListener('click', async () => {
+      const x = fileIn.files[0]; if (!x) return;
+      const fd = new FormData(); fd.append('file', x);
+      const btn = $('#sp-file-go'); btn.disabled = true; btn.innerHTML = '<span class="material-symbols-outlined animate-spin">progress_activity</span>Lecture…';
+      try { READ = await call('/api/admin/supplier/file', { method: 'POST', body: fd }); renderRows(); $('#sp-res').scrollIntoView({ behavior: 'smooth' }); } catch (err) { toast(err.message, 'err'); }
+      btn.disabled = false; btn.innerHTML = '<span class="material-symbols-outlined">upload_file</span>Importer le fichier';
+    });
+    if (input) input.addEventListener('change', () => {
       const files = [...input.files].slice(0, 5);
       $('#sp-thumbs').innerHTML = files.map((x) => `<img src="${URL.createObjectURL(x)}" class="h-20 w-20 object-cover rounded-lg border border-ink-200" alt="">`).join('');
       $('#sp-go').disabled = !files.length;
     });
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!input) return;
       const files = [...input.files].slice(0, 5);
       if (!files.length) return;
       const fd = new FormData(); files.forEach((x) => fd.append('images', x));
@@ -64,14 +81,14 @@
 
   function renderRows() {
     const items = READ.items;
-    $('#sp-res').innerHTML = !items.length ? card('<div class="p-8 text-center text-ink-500">Aucun article trouvé sur la photo. Essayez une capture plus nette ou plus proche.</div>') : `
+    $('#sp-res').innerHTML = !items.length ? card('<div class="p-8 text-center text-ink-500">Aucun article trouvé dans la liste. Essayez une capture plus nette ou un autre fichier.</div>') : `
       ${card(`<div class="p-5 grid md:grid-cols-[1fr_220px_1fr] gap-4 items-end">
         <div><label class="label">Fournisseur</label><input id="sp-sup" class="field" value="${esc(READ.supplier || '')}" placeholder="Nom du fournisseur"></div>
         <div><label class="label">Marge pour le prix de vente proposé</label><input id="sp-margin" type="number" min="0" step="1000" class="field font-extrabold" value="${READ.margin}"></div>
         <p class="text-xs text-ink-600">Pour un <b>nouveau produit</b>, le prix de vente proposé = prix fournisseur + marge (modifiable). Pour un produit existant, laissez le prix de vente vide pour le garder.</p>
       </div>`)}
       ${card(`<div class="overflow-x-auto"><table class="w-full text-sm min-w-[980px]">
-        <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="pl-3 py-3"><input type="checkbox" id="sp-all" class="w-4 h-4 accent-emerald-600" checked></th><th class="px-3 py-3">LU SUR LA PHOTO</th><th class="px-3 py-3">PRIX D'ACHAT</th><th class="px-3 py-3">DANS MES PRODUITS</th><th class="px-3 py-3">PRIX DE VENTE</th><th class="px-3 py-3">MON STOCK</th></tr></thead>
+        <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="pl-3 py-3"><input type="checkbox" id="sp-all" class="w-4 h-4 accent-emerald-600" checked></th><th class="px-3 py-3">LU DANS LA LISTE</th><th class="px-3 py-3">PRIX D'ACHAT</th><th class="px-3 py-3">DANS MES PRODUITS</th><th class="px-3 py-3">PRIX DE VENTE</th><th class="px-3 py-3">MON STOCK</th></tr></thead>
         <tbody class="divide-y divide-ink-100">${items.map(rowHTML).join('')}</tbody></table></div>`, 'mt-4')}
       ${card(`<div class="p-5 flex flex-wrap items-end gap-4">
         <div class="w-56"><label class="label">Catégorie des nouveaux produits</label><select id="sp-cat" class="field">${CFG.categories.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>

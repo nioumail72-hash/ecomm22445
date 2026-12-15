@@ -67,7 +67,7 @@ L'outil « Prix fournisseurs » du CRM lit les photos de listes de prix avec Cla
 2. Dans Railway › votre service › **Variables**, ajoutez `ANTHROPIC_API_KEY` = la clé. Ne la mettez jamais dans le code ni dans un fichier commité.
 3. Redéployez. Coût indicatif : quelques centimes par photo.
 
-Sans cette variable, la page s'affiche mais indique que la lecture n'est pas configurée.
+Sans cette variable, la page affiche « Lecture automatique pas encore activée » et propose seulement l'import d'un fichier Excel (.xlsx, .xls) ou CSV, qui fonctionne sans clé.
 
 ## Vérification IMEI (réparations)
 
