@@ -94,6 +94,8 @@ Site e-commerce complet (boutique + panier + suivi de commande + back-office) in
 - **Suppression des commandes et réparations de test** (super admin uniquement) : cases à cocher dans les listes (ou bouton 🗑 dans la fiche), articles remis en stock et code promo libéré pour les commandes non annulées, photos effacées pour les réparations
 
 **Super CRM (`/supercrm/`, variable `CRM_PATH`)** — lien à part, mêmes comptes et même session que l'administration ; la vendeuse y est envoyée automatiquement, le back-office garde la boutique en ligne et un raccourci « Super CRM »
+
+**Retrouver un client** (Super CRM et atelier) — une seule recherche par n° de réservation (`REP-…`), de dépôt (`SAV-…`, `PAR-…`, `DEP-…`), de commande du site (`FAB-…`, boutique seulement), nom, téléphone (quel que soit le format) ou IMEI. Bouton « Client arrivé » pour un RDV pris en ligne (passe en diagnostic) et « Remettre au client » pour une commande du site retirée en boutique (le reste encaissé va dans le point de caisse). Dans les dépôts, la marque se choisit dans la liste ou se saisit librement (« Autre marque… »).
 - Rôles : super admin, admin, réparateur, **vendeuse** (dépôts SAV, partenaires, caisse, dépenses, stock — sans accès aux chiffres globaux)
 - **Client en boutique** : fiche SAV (client, numéro, panne, prix indicatif « à partir de 10 000 F »), remise du téléphone avec Réparé / Pas réparé, pièce + main d'œuvre = total, mode de paiement, signature à l'écran et reçu de prestation PDF
 - **Partenaires** (entreprises qui déposent des téléphones) : dépôt de plusieurs téléphones d'un coup (déposant, modèle, IMEI, panne, carte mère ou non), récupération signée, **point hebdomadaire** en PDF (comme la fiche papier) et suivi des paiements

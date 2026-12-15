@@ -35,14 +35,14 @@
   let ME = null;
   let LINKS = {};
   // Pages du Super CRM (les autres restent dans le back-office)
-  const CRM_PAGES = ['dashboard', 'reparations', 'reparation', 'depot', 'sav-depot', 'partenaires', 'partenaire', 'stock', 'caisse', 'points-caisse', 'depenses', 'import-excel', 'mot-de-passe'];
+  const CRM_PAGES = ['dashboard', 'recherche', 'reparations', 'reparation', 'depot', 'sav-depot', 'partenaires', 'partenaire', 'stock', 'caisse', 'points-caisse', 'depenses', 'import-excel', 'mot-de-passe'];
   // Lien vers une page du back-office depuis le Super CRM (et inversement)
   const adminHref = (hash) => (MODE === 'crm' && !CRM_PAGES.includes(hash.replace('#', '').split('/')[0]) ? (LINKS.admin ? LINKS.admin + hash : null) : hash);
   const crmHref = (hash) => (MODE === 'crm' ? hash : (LINKS.crm || '/supercrm/') + hash);
   // Pages accessibles par rôle limité (les autres rôles voient tout)
   const ROLE_PAGES = {
-    reparateur: ['reparations', 'reparation', 'depot', 'mot-de-passe', 'sav-depot', 'stock'],
-    vendeur: ['reparations', 'reparation', 'depot', 'mot-de-passe', 'sav-depot', 'partenaires', 'partenaire', 'caisse', 'points-caisse', 'depenses', 'stock'],
+    reparateur: ['reparations', 'recherche', 'reparation', 'depot', 'mot-de-passe', 'sav-depot', 'stock'],
+    vendeur: ['reparations', 'recherche', 'reparation', 'depot', 'mot-de-passe', 'sav-depot', 'partenaires', 'partenaire', 'caisse', 'points-caisse', 'depenses', 'stock'],
   };
   async function boot() {
     const me = await api('/api/admin/me').catch(() => ({ authenticated: false }));
@@ -784,10 +784,11 @@
       <div class="mt-4 flex flex-wrap gap-2">
         <a href="#sav-depot/boutique" class="h-10 px-4 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">person_add</span>Client en boutique</a>
         <a href="#sav-depot/partenaire" class="h-10 px-4 rounded-md bg-violet-600 hover:bg-violet-700 text-white font-extrabold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">domain_add</span>Dépôt partenaire</a>
+        <a href="#recherche" class="h-10 px-4 rounded-md bg-cobalt hover:bg-cobalt-700 text-white font-extrabold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">person_search</span>Retrouver une réservation</a>
         <button id="imei-tool" class="h-10 px-4 rounded-md bg-ink text-white font-bold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">fingerprint</span>Vérifier un IMEI</button>
         ${ME && ['reparateur', 'vendeur'].includes(ME.role) ? '' : '<a href="#modeles" class="h-10 px-4 rounded-md border border-ink-200 hover:border-cobalt hover:text-cobalt font-bold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">add_photo_alternate</span>Modèles & photos de la page Réparation</a>'}
       </div>
-      <form id="r-search" class="mt-4 relative"><span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-ink-400">search</span><input name="q" value="${esc(f.get('q') || '')}" class="field !pl-10 !bg-white" placeholder="Rechercher : référence, client, téléphone, modèle…"></form>
+      <form id="r-search" class="mt-4 relative"><span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-ink-400">search</span><input name="q" value="${esc(f.get('q') || '')}" class="field !pl-10 !bg-white" placeholder="Rechercher partout : n° de réservation, client, téléphone, modèle, IMEI…"></form>
       ${card(`<div class="overflow-x-auto"><table class="w-full text-sm min-w-[860px]">
         <thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr>${isSuper() ? '<th class="pl-4 py-3 w-8"><input type="checkbox" data-all class="w-4 h-4 accent-red-600" title="Tout sélectionner"></th>' : ''}<th class="px-4 py-3">RDV / DÉPÔT</th><th class="px-4 py-3">RÉF.</th><th class="px-4 py-3">APPAREIL</th><th class="px-4 py-3">PROBLÈME(S)</th><th class="px-4 py-3">CLIENT</th><th class="px-4 py-3">ATELIER / RÉPARATEUR</th><th class="px-4 py-3">STATUT</th></tr></thead>
         <tbody class="divide-y divide-ink-100">${list.map((r) => `
@@ -803,7 +804,7 @@
           </tr>`).join('') || '<tr><td colspan="8" class="px-4 py-12 text-center text-ink-500">Aucune réparation.</td></tr>'}</tbody></table></div>`, 'mt-4')}`;
     const setF = (q, search) => { const p = new URLSearchParams(q); if (search) p.set('q', search); sessionStorage.setItem('fab_admin_repairs_filter', p.toString()); viewRepairs(); };
     page.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => setF(b.dataset.f, f.get('q'))));
-    $('#r-search').addEventListener('submit', (e) => { e.preventDefault(); setF(cur, e.target.q.value.trim()); });
+    $('#r-search').addEventListener('submit', (e) => { e.preventDefault(); const v = e.target.q.value.trim(); setF(v ? '' : cur, v); });
     page.querySelectorAll('[data-ref]').forEach((tr) => tr.addEventListener('click', (e) => { if (e.target.closest('[data-stop]')) return; location.hash = `reparation/${tr.dataset.ref}`; }));
     $('#imei-tool').addEventListener('click', () => imeiModal());
     bulkDelete('réparations', viewRepairs);

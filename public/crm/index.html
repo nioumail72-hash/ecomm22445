@@ -27,6 +27,7 @@
       <div class="p-5 flex items-center gap-3 border-b border-ink-700"><div id="side-logo"></div><div class="leading-tight"><div class="text-white font-extrabold text-sm">FAB Super CRM</div><div class="text-[10px] tracking-widest text-bolt font-bold">SAV · VENTES · STOCK</div></div></div>
       <nav class="flex-1 p-3 space-y-1 text-sm font-semibold overflow-y-auto" id="side-nav">
         <a href="#dashboard" data-nav="dashboard" class="flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-ink-800 hover:text-white"><span class="material-symbols-outlined">monitoring</span>Tableau de bord</a>
+        <a href="#recherche" data-nav="recherche" class="flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-ink-800 hover:text-white"><span class="material-symbols-outlined">person_search</span>Retrouver un client</a>
         <a href="#reparations" data-nav="reparations" class="flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-ink-800 hover:text-white"><span class="material-symbols-outlined">build</span><span class="flex-1">Réparations</span><span id="badge-repairs" class="hidden bg-bolt text-ink text-[10px] font-extrabold rounded-full px-1.5 min-w-[20px] text-center"></span></a>
         <a href="#sav-depot/boutique" data-nav="sav-depot" class="flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-ink-800 hover:text-white"><span class="material-symbols-outlined">person_add</span>Nouveau dépôt SAV</a>
         <a href="#partenaires" data-nav="partenaires" class="flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-ink-800 hover:text-white"><span class="material-symbols-outlined">handshake</span>Partenaires</a>
@@ -49,6 +50,7 @@
     <div class="min-w-0">
       <header class="sticky top-0 z-30 bg-white border-b border-ink-200 h-16 px-4 md:px-8 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3"><button id="menu" class="lg:hidden material-symbols-outlined" aria-label="Menu">menu</button><h1 id="page-title" class="font-extrabold text-lg">Tableau de bord</h1></div>
+        <a href="#recherche" class="border border-ink-200 hover:border-cobalt hover:text-cobalt font-bold text-sm rounded-md px-3 h-10 flex items-center gap-1.5" title="Retrouver un client : réservation, commande, téléphone"><span class="material-symbols-outlined text-lg">person_search</span><span class="hidden md:inline">Retrouver un client</span></a>
         <a href="#sav-depot/boutique" class="bg-bolt hover:bg-bolt-400 text-ink font-extrabold text-sm rounded-md px-4 h-10 flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">add</span><span class="hidden sm:inline">Nouveau dépôt SAV</span></a>
       </header>
       <div id="warn" class="hidden bg-bolt-50 border-b border-bolt-200 text-sm px-4 md:px-8 py-2.5 flex items-center gap-2"><span class="material-symbols-outlined text-bolt-700">warning</span>Mot de passe par défaut actif (admin123). Définissez <code class="bg-white px-1 rounded">ADMIN_PASSWORD</code> dans le fichier .env avant la mise en ligne.</div>

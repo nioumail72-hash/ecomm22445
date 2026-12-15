@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 
 const PAYMENTS = { especes: 'Espèces', wave: 'Wave', orange: 'Orange Money', mtn: 'MTN MoMo', moov: 'Moov Money' };
-const KINDS = { sale: 'Ventes boutique', sale_pay: 'Restes encaissés (acomptes, crédits)', sav: 'Réparations (SAV boutique)', partner: 'Paiements des partenaires' };
+const KINDS = { sale: 'Ventes boutique', sale_pay: 'Restes encaissés (acomptes, crédits)', sav: 'Réparations (SAV boutique)', partner: 'Paiements des partenaires', order: 'Commandes du site retirées en boutique' };
 const TS = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const now = () => new Date().toISOString().replace('T', ' ').slice(0, 19);

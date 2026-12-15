@@ -17,7 +17,7 @@
     ['site', 'Ventes site', '#f2a600', 'language'],
   ];
   const EXP = { pieces: 'Achat de pièces', transport: 'Transport / livraison', loyer: 'Loyer', electricite: 'Électricité / internet', salaires: 'Salaires / primes', fournitures: 'Fournitures', marketing: 'Publicité', divers: 'Divers' };
-  const ACT_ICON = { sav_in: 'person_add', sav_out: 'assignment_turned_in', partner_in: 'domain_add', partner_out: 'assignment_turned_in', partner_new: 'handshake', statement: 'receipt_long', statement_paid: 'paid', sale: 'point_of_sale', sale_pay: 'paid', sale_del: 'delete', expense: 'payments', expense_del: 'delete', part_in: 'login', part_out: 'output', part_external: 'storefront', part_adjust: 'rule', part_return: 'undo', part_new: 'memory', login: 'login', repair_status: 'sync', cash_point: 'point_of_sale', cash_point_ok: 'verified', cash_point_undo: 'undo', cash_point_del: 'delete' };
+  const ACT_ICON = { sav_in: 'person_add', sav_out: 'assignment_turned_in', partner_in: 'domain_add', partner_out: 'assignment_turned_in', partner_new: 'handshake', statement: 'receipt_long', statement_paid: 'paid', sale: 'point_of_sale', sale_pay: 'paid', sale_del: 'delete', expense: 'payments', expense_del: 'delete', part_in: 'login', part_out: 'output', part_external: 'storefront', part_adjust: 'rule', part_return: 'undo', part_new: 'memory', login: 'login', repair_status: 'sync', cash_point: 'point_of_sale', cash_point_ok: 'verified', cash_point_undo: 'undo', cash_point_del: 'delete', order_handover: 'shopping_bag' };
   let range = null;
 
   const delta = (cur, prev) => {

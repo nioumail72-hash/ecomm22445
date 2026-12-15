@@ -10,7 +10,7 @@
   const manager = () => ['superadmin', 'admin'].includes(role());
   const ts = (t, o = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) => (t ? new Date(t.replace(' ', 'T') + 'Z').toLocaleString('fr-FR', { timeZone: 'UTC', ...o }) : '');
   const PAY = { especes: 'Espèces', wave: 'Wave', orange: 'Orange Money', mtn: 'MTN MoMo', moov: 'Moov Money' };
-  const KIND_ICON = { sale: 'point_of_sale', sale_pay: 'paid', sav: 'build', partner: 'handshake' };
+  const KIND_ICON = { sale: 'point_of_sale', sale_pay: 'paid', sav: 'build', partner: 'handshake', order: 'shopping_bag' };
   let state = { mode: 'last', from: today(), to: today(), user: '' };
   let picked = false; // la patronne voit d'abord la caisse de la vendeuse
 

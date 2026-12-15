@@ -126,7 +126,24 @@
     const partner = kind === 'partenaire';
     if (partner && role() === 'reparateur') { location.hash = 'sav-depot/boutique'; return; }
     $('#page-title').textContent = partner ? 'Dépôt partenaire' : 'Client en boutique';
-    const devList = `<datalist id="dev-list">${CFG.devices.map((d) => `<option value="${esc(d)}">`).join('')}</datalist>`;
+    // Marque : choisie dans la liste OU saisie librement si elle n'y est pas ; modèles proposés selon la marque
+    const BR = CFG.brands || [];
+    const devList = BR.map((b, i) => `<datalist id="ml-${i}">${b.models.map((m) => `<option value="${esc(m)}">`).join('')}</datalist>`).join('');
+    const brandBox = (bg) => `<div class="space-y-2"><select data-k="brand" required class="field ${bg}"><option value="">— Marque —</option>${BR.map((b, i) => `<option value="${i}">${esc(b.name)}</option>`).join('')}<option value="autre">✏️ Autre marque…</option></select>
+      <input data-k="brand_other" class="field ${bg} hidden" placeholder="Saisir la marque (ex. Ulefone, Doogee…)" maxlength="40" autocomplete="off"></div>`;
+    const wireBrand = (el) => {
+      const sel = el.querySelector('[data-k=brand]'), other = el.querySelector('[data-k=brand_other]'), model = el.querySelector('[data-k=model]');
+      sel.addEventListener('change', () => {
+        const free = sel.value === 'autre';
+        other.classList.toggle('hidden', !free); other.required = free;
+        if (free) other.focus();
+        if (sel.value !== '' && !free) model.setAttribute('list', `ml-${sel.value}`); else model.removeAttribute('list');
+      });
+    };
+    const readBrand = (el) => {
+      const sel = el.querySelector('[data-k=brand]');
+      return { brand: sel.value === 'autre' ? el.querySelector('[data-k=brand_other]').value.trim() : (BR[+sel.value] || {}).name || '', model: el.querySelector('[data-k=model]').value.trim() };
+    };
     const agencies = CFG.agencies.length > 1 ? `<div><label class="label">Atelier</label><select name="agency" class="field">${CFG.agencies.map((a) => `<option>${esc(a.name)}</option>`).join('')}</select></div>` : '';
     const techSel = CFG.team.length ? `<div><label class="label">Réparateur</label><select name="assigned_to" class="field"><option value="">— Plus tard —</option>${CFG.team.map((t) => `<option value="${t.id}" ${(A.me() || {}).id === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>` : '';
     const switcher = `<div class="inline-flex rounded-lg bg-white border border-ink-200 p-1 mb-5">
@@ -165,8 +182,9 @@
         div.className = 'bg-white border border-ink-200 rounded-xl shadow-card';
         div.innerHTML = `<div class="p-5 md:p-6 space-y-4">
           <div class="flex items-center justify-between"><h3 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-bolt-700">smartphone</span><span data-n></span></h3><button type="button" data-rm class="text-sm font-bold text-ink-400 hover:text-red-600 flex items-center gap-1"><span class="material-symbols-outlined text-lg">delete</span>Retirer</button></div>
-          <div class="grid sm:grid-cols-2 gap-4">
-            <div><label class="label">Téléphone à réparer *</label><input data-k="device" list="dev-list" required class="field" placeholder="Ex. Redmi Note 14" autocomplete="off"></div>
+          <div class="grid sm:grid-cols-3 gap-4">
+            <div><label class="label">Marque *</label>${brandBox('')}</div>
+            <div><label class="label">Modèle *</label><input data-k="model" required class="field" placeholder="Ex. Note 14, Galaxy A15…" autocomplete="off" maxlength="60"></div>
             <div><label class="label">IMEI</label><input data-k="imei" inputmode="numeric" maxlength="15" class="field font-mono" placeholder="15 chiffres (*#06#)"></div>
           </div>
           <div><div class="label">Panne(s)</div><div class="flex flex-wrap gap-2">${Object.entries(CFG.issues).map(([k, v]) => `<label class="cursor-pointer"><input type="checkbox" data-issue value="${k}" class="peer sr-only"><span class="inline-block rounded-full border border-ink-200 px-3 py-1.5 text-sm font-semibold peer-checked:bg-ink peer-checked:text-white peer-checked:border-ink">${esc(v.split(' (')[0])}</span></label>`).join('')}</div></div>
@@ -175,16 +193,17 @@
             <div><label class="label">Prix annoncé</label><input data-k="estimate" type="number" min="0" step="500" inputmode="numeric" class="field text-lg font-extrabold" placeholder="${h.boutique_min}"><p data-hint class="text-[11px] mt-1 text-ink-500"></p></div>
           </div></div>`;
         div.querySelector('[data-rm]').onclick = () => { div.remove(); renum(); };
+        wireBrand(div);
         const est = div.querySelector('[data-k=estimate]');
         est.addEventListener('input', () => { const v = +est.value || 0; const el = div.querySelector('[data-hint]'); el.textContent = v && v < h.boutique_min ? `⚠️ En dessous du prix de départ (${fmt(h.boutique_min)}).` : ''; el.className = `text-[11px] mt-1 ${v && v < h.boutique_min ? 'text-red-600 font-bold' : 'text-ink-500'}`; renum(); });
         list.appendChild(div); renum();
         return div;
       };
       addPhone();
-      $('#d-addp').onclick = () => { if (list.children.length >= 20) return toast('20 téléphones maximum par dépôt.', 'err'); addPhone().querySelector('[data-k=device]').focus(); };
+      $('#d-addp').onclick = () => { if (list.children.length >= 20) return toast('20 téléphones maximum par dépôt.', 'err'); addPhone().querySelector('[data-k=brand]').focus(); };
       f.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const items = [...list.children].map((c) => ({ device: c.querySelector('[data-k=device]').value, imei: c.querySelector('[data-k=imei]').value, issues: [...c.querySelectorAll('[data-issue]:checked')].map((x) => x.value), description: c.querySelector('[data-k=description]').value, estimate: c.querySelector('[data-k=estimate]').value }));
+        const items = [...list.children].map((c) => ({ ...readBrand(c), imei: c.querySelector('[data-k=imei]').value, issues: [...c.querySelectorAll('[data-issue]:checked')].map((x) => x.value), description: c.querySelector('[data-k=description]').value, estimate: c.querySelector('[data-k=estimate]').value }));
         const low = items.filter((it) => +it.estimate && +it.estimate < h.boutique_min);
         if (low.length && !confirm(`${low.length} prix annoncé(s) en dessous du prix de départ (${fmt(h.boutique_min)}). Enregistrer quand même ?`)) return;
         const body = { source: 'boutique', customer_name: f.customer_name.value, phone: f.phone.value, agency: f.agency ? f.agency.value : '', assigned_to: f.assigned_to ? f.assigned_to.value : '', items };
@@ -219,16 +238,18 @@
     const addRow = () => {
       const n = rowsEl.children.length + 1;
       const div = document.createElement('div');
-      div.className = 'grid sm:grid-cols-[28px_1.2fr_1fr_1.6fr_auto_auto] gap-2 items-center rounded-lg bg-ink-50 p-2';
-      div.innerHTML = `<span class="text-xs font-extrabold text-ink-400 text-center">${n}</span>
-        <input data-k="device" list="dev-list" class="field !bg-white" placeholder="Modèle (ex. Ulefone Note 18 Pro)" required>
+      div.className = 'grid sm:grid-cols-[28px_1fr_1fr_1fr_1.4fr_auto_auto] gap-2 items-start rounded-lg bg-ink-50 p-2';
+      div.innerHTML = `<span class="text-xs font-extrabold text-ink-400 text-center sm:pt-3">${n}</span>
+        ${brandBox('!bg-white')}
+        <input data-k="model" class="field !bg-white" placeholder="Modèle (ex. Note 18 Pro)" required maxlength="60" autocomplete="off">
         <input data-k="imei" inputmode="numeric" maxlength="15" class="field !bg-white font-mono" placeholder="IMEI">
         <input data-k="description" class="field !bg-white" placeholder="Problème (ex. ne s'allume pas)" required>
-        <label class="flex items-center gap-1 text-xs font-bold whitespace-nowrap px-1"><input type="checkbox" data-k="motherboard" class="w-4 h-4 accent-violet-600">Carte mère</label>
-        <button type="button" data-rm class="material-symbols-outlined text-ink-400 hover:text-red-600" title="Retirer">delete</button>`;
+        <label class="flex items-center gap-1 text-xs font-bold whitespace-nowrap px-1 sm:pt-3"><input type="checkbox" data-k="motherboard" class="w-4 h-4 accent-violet-600">Carte mère</label>
+        <button type="button" data-rm class="material-symbols-outlined text-ink-400 hover:text-red-600 sm:pt-3" title="Retirer">delete</button>`;
       div.querySelector('[data-rm]').onclick = () => { if (rowsEl.children.length > 1) { div.remove(); [...rowsEl.children].forEach((c, i) => { c.firstElementChild.textContent = i + 1; }); } };
+      wireBrand(div);
       rowsEl.appendChild(div);
-      div.querySelector('[data-k=device]').focus();
+      div.querySelector('[data-k=brand]').focus();
     };
     addRow();
     $('#d-add').onclick = addRow;
@@ -236,7 +257,7 @@
     $('#d-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = e.target;
-      const items = [...rowsEl.children].map((r) => ({ device: r.querySelector('[data-k=device]').value, imei: r.querySelector('[data-k=imei]').value, description: r.querySelector('[data-k=description]').value, motherboard: r.querySelector('[data-k=motherboard]').checked }));
+      const items = [...rowsEl.children].map((r) => ({ ...readBrand(r), imei: r.querySelector('[data-k=imei]').value, description: r.querySelector('[data-k=description]').value, motherboard: r.querySelector('[data-k=motherboard]').checked }));
       try {
         const r = await call('/api/admin/sav/repairs', { method: 'POST', body: { source: 'partenaire', partner_id: f.partner_id.value, depositor: f.depositor.value, agency: f.agency ? f.agency.value : '', assigned_to: f.assigned_to ? f.assigned_to.value : '', items } });
         toast(`${r.refs.length} téléphone(s) enregistré(s) ✓`); location.hash = r.refs.length > 1 ? `depot/${r.deposit_ref}` : `partenaire/${f.partner_id.value}`;
@@ -464,6 +485,71 @@
     page.querySelectorAll('[data-go]').forEach((tr) => tr.addEventListener('click', () => { location.hash = `reparation/${tr.dataset.go}`; }));
     if ($('#g-out')) $('#g-out').onclick = () => groupOutModal(g, () => viewDepot(dep));
   }
+  // ---------- Retrouver un client (réservation en ligne, dépôt, commande du site) ----------
+  const ORDER_ST = { nouvelle: ['Nouvelle', 'bg-bolt text-ink'], en_attente_acompte: ['Attente acompte', 'bg-amber-100 text-amber-800'], confirmee: ['Confirmée', 'bg-cobalt-50 text-cobalt'], en_livraison: ['En livraison', 'bg-indigo-50 text-indigo-700'], livree: ['Remise / livrée', 'bg-emerald-100 text-emerald-700'], annulee: ['Annulée', 'bg-red-100 text-red-700'] };
+  const SRC_L = { site: ['Réservation en ligne', 'bg-cobalt-50 text-cobalt'], boutique: ['Boutique', 'bg-bolt-100 text-bolt-700'], partenaire: ['Partenaire', 'bg-violet-100 text-violet-700'] };
+  async function viewLookup(arg) {
+    await cfg();
+    $('#page-title').textContent = 'Retrouver un client';
+    const q0 = arg ? decodeURIComponent(arg) : '';
+    const shop = role() !== 'reparateur';
+    page.innerHTML = `
+      <form id="lk-form" class="max-w-3xl">
+        <label class="label">${shop ? 'N° de réservation ou de commande, nom, téléphone ou IMEI' : 'N° de réservation, nom, téléphone ou IMEI'}</label>
+        <div class="flex gap-2"><div class="relative flex-1"><span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-ink-400">search</span>
+          <input name="q" value="${esc(q0)}" class="field !pl-10 !bg-white !h-12 text-lg font-bold" placeholder="Ex. REP-7K2M9Q${shop ? ', FAB-…' : ''}, 07 00 00 00 00, Kouassi" autocomplete="off" autofocus></div>
+          <button class="h-12 px-5 rounded-md bg-ink text-white font-extrabold">Rechercher</button></div>
+        <p class="text-[11px] text-ink-500 mt-1">Le client a réservé sur le site ? Demandez-lui le numéro reçu par SMS/WhatsApp ou son numéro de téléphone.</p>
+      </form>
+      <div id="lk-res" class="mt-6 space-y-6 max-w-4xl"></div>`;
+    const res = $('#lk-res');
+    $('#lk-form').addEventListener('submit', (e) => { e.preventDefault(); const q = e.target.q.value.trim(); history.replaceState(null, '', `#recherche/${encodeURIComponent(q)}`); run(q); });
+    async function run(q) {
+      if (q.length < 2) { res.innerHTML = ''; return; }
+      res.innerHTML = '<div class="text-ink-500">Recherche…</div>';
+      let d;
+      try { d = await call(`/api/admin/sav/lookup?q=${encodeURIComponent(q)}`); } catch (err) { res.innerHTML = ''; return toast(err.message, 'err'); }
+      const rep = d.repairs.map((r) => `
+        <div class="bg-white border border-ink-200 rounded-xl p-4 flex flex-wrap items-center gap-3">
+          <span class="w-10 h-10 rounded-lg bg-ink-50 grid place-items-center"><span class="material-symbols-outlined text-ink-600">smartphone</span></span>
+          <a href="#reparation/${esc(r.ref)}" class="flex-1 min-w-[200px]"><b class="block">${esc(r.brand)} ${esc(r.model)} <span class="text-ink-400 font-bold text-xs">${esc(r.ref)}</span></b>
+            <span class="text-xs text-ink-600">${esc(r.customer_name)}${r.phone ? ' · ' + esc(r.phone) : ''}${r.source === 'site' ? ` · RDV ${A.rdv(r.appointment_date, r.appointment_time)}` : ` · déposé le ${date(r.created_at)}`}${r.deposit_ref ? ' · ' + esc(r.deposit_ref) : ''}</span></a>
+          <span class="flex flex-wrap items-center gap-1">${pill(SRC_L[r.source] || SRC_L.site)}${pill(A.REPAIR_STATUS[r.status] || [r.status, ''])}</span>
+          ${['nouvelle', 'confirmee'].includes(r.status) ? `<button data-arrive="${esc(r.ref)}" class="h-10 px-4 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold text-sm flex items-center gap-1"><span class="material-symbols-outlined text-lg">how_to_reg</span>Client arrivé</button>` : ''}
+        </div>`).join('');
+      const ord = d.orders.map((o) => {
+        const rest = Math.max(0, o.total - (o.deposit_status === 'valide' ? o.deposit_amount : 0));
+        const open = !['livree', 'annulee'].includes(o.status);
+        return `<div class="bg-white border border-ink-200 rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center gap-3"><span class="w-10 h-10 rounded-lg bg-cobalt-50 grid place-items-center"><span class="material-symbols-outlined text-cobalt">shopping_bag</span></span>
+            <span class="flex-1 min-w-[200px]"><b class="block">Commande ${esc(o.ref)}</b><span class="text-xs text-ink-600">${esc(o.customer_name)} · ${esc(o.phone)} · ${date(o.created_at)} · ${o.delivery_mode === 'retrait' ? 'Retrait en boutique' : esc(o.city)}</span></span>
+            ${pill(ORDER_ST[o.status] || [o.status, ''])}</div>
+          <div class="rounded-lg bg-ink-50 divide-y divide-ink-100 text-sm">${o.items.map((i) => `<div class="px-3 py-1.5 flex justify-between gap-3"><span>${i.qty} × ${esc(i.name)}</span><b>${fmt(i.qty * i.price)}</b></div>`).join('')}</div>
+          <div class="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm"><span>Total <b>${fmt(o.total)}</b></span>${o.deposit_amount ? `<span>Acompte ${fmt(o.deposit_amount)} ${o.deposit_status === 'valide' ? '<b class="text-emerald-700">validé</b>' : `<b class="text-amber-700">${o.deposit_status === 'a_verifier' ? 'à vérifier' : 'non reçu'}</b>`}</span>` : ''}${open ? `<span>Reste à encaisser <b class="text-lg">${fmt(rest)}</b></span>` : ''}</div>
+          ${open ? `<button data-hand="${esc(o.ref)}" data-rest="${rest}" class="h-11 px-5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm flex items-center gap-2"><span class="material-symbols-outlined text-lg">handshake</span>Remettre au client</button>` : ''}
+        </div>`;
+      }).join('');
+      res.innerHTML = (rep ? `<section><h2 class="font-extrabold mb-2 flex items-center gap-2"><span class="material-symbols-outlined">build</span>Réparations et réservations (${d.repairs.length})</h2><div class="space-y-2">${rep}</div></section>` : '')
+        + (ord ? `<section><h2 class="font-extrabold mb-2 flex items-center gap-2"><span class="material-symbols-outlined">shopping_bag</span>Commandes du site (${d.orders.length})</h2><div class="space-y-3">${ord}</div></section>` : '')
+        || `<div class="bg-white border border-ink-200 rounded-xl p-8 text-center text-ink-500">Aucun résultat pour « ${esc(q)} ». Vérifiez le numéro ou cherchez par téléphone.</div>`;
+      res.querySelectorAll('[data-arrive]').forEach((b) => b.addEventListener('click', async () => {
+        try { await call(`/api/admin/sav/repairs/${encodeURIComponent(b.dataset.arrive)}/arrived`, { method: 'POST' }); toast('Client accueilli : téléphone en diagnostic ✓'); location.hash = `reparation/${b.dataset.arrive}`; } catch (err) { toast(err.message, 'err'); }
+      }));
+      res.querySelectorAll('[data-hand]').forEach((b) => b.addEventListener('click', () => {
+        const m = modal(`Remettre la commande ${b.dataset.hand}`, 'handshake', `<form class="space-y-4">
+          <div class="grid sm:grid-cols-2 gap-4"><div><label class="label">Montant encaissé maintenant</label><input name="amount" type="number" min="0" step="100" inputmode="numeric" class="field text-lg font-extrabold" value="${b.dataset.rest}"></div>
+          <div><label class="label">Mode de paiement</label><select name="method" class="field">${Object.entries(CFG.payments).filter(([k]) => k !== 'compte').map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div></div>
+          <p class="text-xs text-ink-500">Mettez 0 si tout a déjà été payé en ligne. Le montant ira dans le point de caisse.</p>
+          <button class="w-full h-12 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold">Confirmer la remise</button></form>`);
+        m.box.querySelector('form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try { await call(`/api/admin/sav/orders/${encodeURIComponent(b.dataset.hand)}/handover`, { method: 'POST', body: { amount: e.target.amount.value, method: e.target.method.value } }); m.close(); toast('Commande remise au client ✓'); run(q); } catch (err) { toast(err.message, 'err'); }
+        });
+      }));
+    }
+    run(q0);
+  }
+  routes.recherche = ['Retrouver un client', viewLookup];
   routes.depot = ['Dépôt groupé', viewDepot];
   routes['sav-depot'] = ['Nouveau dépôt SAV', (arg) => viewDeposit(String(arg || 'boutique').split('?')[0])];
   routes.partenaires = ['Partenaires', viewPartners];

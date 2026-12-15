@@ -71,6 +71,7 @@ function mount(admin, d) {
       sources: SOURCES,
       partners: db.prepare('SELECT id, name, contact_name, phone FROM partners WHERE active = 1 ORDER BY name').all(),
       devices: brands.flatMap((b) => (b.models ? b.models.split('|').map((m) => `${b.name} ${m}`) : [b.name])),
+      brands: brands.map((b) => ({ name: b.name, models: b.models ? b.models.split('|') : [] })),
       team: db.prepare("SELECT id, name, agency FROM admin_users WHERE role = 'reparateur' AND active = 1 ORDER BY name").all(),
       today: todayAbj(),
     });
@@ -97,8 +98,11 @@ function mount(admin, d) {
     if (!items.length) return res.status(400).json({ error: 'Ajoutez au moins un téléphone.' });
     const clean = [];
     for (const [i, it] of items.entries()) {
-      const [brand, model] = splitDevice(it.device);
-      if (!brand) return res.status(400).json({ error: `Ligne ${i + 1} : indiquez le modèle du téléphone.` });
+      // Marque choisie dans la liste OU saisie librement (marque absente de la liste)
+      const [brand, model] = str(it.brand, 40).trim()
+        ? [str(it.brand, 40).trim().replace(/\s+/g, ' '), str(it.model, 60).trim().replace(/\s+/g, ' ')]
+        : splitDevice(it.device);
+      if (!brand) return res.status(400).json({ error: `Ligne ${i + 1} : indiquez la marque du téléphone.` });
       const imei = str(it.imei, 20).replace(/\D/g, '');
       if (imei && imei.length !== 15) return res.status(400).json({ error: `Ligne ${i + 1} : l'IMEI doit avoir 15 chiffres.` });
       const issues = (Array.isArray(it.issues) ? it.issues : []).filter((k) => REPAIR_ISSUES[k]).slice(0, 8);
@@ -122,6 +126,59 @@ function mount(admin, d) {
     if (source === 'partenaire') log(req, 'partner_in', refs.length > 1 ? depRef : refs[0], `${refs.length} téléphone(s) déposé(s) par ${partner.name}${b.depositor ? ` (${str(b.depositor, 80)})` : ''} : ${devices}`.slice(0, 300));
     else log(req, 'sav_in', refs.length > 1 ? depRef : refs[0], `Dépôt en boutique${refs.length > 1 ? ` (${refs.length} téléphones)` : ''} : ${devices} — ${name}`.slice(0, 300), clean.reduce((a, c) => a + (c.quote || 0), 0) || null);
     res.status(201).json({ refs, deposit_ref: depRef });
+  });
+
+  // ---------- Retrouver un client : réservation (RDV en ligne), dépôt, commande du site ----------
+  // Recherche par n° de réservation/commande (REP-, SAV-, PAR-, DEP-, FAB-…), nom, téléphone ou IMEI, sans filtre d'onglet
+  admin.get('/sav/lookup', (req, res) => {
+    const q = str(req.query.q, 80).trim();
+    if (q.length < 2) return res.json({ repairs: [], orders: [] });
+    const like = `%${q}%`;
+    const dg = q.replace(/\D/g, '');
+    const phoneLike = dg.length >= 4 ? `%${dg.slice(-8)}%` : null;
+    const P = phoneLike ? { l: like, q, p: phoneLike } : { l: like, q };
+    const PH = "replace(replace(replace(replace(phone,' ',''),'.',''),'-',''),'+','')";
+    const repairs = db.prepare(`SELECT ref, brand, model, customer_name, phone, source, status, appointment_date, appointment_time, deposit_ref, depositor, imei, created_at, total_amount, quote_amount
+      FROM repairs WHERE ref LIKE @l OR deposit_ref LIKE @l OR customer_name LIKE @l OR imei LIKE @l OR depositor LIKE @l OR (brand || ' ' || model) LIKE @l ${phoneLike ? `OR ${PH} LIKE @p` : ''}
+      ORDER BY CASE WHEN upper(ref) = upper(@q) OR upper(deposit_ref) = upper(@q) THEN 0 ELSE 1 END, CASE WHEN status IN ('recuperee','annulee') THEN 1 ELSE 0 END, id DESC LIMIT 30`)
+      .all(P);
+    let orders = [];
+    if (req.admin.role !== 'reparateur') {
+      orders = db.prepare(`SELECT id, ref, customer_name, phone, city, delivery_mode, total, deposit_amount, deposit_status, status, created_at, updated_at, items_count
+        FROM orders WHERE ref LIKE @l OR customer_name LIKE @l ${phoneLike ? `OR ${PH} LIKE @p` : ''}
+        ORDER BY CASE WHEN upper(ref) = upper(@q) THEN 0 ELSE 1 END, id DESC LIMIT 15`).all(P);
+      const it = db.prepare('SELECT name, qty, price FROM order_items WHERE order_id = ?');
+      orders.forEach((o) => { o.items = it.all(o.id); delete o.id; });
+    }
+    res.json({ repairs, orders });
+  });
+  // Client arrivé en boutique après sa réservation en ligne : le RDV passe en diagnostic
+  admin.post('/sav/repairs/:ref/arrived', (req, res) => {
+    const r = loadRepair(str(req.params.ref, 20));
+    if (!r) return res.status(404).json({ error: 'Réservation introuvable.' });
+    if (!['nouvelle', 'confirmee'].includes(r.status)) return res.status(400).json({ error: 'Ce téléphone est déjà pris en charge.' });
+    db.prepare("UPDATE repairs SET status = 'en_diagnostic', updated_at = datetime('now') WHERE id = ?").run(r.id);
+    log(req, 'sav_in', r.ref, `Client arrivé (réservation en ligne) : ${r.brand} ${r.model} — ${r.customer_name}`);
+    res.json({ ok: true });
+  });
+  // Client venu chercher sa commande du site en boutique : remise + encaissement du reste
+  admin.post('/sav/orders/:ref/handover', (req, res) => {
+    if (req.admin.role === 'reparateur') return res.status(403).json({ error: 'Réservé à la boutique.' });
+    const o = db.prepare('SELECT * FROM orders WHERE ref = ?').get(str(req.params.ref, 20));
+    if (!o) return res.status(404).json({ error: 'Commande introuvable.' });
+    if (o.status === 'annulee') return res.status(400).json({ error: 'Cette commande est annulée.' });
+    if (o.status === 'livree') return res.status(400).json({ error: 'Cette commande a déjà été remise au client.' });
+    const b = req.body || {};
+    const amount = money(b.amount) || 0;
+    const method = PAYMENTS[b.method] && b.method !== 'compte' ? b.method : 'especes';
+    if (amount > o.total) return res.status(400).json({ error: 'Le montant encaissé dépasse le total de la commande.' });
+    db.transaction(() => {
+      db.prepare("UPDATE orders SET status = 'livree', updated_at = datetime('now'), admin_note = trim(COALESCE(admin_note,'') || char(10) || ?, char(10) || ' ') WHERE id = ?")
+        .run(`Remise en boutique par ${req.admin.name || 'Super admin'}${amount ? ` — encaissé ${amount} CFA (${PAYMENTS[method]})` : ''}`, o.id);
+      d.recordPayment(req, 'order', o.ref, `Commande site ${o.ref} — ${o.customer_name}`, amount, method);
+    })();
+    log(req, 'order_handover', o.ref, `Commande ${o.ref} remise en boutique à ${o.customer_name}`, amount || null);
+    res.json({ ok: true });
   });
 
   // ---------- Sortie : téléphone rendu (résultat, montants, signature) ----------
