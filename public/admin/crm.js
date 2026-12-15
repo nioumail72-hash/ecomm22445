@@ -145,7 +145,7 @@
       return { brand: sel.value === 'autre' ? el.querySelector('[data-k=brand_other]').value.trim() : (BR[+sel.value] || {}).name || '', model: el.querySelector('[data-k=model]').value.trim() };
     };
     const agencies = CFG.agencies.length > 1 ? `<div><label class="label">Atelier</label><select name="agency" class="field">${CFG.agencies.map((a) => `<option>${esc(a.name)}</option>`).join('')}</select></div>` : '';
-    const techSel = CFG.team.length ? `<div><label class="label">Réparateur</label><select name="assigned_to" class="field"><option value="">— Plus tard —</option>${CFG.team.map((t) => `<option value="${t.id}" ${(A.me() || {}).id === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>` : '';
+    const techSel = CFG.team.length ? `<div><label class="label">Réparateur *</label><select name="assigned_to" required class="field"><option value="" disabled ${CFG.team.some((t) => (A.me() || {}).id === t.id) || CFG.team.length === 1 ? '' : 'selected'}>— Choisir le réparateur —</option>${CFG.team.map((t) => `<option value="${t.id}" ${(A.me() || {}).id === t.id || CFG.team.length === 1 ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>` : '';
     const switcher = `<div class="inline-flex rounded-lg bg-white border border-ink-200 p-1 mb-5">
       <a href="#sav-depot/boutique" class="px-4 h-9 leading-9 rounded-md text-sm font-bold ${partner ? 'text-ink-500' : 'bg-bolt text-ink'}">Client en boutique</a>
       ${role() === 'reparateur' ? '' : `<a href="#sav-depot/partenaire" class="px-4 h-9 leading-9 rounded-md text-sm font-bold ${partner ? 'bg-violet-600 text-white' : 'text-ink-500'}">Partenaire</a>`}</div>`;

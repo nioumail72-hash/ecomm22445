@@ -162,7 +162,7 @@
       <div><label class="label">Pièce *</label><input name="label" required list="ext-parts" class="field" placeholder="Ex. Écran Redmi 13C"><datalist id="ext-parts">${parts.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist></div>
       <div class="grid grid-cols-3 gap-3"><div><label class="label">Qté</label><input name="qty" type="number" min="1" value="1" class="field"></div>
         <div class="col-span-2"><label class="label">Prix payé (unité) *</label><input name="unit_cost" type="number" min="0" step="100" required class="field"></div></div>
-      <div><label class="label">Magasin *</label><input name="supplier" required class="field" placeholder="Ex. Boutique Ali, Adjamé"></div>
+      <div><label class="label">Magasin <span class="font-normal text-ink-400">(facultatif)</span></label><input name="supplier" class="field" placeholder="Ex. Boutique Ali, Adjamé"></div>
       <button class="w-full h-11 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold">Enregistrer l'achat</button></form>`);
     const f = box.querySelector('form');
     f.addEventListener('submit', async (e) => {

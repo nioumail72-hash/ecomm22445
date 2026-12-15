@@ -121,10 +121,9 @@ function mount(admin, d) {
     if (!label) return res.status(400).json({ error: 'Nom de la pièce obligatoire.' });
     if (!cost) return res.status(400).json({ error: 'Indiquez le prix payé.' });
     const supplier = str(b.supplier, 80).trim();
-    if (!supplier) return res.status(400).json({ error: 'Indiquez le magasin où la pièce a été achetée.' });
     const partId = b.part_id ? toInt(b.part_id) : null;
-    addMove.run(partId && db.prepare('SELECT 1 FROM parts WHERE id = ?').get(partId) ? partId : null, 'external', label, qty, cost, qty * cost, r ? r.ref : null, supplier, str(b.note, 300) || null, ...who(req));
-    log(req, 'part_external', r ? r.ref : null, `Pièce achetée ailleurs (${supplier}) : ${qty} × ${label}${r ? ` pour ${r.brand} ${r.model}` : ''}`, qty * cost);
+    addMove.run(partId && db.prepare('SELECT 1 FROM parts WHERE id = ?').get(partId) ? partId : null, 'external', label, qty, cost, qty * cost, r ? r.ref : null, supplier || null, str(b.note, 300) || null, ...who(req));
+    log(req, 'part_external', r ? r.ref : null, `Pièce achetée ailleurs${supplier ? ` (${supplier})` : ''} : ${qty} × ${label}${r ? ` pour ${r.brand} ${r.model}` : ''}`, qty * cost);
     res.json({ ok: true });
   });
   // Pièce sortie mais non utilisée : retour en stock
