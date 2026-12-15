@@ -495,7 +495,7 @@ function buildDepositPdf(g, settings = {}, type = 'depot') {
     doc.moveTo(L, y).lineTo(R, y).lineWidth(0.6).stroke('#D4D4DC');
     y += 10;
     doc.roundedRect(R - 230, y, 230, 34, 6).fill(INK);
-    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(9).text(receipt ? 'TOTAL' : 'TOTAL ANNONCÉ', R - 220, y + 12);
+    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(9).text('TOTAL', R - 220, y + 12);
     doc.fillColor(BOLT).fontSize(13).text(fmt(total), R - 220, y + 10, { width: 210, align: 'right' });
     if (receipt && g.payment_method) doc.fillColor(GREY).font('Helvetica').fontSize(8.5).text(clean(`Règlement : ${PAY[g.payment_method] || g.payment_method}`), L, y + 4);
     y += 52;
@@ -506,7 +506,7 @@ function buildDepositPdf(g, settings = {}, type = 'depot') {
       if (g.signature_path) { try { doc.image(g.signature_path, L + 4, y + 15, { fit: [212, 64], align: 'center', valign: 'center' }); } catch { /* */ } }
       doc.fillColor(GREY).font('Helvetica').fontSize(8).text('Garantie : conservez ce reçu. La garantie couvre la pièce remplacée, hors casse, oxydation ou ouverture par un tiers.', L + 240, y + 16, { width: R - L - 240, lineGap: 2 });
     } else {
-      doc.fillColor(GREY).font('Helvetica').fontSize(8).text("Les prix annoncés sont indicatifs : le montant final dépend du diagnostic et des pièces. Les téléphones non récupérés dans les 60 jours après l'avis de fin de réparation restent sous la responsabilité du client. Présentez ce bon (ou sa référence) pour récupérer vos téléphones.", L, y, { width: R - L, lineGap: 2 });
+      doc.fillColor(GREY).font('Helvetica').fontSize(8).text('Les écrans ont une garantie de trois jours. Présentez ce bon ou ce reçu pour la récupération de votre ou vos téléphones.', L, y, { width: R - L, lineGap: 2 });
       y = doc.y + 16;
       ['Signature du client', 'Pour FAB'].forEach((t, i) => { const x = L + i * ((R - L) / 2 + 10); doc.roundedRect(x, y, (R - L) / 2 - 10, 60, 5).lineWidth(0.6).stroke('#C4C4CC'); doc.fillColor(GREY).font('Helvetica-Bold').fontSize(7.5).text(t.toUpperCase(), x + 8, y + 6); });
     }
