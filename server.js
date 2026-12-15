@@ -1414,9 +1414,10 @@ const canSeeRepair = (req, r) => req.admin.role !== 'reparateur' || !req.admin.a
 admin.get('/repairs/:ref/pdf', async (req, res) => {
   const r = loadRepair(str(req.params.ref, 20));
   if (!r) return res.status(404).json({ error: 'Réservation introuvable' });
-  const pdf = req.query.type === 'prestation' ? await serviceReceipt(r) : await buildRepairPdf(r, getSettings(), 'bon');
+  const type = req.query.type === 'prestation' ? 'prestation' : req.query.type === 'recu' && ((r.source || 'site') !== 'site' || (r.appointment_date && r.appointment_time)) ? 'recu' : 'bon';
+  const pdf = type === 'prestation' ? await serviceReceipt(r) : await buildRepairPdf(r, getSettings(), type);
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="Reparation-${r.ref}.pdf"`);
+  res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${type === 'bon' ? 'Fiche-atelier' : 'Recu'}-${r.ref}.pdf"`);
   res.send(pdf);
 });
 admin.get('/repairs/:ref/photos/:name', (req, res) => {

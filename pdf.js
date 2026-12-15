@@ -183,6 +183,7 @@ const REPAIR_STATUS = { nouvelle: 'Rendez-vous enregistré', confirmee: 'Rendez-
 // Bon de réservation réparation : 'recu' (client) ou 'bon' (fiche atelier avec zones de contrôle)
 function buildRepairPdf(r, settings = {}, variant = 'recu') {
   const isReceipt = variant === 'recu';
+  const isDeposit = (r.source || 'site') !== 'site'; // téléphone déposé en boutique (client ou partenaire)
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: `Réparation ${r.ref}`, Author: clean(settings.store_name || "Frarence's All Biz") } });
     const chunks = [];
@@ -197,15 +198,15 @@ function buildRepairPdf(r, settings = {}, variant = 'recu') {
     doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(15).text("FRARENCE'S ALL BIZ", L + 84, 26);
     doc.fillColor(BOLT).font('Helvetica-Bold').fontSize(8).text('ATELIER RÉPARATION SMARTPHONES', L + 84, 45, { characterSpacing: 1 });
     doc.fillColor('#C4C4CC').font('Helvetica').fontSize(8).text(clean(settings.phone || ''), L + 84, 60, { width: 300 });
-    doc.fillColor('#FFFFFF').font('Helvetica').fontSize(9).text(isReceipt ? 'BON DE RÉSERVATION' : 'FICHE ATELIER', R - 200, 26, { width: 200, align: 'right' });
+    doc.fillColor('#FFFFFF').font('Helvetica').fontSize(9).text(isReceipt ? (isDeposit ? 'REÇU CLIENT' : 'BON DE RÉSERVATION') : 'FICHE ATELIER', R - 200, 26, { width: 200, align: 'right' });
     doc.fillColor(BOLT).font('Helvetica-Bold').fontSize(18).text(r.ref, R - 200, 40, { width: 200, align: 'right' });
     doc.fillColor('#C4C4CC').font('Helvetica').fontSize(8).text(clean(`Créé le ${date(r.created_at)}`), R - 200, 64, { width: 200, align: 'right' });
 
     // Rendez-vous (bloc mis en avant)
     let y = 116;
     doc.roundedRect(L, y, R - L, 74, 8).fill(BOLT);
-    doc.fillColor(INK).font('Helvetica-Bold').fontSize(9).text('VOTRE RENDEZ-VOUS', L + 16, y + 12, { characterSpacing: 1 });
-    doc.font('Helvetica-Bold').fontSize(17).text(clean(`${frDay(r.appointment_date)} à ${r.appointment_time.replace(':', 'h')}`), L + 16, y + 26, { width: R - L - 32 });
+    doc.fillColor(INK).font('Helvetica-Bold').fontSize(9).text(isDeposit ? 'TÉLÉPHONE DÉPOSÉ EN BOUTIQUE' : 'VOTRE RENDEZ-VOUS', L + 16, y + 12, { characterSpacing: 1 });
+    doc.font('Helvetica-Bold').fontSize(17).text(clean(isDeposit || !r.appointment_date ? `Déposé le ${date(r.created_at)}` : `${frDay(r.appointment_date)} à ${String(r.appointment_time || '').replace(':', 'h')}`), L + 16, y + 26, { width: R - L - 32 });
     doc.font('Helvetica').fontSize(10).text(clean(`${r.agency}${r.agency_address ? ' — ' + r.agency_address : ''}`), L + 16, y + 50, { width: R - L - 32 });
     y += 90;
 
@@ -247,9 +248,13 @@ function buildRepairPdf(r, settings = {}, variant = 'recu') {
 
     if (isReceipt) {
       doc.roundedRect(L, y, R - L, 96, 6).fill('#EFF4FF');
-      doc.fillColor(COBALT).font('Helvetica-Bold').fontSize(11).text('Le jour du rendez-vous', L + 14, y + 12);
-      doc.fillColor(INK).font('Helvetica').fontSize(9).text(clean(
-        `• Présentez ce bon (ou la référence ${r.ref}) à l'accueil de l'atelier.\n`
+      doc.fillColor(COBALT).font('Helvetica-Bold').fontSize(11).text(isDeposit ? 'À conserver' : 'Le jour du rendez-vous', L + 14, y + 12);
+      doc.fillColor(INK).font('Helvetica').fontSize(9).text(clean(isDeposit
+        ? `• Ce reçu (ou la référence ${r.ref}) vous sera demandé pour récupérer votre téléphone.\n`
+        + '• Diagnostic gratuit : le devis vous est communiqué avant toute réparation.\n'
+        + '• Nous vous prévenons par téléphone ou WhatsApp dès que votre téléphone est prêt.\n'
+        + `• Une question ? Appelez-nous au ${settings.phone || ''}.`
+        : `• Présentez ce bon (ou la référence ${r.ref}) à l'accueil de l'atelier.\n`
         + '• Apportez votre téléphone avec son chargeur si possible, et sauvegardez vos données.\n'
         + '• Pensez au code de déverrouillage : il peut être nécessaire pour tester l’appareil.\n'
         + '• Diagnostic gratuit : le devis vous est communiqué avant toute réparation.\n'

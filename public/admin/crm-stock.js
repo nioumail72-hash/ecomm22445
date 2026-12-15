@@ -267,7 +267,7 @@
               ${showProfit ? `<td class="px-4 py-3 text-right ${s.total - s.cost_total < 0 ? 'text-red-600' : 'text-emerald-700'} font-bold">${s.cost_total ? fmt(s.total - s.cost_total) : '<span class="text-ink-400 font-normal">prix d’achat ?</span>'}</td>` : ''}
               <td class="px-4 py-3">${pill(ST[s.status] || ST.paye)}${s.status !== 'paye' ? `<div class="text-[11px] text-ink-500 mt-1">reste ${fmt(s.total - s.paid_amount)} <button data-spay="${s.id}" class="font-bold text-cobalt">encaisser</button></div>` : ''}</td>
               <td class="px-4 py-3 text-xs">${esc(s.user_name || '')}</td>
-              <td class="px-4 py-3 text-right"><button data-sdel="${s.id}" class="material-symbols-outlined text-ink-300 hover:text-red-600" title="Supprimer">delete</button></td></tr>`).join('') || `<tr><td colspan="9" class="px-4 py-12 text-center text-ink-500">Aucune vente sur cette période.</td></tr>`}</tbody></table></div>`)}
+              <td class="px-4 py-3 text-right">${manager() ? `<button data-sdel="${s.id}" class="material-symbols-outlined text-ink-300 hover:text-red-600" title="Supprimer">delete</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="9" class="px-4 py-12 text-center text-ink-500">Aucune vente sur cette période.</td></tr>`}</tbody></table></div>`)}
         </div>
       </div>`;
     bar.bind(page);

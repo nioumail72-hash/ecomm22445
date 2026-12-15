@@ -239,8 +239,7 @@ function mount(admin, d) {
   admin.delete('/pos/sales/:id', (req, res) => {
     const s = db.prepare('SELECT * FROM sales WHERE id = ?').get(toInt(req.params.id));
     if (!s) return res.status(404).json({ error: 'Vente introuvable.' });
-    const mine = s.user_id && s.user_id === req.admin.id && s.day === todayAbj();
-    if (!isManager(req) && !mine) return res.status(403).json({ error: 'Seule l’administration peut supprimer une vente (ou vous-même, le jour même).' });
+    if (!isManager(req)) return res.status(403).json({ error: 'Seule la patronne peut supprimer une vente. Signalez-lui l’erreur.' });
     db.transaction(() => {
       if (s.stock_moved && s.product_id) db.prepare('UPDATE products SET stock = stock + ? WHERE id = ?').run(s.qty, s.product_id);
       db.prepare('DELETE FROM sales WHERE id = ?').run(s.id);
