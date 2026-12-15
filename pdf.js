@@ -463,7 +463,7 @@ function buildDepositPdf(g, settings = {}, type = 'depot') {
     // Tableau des téléphones
     const cols = receipt
       ? [['#', 18], ['APPAREIL / IMEI', 170], ['PANNE', 150], ['RÉSULTAT', 75], ['MONTANT', R - L - 413]]
-      : [['#', 18], ['APPAREIL / IMEI', 180], ['PANNE', 215], ['PRIX ANNONCÉ', R - L - 413]];
+      : [['#', 18], ['APPAREIL / IMEI', 180], ['PANNE', 215], ['PRIX', R - L - 413]];
     const head = () => {
       doc.rect(L, y, R - L, 20).fill(INK);
       let x = L;
