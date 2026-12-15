@@ -1063,7 +1063,7 @@
               ? `<div class="mt-5 rounded-xl bg-bolt p-4 flex items-center gap-3"><span class="material-symbols-outlined text-3xl">event</span><div><div class="text-[11px] font-extrabold tracking-wider">RENDEZ-VOUS PRIS SUR LE SITE</div><div class="text-lg font-extrabold">${rdv(r.appointment_date, r.appointment_time)}</div><div class="text-sm">${esc(r.agency)}${r.agency_address ? ' — ' + esc(r.agency_address) : ''}</div></div></div>`
               : `<div class="mt-5 rounded-xl ${src === 'partenaire' ? 'bg-violet-600 text-white' : 'bg-bolt'} p-4 flex items-center gap-3"><span class="material-symbols-outlined text-3xl">${src === 'partenaire' ? 'domain' : 'storefront'}</span><div><div class="text-[11px] font-extrabold tracking-wider">${src === 'partenaire' ? 'DÉPÔT PARTENAIRE' : 'CLIENT EN BOUTIQUE'}</div><div class="text-lg font-extrabold">Déposé le ${date(r.created_at)}</div><div class="text-sm">${src === 'partenaire' ? `${r.partner ? `<a href="#partenaire/${r.partner.id}" class="underline font-bold">${esc(r.partner.name)}</a>` : esc(r.customer_name)}${r.depositor ? ' · déposé par ' + esc(r.depositor) : ''}` : esc(r.agency)}${r.created_by_name ? ` · enregistré par ${esc(r.created_by_name)}` : ''}</div></div></div>`}
             ${r.motherboard ? '<div class="mt-4 inline-flex items-center gap-1 rounded-full bg-red-50 text-red-700 px-3 py-1 text-xs font-extrabold"><span class="material-symbols-outlined text-sm">memory</span>Panne carte mère</div>' : ''}
-            <h3 class="font-extrabold mt-6 mb-2">Problème(s) signalé(s)</h3>
+            <div class="mt-6 mb-2 flex items-center gap-3"><h3 class="font-extrabold flex-1">Problème(s) signalé(s)</h3>${ME.role === 'reparateur' || !window.FABCRM ? '' : '<button type="button" id="edit-issue" class="text-sm font-bold text-cobalt hover:underline flex items-center gap-1"><span class="material-symbols-outlined text-base">edit</span>Modifier la panne</button>'}</div>
             <div class="flex flex-wrap gap-2">${r.issue_labels.map((l) => `<span class="bg-ink-100 rounded-full px-3 py-1 text-sm font-semibold">${esc(l)}</span>`).join('') || '<span class="text-sm text-ink-500">—</span>'}</div>
             ${r.description ? `<div class="mt-4 bg-bolt-50 rounded-lg p-4 text-sm"><div class="text-xs font-bold text-ink-500 mb-1">${src === 'site' ? 'DESCRIPTION DU CLIENT' : 'PANNE DÉCRITE AU DÉPÔT'}</div>${esc(r.description)}</div>` : ''}
             ${(r.photos || []).length ? `<h3 class="font-extrabold mt-6 mb-2">Photos envoyées par le client</h3>
@@ -1141,6 +1141,20 @@
         refreshBadge(); viewRepair(r.ref);
       } catch (err) { toast(err.message, 'err'); }
     });
+    if ($('#edit-issue')) $('#edit-issue').onclick = async () => {
+      let cfgR; try { cfgR = await api('/api/repair/config'); } catch (e) { return toast(e.message, 'err'); }
+      const { box, close } = FABCRM.modal(`Modifier la panne · ${esc(r.ref)}`, 'edit', `<form id="ei-form" class="space-y-4">
+        <div class="rounded-lg bg-ink-50 px-3 py-2 text-sm"><b>${esc(r.brand)} ${esc(r.model)}</b> · ${esc(r.customer_name)}</div>
+        <div><div class="label">Panne(s)</div><div class="grid sm:grid-cols-2 gap-2">${Object.entries(cfgR.issues).map(([k, v]) => `<label class="flex items-center gap-2 rounded-lg border border-ink-200 px-3 py-2 text-sm cursor-pointer has-[:checked]:border-cobalt has-[:checked]:bg-cobalt-50"><input type="checkbox" name="issue" value="${esc(k)}" ${r.issues.includes(k) ? 'checked' : ''} class="w-4 h-4 accent-cobalt">${esc(v)}</label>`).join('')}</div></div>
+        <div><label class="label">Description de la panne</label><textarea name="description" rows="3" maxlength="1000" class="field" placeholder="Ex. écran cassé en haut à gauche, tactile ne répond plus">${esc(r.description || '')}</textarea></div>
+        <button class="w-full h-11 rounded-md bg-cobalt hover:opacity-90 text-white font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">save</span>Enregistrer la correction</button></form>`);
+      box.querySelector('#ei-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const f = e.target;
+        const issues = [...f.querySelectorAll('[name=issue]:checked')].map((c) => c.value);
+        try { await call(`/api/admin/repairs/${encodeURIComponent(r.ref)}`, { method: 'PUT', body: { issues, description: f.description.value } }); close(); toast('Panne corrigée ✓'); viewRepair(r.ref); } catch (ex) { toast(ex.message, 'err'); }
+      });
+    };
     const take = document.getElementById('take');
     if (take) take.addEventListener('click', async () => {
       try { await call(`/api/admin/repairs/${encodeURIComponent(r.ref)}`, { method: 'PUT', body: { assigned_to: ME.id } }); toast('Réparation attribuée ✓'); viewRepair(r.ref); }

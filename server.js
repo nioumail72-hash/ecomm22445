@@ -1568,9 +1568,20 @@ admin.put('/repairs/:ref', async (req, res) => {
   const outcome = ['repare', 'non_repare'].includes(b.outcome) ? b.outcome : b.outcome === '' ? null : r.outcome;
   const mb = b.motherboard === undefined ? r.motherboard : (b.motherboard && b.motherboard !== '0' ? 1 : 0);
   if (r.statement_id && total !== r.total_amount) return res.status(400).json({ error: 'Montant verrouillé : cette réparation est déjà dans un point partenaire.' });
+  // Correction de la panne (libellés cochés + description) : boutique et patronne, pas le réparateur
+  let issues = r.issues, desc = r.description;
+  if (b.issues !== undefined || b.description !== undefined) {
+    if (req.admin.role === 'reparateur') return res.status(403).json({ error: 'Seule la boutique peut corriger la panne enregistrée.' });
+    if (b.issues !== undefined) issues = (Array.isArray(b.issues) ? b.issues : []).filter((k) => REPAIR_ISSUES[k]).slice(0, 8);
+    if (b.description !== undefined) desc = str(b.description, 1000).trim() || null;
+    if (!issues.length && !desc) return res.status(400).json({ error: 'Indiquez au moins une panne ou une description.' });
+  }
   db.prepare(`UPDATE repairs SET status = ?, quote_amount = ?, admin_note = ?, appointment_date = ?, appointment_time = ?, assigned_to = ?,
-    part_amount = ?, labor_amount = ?, total_amount = ?, outcome = ?, motherboard = ?, updated_at = datetime('now') WHERE id = ?`)
-    .run(status, quote, note, date, time, assigned, part, labor, total, outcome, mb, r.id);
+    part_amount = ?, labor_amount = ?, total_amount = ?, outcome = ?, motherboard = ?, issues = ?, description = ?, updated_at = datetime('now') WHERE id = ?`)
+    .run(status, quote, note, date, time, assigned, part, labor, total, outcome, mb, JSON.stringify(issues), desc, r.id);
+  if ((JSON.stringify(issues) !== JSON.stringify(r.issues) || desc !== r.description) && crmApi.logActivity) {
+    crmApi.logActivity(req, 'repair_issue', r.ref, `Panne corrigée — ${r.brand} ${r.model} (${r.customer_name}) : ${[...issues.map((k) => REPAIR_ISSUES[k] || k), desc].filter(Boolean).join(', ')}`.slice(0, 300));
+  }
   if (status !== r.status && crmApi.logActivity) crmApi.logActivity(req, 'repair_status', r.ref, `${r.brand} ${r.model} — ${r.customer_name} : statut « ${status} »`);
   let alerted = null;
   if (assigned && assigned !== r.assigned_to && assigned !== req.admin.id && (r.source || 'site') === 'site') {
