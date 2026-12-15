@@ -104,8 +104,12 @@ function mount(admin, d) {
       expected_cash: methods.especes.in - methods.especes.out,
       mobile: list.filter((x) => x.method !== 'especes').reduce((a, x) => a + x.net, 0),
       methods: list, kinds,
-      payments: pay.map((p) => ({ at: p.at, kind: p.kind, ref: p.ref, label: p.label, amount: p.amount, method: p.method })),
-      expenses: exp.map((e) => ({ at: e.created_at, label: e.label, category: e.category, amount: e.amount, method: e.payment_method || 'especes' })),
+      payments: pay.map((p) => {
+        const o = { id: p.id, at: p.at, kind: p.kind, ref: p.ref, label: p.label, amount: p.amount, method: p.method };
+        if (p.kind === 'sav' && p.ref) { const r = db.prepare('SELECT part_amount, labor_amount FROM repairs WHERE ref = ?').get(p.ref); if (r) { o.part = r.part_amount || 0; o.labor = r.labor_amount || 0; } }
+        return o;
+      }),
+      expenses: exp.map((e) => ({ id: e.id, at: e.created_at, label: e.label, category: e.category, amount: e.amount, method: e.payment_method || 'especes' })),
       external: ext.map((x) => ({ at: x.at, label: `${x.qty} × ${x.label}`, supplier: x.supplier, amount: x.total_cost, ref: x.repair_ref })),
       sales_entered: sales,
       sales_list: salesList,
@@ -163,7 +167,7 @@ function mount(admin, d) {
       [T('TOTAL'), TN(data.total_in), TN(data.total_out), TN(data.total_in - data.total_out)], [],
       [{ v: 'Espèces à remettre', s: 'bold' }, N(data.expected_cash)],
       ...(gap === null ? [] : [[C('Espèces comptées'), N(meta.declared_cash)], [C(gap ? (gap < 0 ? 'Il manque' : 'En trop') : 'Caisse juste'), N(Math.abs(gap))]]),
-      ...(meta.note ? [[C('Note'), W(meta.note)]] : []), [],
+      ...(meta.note ? [[C('Note'), W(meta.note)]] : []), ...(data.corrections || []).map((c) => [C('Correction'), W(`${c.text} (${c.by}, ${dfr(c.at.slice(0, 10))} ${hm(c.at)})`)]), [],
       [H('ENCAISSEMENTS'), H('NOMBRE'), H('MONTANT')], ...data.kinds.map((k) => [C(k.label), N(k.n), N(k.amount)]), [],
       [H('DÉPENSES / SORTIES'), H('DATE'), H('MONTANT'), H('RÈGLEMENT')],
       ...data.expenses.map((e) => [W(e.label), C(`${dfr(e.at.slice(0, 10))} ${hm(e.at)}`), N(e.amount), C(PAYMENTS[e.method] || e.method)]),
@@ -215,6 +219,102 @@ function mount(admin, d) {
     if (n && (n.length < 8 || n.length > 15)) return res.status(400).json({ error: 'Numéro WhatsApp invalide.' });
     db.prepare("INSERT INTO settings (key, value) VALUES ('cash_point_whatsapp', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(n);
     res.json({ ok: true, number: ownerWa() });
+  });
+
+  // ---------- Correction d'une opération erronée depuis le point de caisse ----------
+  // La vendeuse corrige ses propres opérations (7 derniers jours) tant que le point qui les contient n'est pas validé ;
+  // l'opération est corrigée à la source (vente, SAV, dépense) et les points encore en attente sont recalculés.
+  const FIX_DAYS = 7;
+  const fixCheck = (req, ownerId, at) => {
+    if (req.admin.role === 'reparateur') return 'Réservé à la boutique.';
+    if (!isManager(req)) {
+      if (ownerId !== uid(req)) return 'Vous ne pouvez corriger que vos propres opérations.';
+      const min = new Date(Date.now() - FIX_DAYS * 86400000).toISOString().replace('T', ' ').slice(0, 19);
+      if (at < min) return `Opération de plus de ${FIX_DAYS} jours : demandez à la patronne de la corriger.`;
+    }
+    const done = db.prepare("SELECT ref FROM cash_points WHERE user_id IS ? AND status = 'recu' AND since <= ? AND until > ?").get(ownerId, at, at);
+    if (done) return `Cette opération est dans le point ${done.ref}, déjà validé par la patronne : demandez-lui de corriger.`;
+    return null;
+  };
+  const refreshPoints = (ownerId, at, text, req) => {
+    const pts = db.prepare("SELECT * FROM cash_points WHERE user_id IS ? AND status = 'envoye' AND since <= ? AND until > ?").all(ownerId, at, at);
+    for (const p of pts) {
+      const old = JSON.parse(p.data);
+      const data = compute(p.user_id, p.since, p.until);
+      data.corrections = [...(old.corrections || []), { at: now(), by: req.admin.name || 'Super admin', text }];
+      db.prepare('UPDATE cash_points SET data = ?, total_in = ?, total_out = ?, expected_cash = ? WHERE id = ?').run(JSON.stringify(data), data.total_in, data.total_out, data.expected_cash, p.id);
+    }
+    return pts.map((p) => p.ref);
+  };
+  const F = (n) => `${Number(n || 0).toLocaleString('fr-FR')} F`;
+  admin.post('/cash/fix', (req, res) => {
+    const b = req.body || {};
+    const reason = str(b.reason, 200).trim();
+    if (reason.length < 3) return res.status(400).json({ error: 'Indiquez le motif de la correction.' });
+    const method = PAYMENTS[b.method] ? b.method : null;
+    const money = (v) => (v === '' || v === undefined || v === null ? null : Math.max(0, Math.round(Number(v) || 0)));
+    let owner, at, text;
+    try {
+      if (b.type === 'expense') {
+        const e = db.prepare('SELECT * FROM expenses WHERE id = ?').get(toInt(b.id));
+        if (!e) return res.status(404).json({ error: 'Dépense introuvable.' });
+        owner = e.user_id; at = e.created_at;
+        const err = fixCheck(req, owner, at); if (err) return res.status(403).json({ error: err });
+        if (b.remove) {
+          db.prepare('DELETE FROM expenses WHERE id = ?').run(e.id);
+          text = `Dépense annulée : ${e.label} (${F(e.amount)}) — ${reason}`;
+        } else {
+          const amount = money(b.amount), label = str(b.label, 160).trim() || e.label, pm = method || e.payment_method || 'especes';
+          if (!amount) return res.status(400).json({ error: 'Montant invalide.' });
+          db.prepare('UPDATE expenses SET amount = ?, label = ?, payment_method = ? WHERE id = ?').run(amount, label, pm, e.id);
+          text = `Dépense corrigée : ${e.label} ${F(e.amount)} (${PAYMENTS[e.payment_method] || e.payment_method}) → ${label} ${F(amount)} (${PAYMENTS[pm]}) — ${reason}`;
+        }
+      } else {
+        const p = db.prepare('SELECT * FROM payments WHERE id = ?').get(toInt(b.id));
+        if (!p) return res.status(404).json({ error: 'Encaissement introuvable.' });
+        if (!['sale', 'sale_pay', 'sav'].includes(p.kind)) return res.status(400).json({ error: 'Cet encaissement se corrige depuis sa fiche (partenaire ou commande).' });
+        owner = p.user_id; at = p.at;
+        const err = fixCheck(req, owner, at); if (err) return res.status(403).json({ error: err });
+        const pm = method || p.method;
+        if (p.kind === 'sav') {
+          const r = db.prepare('SELECT * FROM repairs WHERE ref = ?').get(p.ref);
+          if (!r) return res.status(404).json({ error: 'Réparation introuvable.' });
+          if (r.statement_id) return res.status(400).json({ error: 'Montant verrouillé : réparation déjà dans un point partenaire.' });
+          const part = money(b.part_amount), labor = money(b.labor_amount);
+          const total = part !== null || labor !== null ? (part || 0) + (labor || 0) : money(b.amount);
+          if (total === null) return res.status(400).json({ error: 'Montant invalide.' });
+          db.transaction(() => {
+            db.prepare("UPDATE repairs SET part_amount = ?, labor_amount = ?, total_amount = ?, payment_method = ?, updated_at = datetime('now') WHERE id = ?")
+              .run(part !== null || labor !== null ? part || null : r.part_amount, part !== null || labor !== null ? labor || null : r.labor_amount, total, pm, r.id);
+            if (total > 0) db.prepare('UPDATE payments SET amount = ?, method = ? WHERE id = ?').run(total, pm, p.id);
+            else db.prepare('DELETE FROM payments WHERE id = ?').run(p.id);
+          })();
+          text = `SAV ${r.brand} ${r.model} (${r.customer_name}) : ${F(p.amount)} ${PAYMENTS[p.method] || p.method} → ${F(total)} ${PAYMENTS[pm]}${part !== null || labor !== null ? ` (pièce ${F(part)} + M.O. ${F(labor)})` : ''} — ${reason}`;
+        } else {
+          const sale = db.prepare('SELECT * FROM sales WHERE ref = ?').get(p.ref);
+          if (!sale) return res.status(404).json({ error: 'Vente introuvable.' });
+          const amount = money(b.amount);
+          if (!amount) return res.status(400).json({ error: 'Montant invalide (pour annuler une vente, voyez la patronne).' });
+          const others = db.prepare("SELECT COUNT(*) AS n FROM payments WHERE ref = ? AND kind IN ('sale','sale_pay') AND id != ?").get(p.ref, p.id).n;
+          db.transaction(() => {
+            if (p.kind === 'sale' && sale.status === 'paye' && !others) {
+              // vente payée en une fois : le prix de vente est corrigé (le bénéfice suit)
+              db.prepare('UPDATE sales SET total = ?, unit_price = ?, paid_amount = ?, payment_method = ? WHERE id = ?').run(amount, Math.round(amount / sale.qty), amount, pm, sale.id);
+            } else {
+              const paid = sale.paid_amount - p.amount + amount;
+              if (paid > sale.total) throw Object.assign(new Error(`Le total encaissé (${F(paid)}) dépasserait le prix de la vente (${F(sale.total)}).`), { status: 400 });
+              db.prepare('UPDATE sales SET paid_amount = ?, status = ?, payment_method = CASE WHEN ? THEN ? ELSE payment_method END WHERE id = ?')
+                .run(paid, paid >= sale.total ? 'paye' : sale.status === 'paye' ? 'acompte' : sale.status, p.kind === 'sale' ? 1 : 0, pm, sale.id);
+            }
+            db.prepare('UPDATE payments SET amount = ?, method = ? WHERE id = ?').run(amount, pm, p.id);
+          })();
+          text = `${p.label} : ${F(p.amount)} ${PAYMENTS[p.method] || p.method} → ${F(amount)} ${PAYMENTS[pm]} — ${reason}`;
+        }
+      }
+    } catch (e) { return res.status(e.status || 500).json({ error: e.message }); }
+    const points = refreshPoints(owner, at, text, req);
+    log(req, 'cash_fix', points[0] || null, `Correction de caisse : ${text}${points.length ? ` (point ${points.join(', ')} mis à jour)` : ''}`.slice(0, 300));
+    res.json({ ok: true, points, text });
   });
 
   admin.get('/cash/points', (req, res) => {

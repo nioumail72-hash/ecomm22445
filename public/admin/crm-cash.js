@@ -144,6 +144,7 @@
       L.push(...cap(s.expenses, 15, (e) => `• ${e.label} – ${F(e.amount)}`));
       L.push(...s.external.map((x) => `• Pièce achetée : ${x.label} – ${F(x.amount)}`));
     }
+    if ((s.corrections || []).length) { L.push('', '✏️ *Corrections apportées*'); s.corrections.forEach((c) => L.push(`• ${c.text}`)); }
     if (p.note) L.push('', `📝 ${p.note}`);
     return L.join('\n');
   }
@@ -159,7 +160,12 @@
   let JUST_SENT = null; // dernier point envoyé : bouton WhatsApp proposé
 
   // Détail d'un point (aperçu en direct ou point enregistré)
-  function summaryHtml(s) {
+  // Opérations corrigeables affichées (id → ligne) ; fix = boutons « Corriger » visibles
+  const FIX = { pay: {}, exp: {} };
+  const fixBtn = (k, id) => `<button type="button" data-fix-${k}="${id}" class="shrink-0 h-8 px-2 rounded-md border border-ink-200 hover:border-cobalt hover:text-cobalt text-xs font-bold flex items-center gap-1" title="Corriger cette opération"><span class="material-symbols-outlined text-base">edit</span>Corriger</button>`;
+  function summaryHtml(s, fix = false) {
+    if (fix) { (s.payments || []).forEach((p) => { if (p.id) FIX.pay[p.id] = p; }); (s.expenses || []).forEach((e) => { if (e.id) FIX.exp[e.id] = e; }); }
+    const canPay = (p) => fix && p.id && ['sale', 'sale_pay', 'sav'].includes(p.kind);
     const tile = (lbl, v, sub, cls = 'bg-white border border-ink-200') => `<div class="rounded-xl p-4 ${cls}"><div class="text-[11px] font-extrabold tracking-wider opacity-70">${lbl}</div><div class="text-2xl font-extrabold mt-1">${v}</div>${sub ? `<div class="text-xs mt-0.5 opacity-70">${sub}</div>` : ''}</div>`;
     const se = s.sales_entered || { n: 0, total: 0, due: 0 };
     return `
@@ -180,14 +186,57 @@
         </div>
       </div>
       ${s.expenses.length || s.external.length ? `<div class="mt-4 rounded-xl border border-red-100 bg-red-50/40 p-3"><div class="text-xs font-extrabold text-red-700 tracking-wider mb-2">SORTIES D'ARGENT</div>
-        <div class="divide-y divide-red-100 text-sm">${s.expenses.map((e) => `<div class="py-1.5 flex gap-3"><span class="flex-1">${esc(e.label)} <span class="text-[11px] text-ink-500">· ${esc(PAY[e.method] || e.method)} · ${ts(e.at)}</span></span><b class="text-red-600">− ${fmt(e.amount)}</b></div>`).join('')}
+        <div class="divide-y divide-red-100 text-sm">${s.expenses.map((e) => `<div class="py-1.5 flex items-center gap-3"><span class="flex-1">${esc(e.label)} <span class="text-[11px] text-ink-500">· ${esc(PAY[e.method] || e.method)} · ${ts(e.at)}</span></span><b class="text-red-600">− ${fmt(e.amount)}</b>${fix && e.id ? fixBtn('exp', e.id) : ''}</div>`).join('')}
         ${s.external.map((x) => `<div class="py-1.5 flex gap-3"><span class="flex-1">Pièce achetée ailleurs : ${esc(x.label)} <span class="text-[11px] text-ink-500">· ${esc(x.supplier || '')}${x.ref ? ' · ' + esc(x.ref) : ''} · espèces</span></span><b class="text-red-600">− ${fmt(x.amount)}</b></div>`).join('')}</div></div>` : ''}
       ${savHtml(s)}
       ${perDayHtml(s)}
       ${detailLists(s)}
-      <details class="mt-3"><summary class="cursor-pointer text-sm font-bold text-cobalt">Voir chaque encaissement (${s.payments.length})</summary>
-        <div class="mt-2 rounded-xl border border-ink-200 divide-y divide-ink-100 text-sm max-h-80 overflow-y-auto">${s.payments.map((p) => `<div class="px-3 py-2 flex items-center gap-3"><span class="material-symbols-outlined text-lg text-ink-400">${KIND_ICON[p.kind] || 'paid'}</span><span class="flex-1 min-w-0"><span class="block truncate">${esc(p.label)}</span><span class="text-[11px] text-ink-500">${ts(p.at)} · ${esc(PAY[p.method] || p.method)}${p.ref ? ' · ' + esc(p.ref) : ''}</span></span><b>${fmt(p.amount)}</b></div>`).join('') || '<div class="px-3 py-6 text-center text-ink-400">Aucun encaissement sur cette période.</div>'}</div></details>`;
+      ${(s.corrections || []).length ? `<div class="mt-4 rounded-xl border border-cobalt-100 bg-cobalt-50 p-3 text-sm"><div class="text-xs font-extrabold text-cobalt tracking-wider mb-1 flex items-center gap-1"><span class="material-symbols-outlined text-base">edit_note</span>CORRECTIONS APPORTÉES APRÈS L'ENVOI</div>${s.corrections.map((c) => `<div class="py-1">• ${esc(c.text)} <span class="text-[11px] text-ink-500">(${esc(c.by)}, ${ts(c.at)})</span></div>`).join('')}</div>` : ''}
+      <details class="mt-3" ${fix ? 'data-fix-list' : ''}><summary class="cursor-pointer text-sm font-bold text-cobalt">${fix ? 'Voir et corriger' : 'Voir'} chaque encaissement (${s.payments.length})</summary>
+        ${fix ? '<p class="mt-1 text-xs text-ink-500">Une erreur de montant ou de mode de paiement ? Cliquez sur « Corriger » à côté de l’opération : le point est recalculé.</p>' : ''}
+        <div class="mt-2 rounded-xl border border-ink-200 divide-y divide-ink-100 text-sm max-h-80 overflow-y-auto">${s.payments.map((p) => `<div class="px-3 py-2 flex items-center gap-3"><span class="material-symbols-outlined text-lg text-ink-400">${KIND_ICON[p.kind] || 'paid'}</span><span class="flex-1 min-w-0"><span class="block truncate">${esc(p.label)}</span><span class="text-[11px] text-ink-500">${ts(p.at)} · ${esc(PAY[p.method] || p.method)}${p.ref ? ' · ' + esc(p.ref) : ''}</span></span><b>${fmt(p.amount)}</b>${canPay(p) ? fixBtn('pay', p.id) : ''}</div>`).join('') || '<div class="px-3 py-6 text-center text-ink-400">Aucun encaissement sur cette période.</div>'}</div></details>`;
   }
+
+  // Fenêtre de correction d'une opération
+  let AFTER_FIX = null; // rappel après correction (rafraîchir la page ou la fenêtre ouverte)
+  function fixModal(type, item) {
+    const isSav = type === 'pay' && item.kind === 'sav';
+    const payOpts = (cur) => Object.entries(PAY).map(([k, v]) => `<label class="cursor-pointer"><input type="radio" name="method" value="${k}" class="peer sr-only" ${k === cur ? 'checked' : ''}><span class="inline-block rounded-full border border-ink-200 px-3 h-9 leading-9 text-sm font-bold peer-checked:bg-ink peer-checked:text-white">${v}</span></label>`).join('');
+    const { box, close } = modal('Corriger une opération', 'edit', `<form id="fx-form" class="space-y-4">
+      <div class="rounded-lg bg-ink-50 px-3 py-2 text-sm"><b>${esc(item.label)}</b><div class="text-xs text-ink-500">${ts(item.at)} · enregistré : ${fmt(item.amount)} · ${esc(PAY[item.method] || item.method)}</div></div>
+      ${type === 'exp' ? `<div><label class="label">Objet</label><input name="label" class="field" value="${esc(item.label)}" maxlength="160"></div>` : ''}
+      ${isSav ? `<div class="grid grid-cols-2 gap-3"><div><label class="label">Pièce</label><input name="part_amount" type="number" min="0" step="any" class="field" value="${item.part ?? ''}"></div><div><label class="label">Main d'œuvre</label><input name="labor_amount" type="number" min="0" step="any" class="field" value="${item.labor ?? ''}"></div></div>`
+        : `<div><label class="label">Bon montant</label><input name="amount" type="number" min="1" step="any" required class="field text-lg font-extrabold" value="${item.amount}"></div>`}
+      <div><div class="label">Bon mode de paiement</div><div class="flex flex-wrap gap-2">${payOpts(item.method)}</div></div>
+      <div><label class="label">Motif de la correction *</label><input name="reason" required minlength="3" maxlength="200" class="field" placeholder="Ex. j'ai tapé 50 000 au lieu de 5 000"></div>
+      <p class="text-xs text-ink-500">La correction est visible par la patronne (motif inclus) et le point en attente est recalculé.</p>
+      <div class="flex gap-2"><button class="flex-1 h-11 rounded-md bg-cobalt hover:opacity-90 text-white font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">save</span>Enregistrer la correction</button>
+        ${type === 'exp' ? '<button type="button" data-rm class="h-11 px-4 rounded-md border border-red-200 text-red-600 hover:bg-red-50 font-bold">Annuler la dépense</button>' : ''}</div>
+    </form>`);
+    const f = box.querySelector('#fx-form');
+    const send = async (extra) => {
+      if (f.reason.value.trim().length < 3) { f.reason.focus(); return toast('Indiquez le motif de la correction.', 'err'); }
+      const body = { type: type === 'exp' ? 'expense' : 'payment', id: item.id, reason: f.reason.value, method: (f.querySelector('[name=method]:checked') || {}).value, ...extra };
+      if (f.amount) body.amount = f.amount.value;
+      if (f.label) body.label = f.label.value;
+      if (f.part_amount) { body.part_amount = f.part_amount.value; body.labor_amount = f.labor_amount.value; }
+      try {
+        const r = await call('/api/admin/cash/fix', { method: 'POST', body });
+        close(); toast(r.points.length ? `Corrigé ✓ — point ${r.points.join(', ')} mis à jour` : 'Corrigé ✓');
+        if (AFTER_FIX) AFTER_FIX();
+      } catch (e) { toast(e.message, 'err'); }
+    };
+    f.addEventListener('submit', (e) => { e.preventDefault(); send({}); });
+    const rm = box.querySelector('[data-rm]');
+    if (rm) rm.onclick = () => confirm('Annuler cette dépense ?') && send({ remove: true });
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-fix-pay],[data-fix-exp]');
+    if (!b) return;
+    const type = b.dataset.fixPay ? 'pay' : 'exp';
+    const item = FIX[type][b.dataset.fixPay || b.dataset.fixExp];
+    if (item) fixModal(type, item);
+  });
 
   function printPoint(p, s) {
     const w = window.open('', '_blank');
@@ -224,7 +273,7 @@
     const gap = p.status === 'recu' ? p.received_amount - p.expected_cash : p.declared_cash !== null ? p.declared_cash - p.expected_cash : null;
     const m = modal(`Point de caisse ${esc(p.ref)}`, 'point_of_sale', `
       <div class="flex flex-wrap items-center gap-3 mb-4"><div class="flex-1 min-w-[200px]"><b>${esc(p.user_name)}</b><div class="text-xs text-ink-500">Du ${ts(s.since)} au ${ts(s.until)} · envoyé ${ts(p.created_at)}</div></div>${statusPill(p)}</div>
-      ${summaryHtml(s)}
+      ${summaryHtml(s, p.status !== 'recu')}
       <div class="mt-4 rounded-xl bg-ink-50 p-3 text-sm space-y-1">
         ${p.declared_cash !== null ? `<div class="flex justify-between"><span>Espèces comptées par ${esc(p.user_name)}</span><b>${fmt(p.declared_cash)}</b></div>` : ''}
         ${p.status === 'recu' ? `<div class="flex justify-between"><span>Reçu par ${esc(p.received_by)} · ${ts(p.received_at)}</span><b>${fmt(p.received_amount)}</b></div>` : ''}
@@ -240,6 +289,7 @@
         ${manager() || p.status !== 'recu' ? '<button data-del class="h-10 px-4 rounded-md text-red-600 hover:bg-red-50 font-bold text-sm ml-auto">Supprimer</button>' : ''}
       </div>`, true);
     const q = (s2) => m.box.querySelector(s2);
+    AFTER_FIX = () => { done(); if (document.body.contains(m.box)) { m.close(); detailModal(id, done).catch(() => {}); } };
     q('[data-print]').onclick = () => printPoint(p, s);
     if (q('[data-ok]')) q('[data-ok]').onclick = () => { m.close(); receiveModal(p, done); };
     if (q('[data-undo]')) q('[data-undo]').onclick = async () => { try { await call(`/api/admin/cash/points/${p.id}/receive`, { method: 'POST', body: { undo: true } }); m.close(); done(); } catch (e) { toast(e.message, 'err'); } };
@@ -298,7 +348,7 @@
         <p class="mt-2 text-sm text-ink-500">Du <b class="text-ink">${ts(sum.since)}</b> au <b class="text-ink">${ts(sum.until)}</b>${sum.last ? ` · dernier point ${esc(sum.last.ref)} ${sum.last.status === 'recu' ? '(reçu)' : '(à valider)'}` : ''}</p>
         ${sum.overlap.length ? `<p class="mt-2 text-xs font-bold text-bolt-700 flex items-center gap-1"><span class="material-symbols-outlined text-base">warning</span>Cette période recoupe un point déjà fait (${sum.overlap.map((o) => esc(o.ref)).join(', ')}).</p>` : ''}
         <div class="mt-3 flex flex-wrap gap-2">${xlsBtn(`/api/admin/cash/report.xlsx?${qs}`)}</div>
-        <div class="mt-4">${summaryHtml(sum)}</div>
+        <div class="mt-4">${summaryHtml(sum, true)}</div>
         ${self ? `<form id="cp-form" class="mt-5 rounded-2xl border-2 border-ink p-4 grid md:grid-cols-[1fr_1.4fr_auto] gap-3 items-end">
           <label class="block"><span class="text-sm font-bold">Espèces comptées dans la caisse</span><input name="declared" type="number" min="0" class="field mt-1 text-lg font-bold" placeholder="${sum.expected_cash}"><span id="cp-gap" class="block mt-1 text-sm min-h-[20px]"></span></label>
           <label class="block"><span class="text-sm font-bold">Note pour la patronne (facultatif)</span><input name="note" class="field mt-1" maxlength="500" placeholder="Ex. : un client paiera le reste samedi"><span class="block mt-1 text-sm min-h-[20px]"></span></label>
@@ -315,6 +365,7 @@
           : '<p class="text-sm text-ink-400 py-6 text-center">Aucun point pour l’instant.</p>'}</div>`, 'mt-4')}`;
 
     const reload = () => { viewCash(); A.refreshBadge(); };
+    AFTER_FIX = () => viewCash();
     page.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { state.mode = b.dataset.mode; viewCash(); }));
     ['#cp-from', '#cp-to'].forEach((s) => { const el = $(s); if (el) el.addEventListener('change', () => { const f = $('#cp-from').value, t = $('#cp-to').value; if (f && t && t >= f) { state.from = f; state.to = t; viewCash(); } }); });
     if ($('#cp-user')) $('#cp-user').addEventListener('change', (e) => { state.user = e.target.value; viewCash(); });
