@@ -17,7 +17,7 @@
     ['site', 'Ventes site', '#f2a600', 'language'],
   ];
   const EXP = { pieces: 'Achat de pièces', transport: 'Transport / livraison', loyer: 'Loyer', electricite: 'Électricité / internet', salaires: 'Salaires / primes', fournitures: 'Fournitures', marketing: 'Publicité', divers: 'Divers' };
-  const ACT_ICON = { sav_in: 'person_add', sav_out: 'assignment_turned_in', partner_in: 'domain_add', partner_out: 'assignment_turned_in', partner_new: 'handshake', statement: 'receipt_long', statement_paid: 'paid', sale: 'point_of_sale', sale_pay: 'paid', sale_del: 'delete', expense: 'payments', expense_del: 'delete', part_in: 'login', part_out: 'output', part_external: 'storefront', part_adjust: 'rule', part_return: 'undo', part_new: 'memory', login: 'login', repair_status: 'sync', cash_point: 'point_of_sale', cash_point_ok: 'verified', cash_point_undo: 'undo', cash_point_del: 'delete', order_handover: 'shopping_bag', hors_zone: 'wrong_location', zone: 'share_location' };
+  const ACT_ICON = { sav_in: 'person_add', sav_out: 'assignment_turned_in', partner_in: 'domain_add', partner_out: 'assignment_turned_in', partner_new: 'handshake', statement: 'receipt_long', statement_paid: 'paid', sale: 'point_of_sale', sale_pay: 'paid', sale_del: 'delete', expense: 'payments', expense_del: 'delete', part_in: 'login', part_out: 'output', part_external: 'storefront', part_adjust: 'rule', part_return: 'undo', part_new: 'memory', login: 'login', repair_status: 'sync', cash_point: 'point_of_sale', cash_point_ok: 'verified', cash_point_undo: 'undo', cash_point_del: 'delete', order_handover: 'shopping_bag', hors_zone: 'wrong_location', zone: 'share_location', supplier_read: 'document_scanner', supplier_apply: 'price_change' };
   let range = null;
 
   const delta = (cur, prev) => {
@@ -25,7 +25,7 @@
     if (!prev) return '<span class="text-xs font-bold text-ink-500">nouveau</span>';
     const p = Math.round(((cur - prev) / Math.abs(prev)) * 100);
     const up = p >= 0;
-    return `<span class="inline-flex items-center gap-0.5 text-xs font-extrabold ${up ? 'text-emerald-600' : 'text-red-600'}"><span class="material-symbols-outlined text-base">${up ? 'trending_up' : 'trending_down'}</span>${up ? '+' : ''}${p} %</span>`;
+    return `<span class="inline-flex items-center gap-0.5 whitespace-nowrap shrink-0 text-xs font-extrabold ${up ? 'text-emerald-600' : 'text-red-600'}"><span class="material-symbols-outlined text-base">${up ? 'trending_up' : 'trending_down'}</span>${up ? '+' : ''}${p} %</span>`;
   };
 
   // Barres empilées par semaine (SVG) + infobulle au survol
@@ -142,11 +142,20 @@
           <div class="mt-5 flex h-3 rounded-full overflow-hidden gap-[2px] bg-ink-700">${share.map((s) => `<div style="width:${(s.v / c.ca) * 100}%;background:${s.col}" title="${esc(s.l)} : ${fmt(s.v)}"></div>`).join('')}</div>
           <div class="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-2">${STREAMS.map(([k, l, col]) => `<div class="flex items-center gap-2 text-sm"><span class="w-2.5 h-2.5 rounded-sm shrink-0" style="background:${col}"></span><span class="text-ink-300 flex-1 truncate">${l}</span><b>${fmt(c.streams[k])}</b><span class="text-[11px] text-ink-400 w-9 text-right">${c.ca ? Math.round((c.streams[k] / c.ca) * 100) : 0}%</span></div>`).join('')}</div>
         </div>
-        <div class="grid grid-cols-2 gap-4">
-          ${tile('savings', 'BÉNÉFICE NET', fmt(c.net), c.net, p.net, c.net >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600', 'après pièces et dépenses')}
-          ${tile('account_balance_wallet', 'RESTE (CA − DÉPENSES)', fmt(c.rest), c.rest, p.rest, 'bg-cobalt-50 text-cobalt')}
-          ${tile('payments', 'DÉPENSES', fmt(c.expenses), c.expenses, p.expenses, 'bg-red-50 text-red-600', `${c.expenses_count} dépense(s)`)}
-          ${tile('memory', 'COÛT DES PIÈCES (SAV)', fmt(c.parts.sav_cost), c.parts.sav_cost, p.parts.sav_cost, 'bg-bolt-100 text-bolt-700', c.parts.external ? `dont ${fmt(c.parts.external)} achetées ailleurs` : 'pièces utilisées')}
+        <div class="grid grid-cols-2 gap-4 content-start">
+          <div class="col-span-2 rounded-2xl bg-emerald-600 text-white p-6 relative overflow-hidden">
+            <div class="absolute -right-8 -bottom-10 w-40 h-40 rounded-full bg-white/10"></div>
+            <div class="flex items-center justify-between"><div class="text-xs font-extrabold tracking-widest text-emerald-100">BÉNÉFICE · CE QUE VOUS GAGNEZ</div><span class="material-symbols-outlined text-3xl text-emerald-100">savings</span></div>
+            <div class="mt-2 flex flex-wrap items-end gap-3"><div class="text-4xl md:text-5xl font-extrabold tracking-tight">${fmt(c.gross)}</div><div class="pb-1.5">${delta(c.gross, p.gross).replace('text-emerald-600', 'text-white').replace('text-red-600', 'text-red-100')} <span class="text-xs text-emerald-100">vs ${fmt(p.gross)}</span></div></div>
+            <p class="mt-2 text-sm text-emerald-50">Ventes ${fmt(c.ca)} − prix d’achat des articles et des pièces ${fmt(c.ca - c.gross)}${c.ca ? ` · marge ${Math.round((c.gross / c.ca) * 100)} %` : ''}</p>
+            ${(c.shop.no_cost || 0) + (c.site.missing_cost || 0) ? `<p class="relative mt-3 text-xs font-bold bg-white/15 rounded-lg px-3 py-2">⚠ ${(c.shop.no_cost || 0) + (c.site.missing_cost || 0)} article(s) vendu(s) sans prix d’achat : le bénéfice réel est plus bas. <a href="#fournisseurs" class="underline">Renseigner les prix d’achat</a></p>` : ''}
+          </div>
+          ${tile('payments', 'DÉPENSES', fmt(c.expenses), c.expenses, p.expenses, 'bg-red-50 text-red-600', c.expenses_count ? `${c.expenses_count} dépense(s) : loyer, transport, salaires…` : 'aucune dépense saisie')}
+          <div class="bg-white border border-ink-200 rounded-2xl p-5">
+            <div class="flex items-center justify-between"><span class="text-xs font-bold text-ink-500">BÉNÉFICE NET</span><span class="w-9 h-9 rounded-lg ${c.net >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'} grid place-items-center"><span class="material-symbols-outlined text-xl">account_balance_wallet</span></span></div>
+            <div class="text-2xl font-extrabold mt-2 tracking-tight">${fmt(c.net)}</div>
+            <div class="mt-1 text-[11px] text-ink-500">${c.expenses_count ? `Bénéfice − dépenses : ce qui vous reste vraiment. ${delta(c.net, p.net)}` : '<a href="#depenses" class="font-bold text-cobalt">Saisissez vos dépenses</a> pour connaître ce qui vous reste vraiment.'}</div>
+          </div>
         </div>
       </div>
 
@@ -164,8 +173,8 @@
           <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs">${STREAMS.map(([, l, col]) => `<span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm" style="background:${col}"></span>${l}</span>`).join('')}</div></div>
         <div class="relative mt-3" id="wk-wrap">${weeklyChart(d.weeks)}<div id="wk-tip" class="hidden absolute z-10 pointer-events-none bg-ink text-white text-xs rounded-lg px-3 py-2 shadow-pop min-w-[190px]"></div></div>
         <details class="mt-2 text-sm"><summary class="cursor-pointer text-xs font-bold text-ink-500">Voir en tableau</summary>
-          <div class="overflow-x-auto mt-2"><table class="w-full text-xs min-w-[640px]"><thead class="text-ink-500 text-left"><tr><th class="py-1.5 pr-2">Semaine</th>${STREAMS.map(([, l]) => `<th class="py-1.5 px-2 text-right">${l}</th>`).join('')}<th class="py-1.5 px-2 text-right">Total</th><th class="py-1.5 px-2 text-right">Dépenses</th><th class="py-1.5 pl-2 text-right">Bénéfice net</th></tr></thead>
-          <tbody class="divide-y divide-ink-100">${d.weeks.slice().reverse().map((x) => `<tr><td class="py-1.5 pr-2 whitespace-nowrap">${dfr(x.start)} → ${dfr(x.end)}</td>${STREAMS.map(([k]) => `<td class="py-1.5 px-2 text-right">${fmt(x.streams[k])}</td>`).join('')}<td class="py-1.5 px-2 text-right font-bold">${fmt(x.ca)}</td><td class="py-1.5 px-2 text-right">${fmt(x.expenses)}</td><td class="py-1.5 pl-2 text-right font-bold">${fmt(x.net)}</td></tr>`).join('')}</tbody></table></div></details>
+          <div class="overflow-x-auto mt-2"><table class="w-full text-xs min-w-[640px]"><thead class="text-ink-500 text-left"><tr><th class="py-1.5 pr-2">Semaine</th>${STREAMS.map(([, l]) => `<th class="py-1.5 px-2 text-right">${l}</th>`).join('')}<th class="py-1.5 px-2 text-right">Total</th><th class="py-1.5 px-2 text-right">Bénéfice</th><th class="py-1.5 px-2 text-right">Dépenses</th><th class="py-1.5 pl-2 text-right">Bénéfice net</th></tr></thead>
+          <tbody class="divide-y divide-ink-100">${d.weeks.slice().reverse().map((x) => `<tr><td class="py-1.5 pr-2 whitespace-nowrap">${dfr(x.start)} → ${dfr(x.end)}</td>${STREAMS.map(([k]) => `<td class="py-1.5 px-2 text-right">${fmt(x.streams[k])}</td>`).join('')}<td class="py-1.5 px-2 text-right font-bold">${fmt(x.ca)}</td><td class="py-1.5 px-2 text-right font-bold text-emerald-700">${fmt(x.gross)}</td><td class="py-1.5 px-2 text-right">${fmt(x.expenses)}</td><td class="py-1.5 pl-2 text-right font-bold">${fmt(x.net)}</td></tr>`).join('')}</tbody></table></div></details>
       </div>`, 'mt-4')}
 
       ${d.daily.length > 1 ? card(`<div class="p-5"><h3 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">calendar_month</span>Jour par jour</h3><div class="relative mt-3" id="dy-wrap">${dailyChart(d.daily)}<div id="dy-tip" class="hidden absolute z-10 pointer-events-none bg-ink text-white text-xs rounded-lg px-3 py-2 shadow-pop min-w-[170px]"></div></div></div>`, 'mt-4') : ''}
@@ -207,7 +216,7 @@
         el.addEventListener('mouseleave', () => T.classList.add('hidden'));
       });
     };
-    hover('#wk-wrap', '#wk-tip', '[data-wi]', (el) => { const x = d.weeks[+el.dataset.wi]; return `<div class="font-bold mb-1">Semaine du ${dfr(x.start)} au ${dfr(x.end)}</div>${STREAMS.map(([k, l, col]) => `<div class="flex items-center gap-2"><span class="w-2 h-2 rounded-sm" style="background:${col}"></span><span class="flex-1 text-ink-300">${l}</span><b>${fmt(x.streams[k])}</b></div>`).join('')}<div class="mt-1 pt-1 border-t border-ink-700 flex justify-between"><span>Total</span><b class="text-bolt">${fmt(x.ca)}</b></div><div class="flex justify-between text-ink-300"><span>Bénéfice net</span><b>${fmt(x.net)}</b></div>`; });
+    hover('#wk-wrap', '#wk-tip', '[data-wi]', (el) => { const x = d.weeks[+el.dataset.wi]; return `<div class="font-bold mb-1">Semaine du ${dfr(x.start)} au ${dfr(x.end)}</div>${STREAMS.map(([k, l, col]) => `<div class="flex items-center gap-2"><span class="w-2 h-2 rounded-sm" style="background:${col}"></span><span class="flex-1 text-ink-300">${l}</span><b>${fmt(x.streams[k])}</b></div>`).join('')}<div class="mt-1 pt-1 border-t border-ink-700 flex justify-between"><span>Total</span><b class="text-bolt">${fmt(x.ca)}</b></div><div class="flex justify-between text-emerald-300"><span>Bénéfice</span><b>${fmt(x.gross)}</b></div><div class="flex justify-between text-ink-300"><span>Bénéfice net</span><b>${fmt(x.net)}</b></div>`; });
     if (d.daily.length > 1) hover('#dy-wrap', '#dy-tip', '[data-di]', (el) => { const x = d.daily[+el.dataset.di]; return `<div class="font-bold mb-1">${dfr(x.day, { weekday: 'long', day: 'numeric', month: 'long' })}</div>${STREAMS.filter(([k]) => x.streams[k]).map(([k, l]) => `<div class="flex justify-between gap-3"><span class="text-ink-300">${l}</span><b>${fmt(x.streams[k])}</b></div>`).join('')}<div class="mt-1 pt-1 border-t border-ink-700 flex justify-between"><span>Total</span><b class="text-bolt">${fmt(x.ca)}</b></div>`; });
   }
 

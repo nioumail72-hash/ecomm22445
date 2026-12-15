@@ -36,7 +36,7 @@
   let ME = null;
   let LINKS = {};
   // Pages du Super CRM (les autres restent dans le back-office)
-  const CRM_PAGES = ['dashboard', 'recherche', 'reparations', 'reparation', 'depot', 'sav-depot', 'partenaires', 'partenaire', 'stock', 'caisse', 'points-caisse', 'depenses', 'import-excel', 'mot-de-passe'];
+  const CRM_PAGES = ['dashboard', 'recherche', 'reparations', 'reparation', 'depot', 'sav-depot', 'partenaires', 'partenaire', 'stock', 'caisse', 'points-caisse', 'depenses', 'import-excel', 'fournisseurs', 'mot-de-passe'];
   // Lien vers une page du back-office depuis le Super CRM (et inversement)
   const adminHref = (hash) => (['crm', 'vente'].includes(MODE) && !CRM_PAGES.includes(hash.replace('#', '').split('/')[0]) ? (LINKS.admin ? LINKS.admin + hash : null) : hash);
   const crmHref = (hash) => (['crm', 'vente'].includes(MODE) ? hash : (LINKS.crm || '/supercrm/') + hash);

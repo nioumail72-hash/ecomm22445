@@ -12,6 +12,7 @@ const { buildOrderPdf, buildRepairPdf } = pdfLib;
 const crm = require('./crm');
 const stock = require('./stock');
 const report = require('./report');
+const supplier = require('./supplier');
 const cash = require('./cash');
 const importExcel = require('./import-excel');
 const imei = require('./imei');
@@ -887,6 +888,7 @@ const crmApi = { db, str, toInt, todayAbj, loadRepair, getSettings, REPAIR_ISSUE
 crm.mount(admin, crmApi);
 stock.mount(admin, crmApi); // stock de pièces, caisse boutique, dépenses
 report.mount(admin, crmApi); // tableau de bord de la patronne
+supplier.mount(admin, crmApi); // listes de prix des fournisseurs (photo → produits)
 cash.mount(admin, crmApi); // points de caisse (vendeuse → patronne)
 importExcel.mount(admin, crmApi); // migration du fichier Excel des ventes
 
@@ -1820,7 +1822,7 @@ app.get(ADMIN_PATH, (req, res) => {
   res.sendFile(path.join(adminDir, 'index.html'));
 });
 app.get(ADMIN_PATH + '/admin.js', (req, res) => { noCache(res); res.sendFile(path.join(adminDir, 'admin.js')); });
-for (const f of ['crm.js', 'crm-stock.js', 'crm-dashboard.js', 'crm-cash.js', 'crm-import.js']) app.get([ADMIN_PATH + '/' + f, REPAIR_PATH + '/' + f, CRM_PATH + '/' + f, VENTE_PATH + '/' + f], (req, res) => { noCache(res); res.sendFile(path.join(adminDir, f)); });
+for (const f of ['crm.js', 'crm-stock.js', 'crm-dashboard.js', 'crm-cash.js', 'crm-import.js', 'crm-supplier.js']) app.get([ADMIN_PATH + '/' + f, REPAIR_PATH + '/' + f, CRM_PATH + '/' + f, VENTE_PATH + '/' + f], (req, res) => { noCache(res); res.sendFile(path.join(adminDir, f)); });
 // Espace atelier (réparateurs) : même application, en mode « atelier »
 const atelierDir = path.join(__dirname, 'public', 'atelier');
 app.get(REPAIR_PATH, (req, res) => {

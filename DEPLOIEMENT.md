@@ -59,6 +59,16 @@ Placez ensuite Nginx devant (proxy vers le port 3000) et activez le HTTPS avec C
 5. **Protections incluses** : codes valables 10 minutes (5 essais), blocage après plusieurs erreurs, mots de passe chiffrés (scrypt), sessions de 12 h, déconnexion de toutes les sessions au changement de mot de passe ou à la désactivation, **alerte WhatsApp à chaque connexion**.
 Les codes WhatsApp nécessitent **Green-API** (variables `GREENAPI_*`).
 
+## Lecture des listes de prix fournisseurs (photos)
+
+L'outil « Prix fournisseurs » du CRM lit les photos de listes de prix avec Claude (Anthropic).
+
+1. Créez une clé sur https://console.anthropic.com (Settings › API Keys) et ajoutez un peu de crédit.
+2. Dans Railway › votre service › **Variables**, ajoutez `ANTHROPIC_API_KEY` = la clé. Ne la mettez jamais dans le code ni dans un fichier commité.
+3. Redéployez. Coût indicatif : quelques centimes par photo.
+
+Sans cette variable, la page s'affiche mais indique que la lecture n'est pas configurée.
+
 ## Vérification IMEI (réparations)
 
 1. Sur **dash.imei.info**, créez un compte, ajoutez du crédit (« Add credits ») et copiez votre clé dans **API Manage**.

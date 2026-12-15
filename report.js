@@ -91,7 +91,7 @@ function mount(admin, d) {
     // Évolution : 12 semaines (lundi → dimanche) jusqu'à la semaine de « to »
     const weeks = Array.from({ length: 12 }, (_, i) => addDays(lastWs, -7 * (11 - i))).map((w) => {
       const t = sum(B, w, addDays(w, 6));
-      return { start: w, end: addDays(w, 6), streams: t.streams, ca: t.ca, expenses: t.expenses, net: t.net };
+      return { start: w, end: addDays(w, 6), streams: t.streams, ca: t.ca, gross: t.gross, expenses: t.expenses, net: t.net };
     });
     // Jour par jour sur la période (si ≤ 62 jours)
     const daily = days <= 62 ? Array.from({ length: days }, (_, i) => { const dd = addDays(from, i); const t = sum(B, dd, dd); return { day: dd, ca: t.ca, streams: t.streams }; }) : [];
@@ -168,7 +168,7 @@ function mount(admin, d) {
     all('SELECT * FROM expenses WHERE day BETWEEN ? AND ? ORDER BY day, id', from, to)
       .forEach((e) => rows.push([e.day, 'Dépense', e.label, e.category, '', '', e.amount, -e.amount, '', e.user_name || '']));
     const t = totals(from, to);
-    rows.push([], ['TOTAL', '', `Chiffre d'affaires`, '', '', t.ca], ['', '', 'Dépenses', '', '', t.expenses], ['', '', 'Reste (CA − dépenses)', '', '', t.rest], ['', '', 'Bénéfice net', '', '', t.net]);
+    rows.push([], ['TOTAL', '', `Chiffre d'affaires`, '', '', t.ca], ['', '', 'Dépenses', '', '', t.expenses], ['', '', 'Bénéfice (ventes − prix d’achat)', '', '', t.gross], ['', '', 'Bénéfice net (bénéfice − dépenses)', '', '', t.net]);
     const csv = '\ufeff' + rows.map((r) => r.map((v) => { const x = String(v ?? ''); return /[;"\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; }).join(';')).join('\r\n');
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="Point-FAB-${from}-au-${to}.csv"`);
