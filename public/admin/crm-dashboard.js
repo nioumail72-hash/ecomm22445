@@ -100,6 +100,7 @@
     const share = STREAMS.map(([k, l, col]) => ({ k, l, col, v: c.streams[k] })).filter((s) => s.v > 0);
     const w = d.watch;
     const alerts = [
+      w.cash_overdue && w.cash_overdue.n ? ['notification_important', `Rappel : ${w.cash_overdue.n} point(s) de caisse en attente depuis plus de 5 jours (${fmt(w.cash_overdue.amount)}) — à valider avant le point de la semaine`, '#points-caisse', 'bg-red-50 text-red-700 border-red-300 font-extrabold'] : null,
       w.cash_pending && w.cash_pending.n ? ['point_of_sale', `${w.cash_pending.n} point(s) de caisse à valider : ${fmt(w.cash_pending.amount)} à recevoir`, '#points-caisse', 'bg-emerald-50 text-emerald-800 border-emerald-200'] : null,
       w.ready ? ['inventory', `${w.ready} téléphone(s) prêt(s) à récupérer`, '#reparations', 'bg-emerald-50 text-emerald-800 border-emerald-200'] : null,
       w.stuck.length ? ['schedule', `${w.stuck.length} téléphone(s) à l’atelier depuis plus de 7 jours`, '#reparations', 'bg-bolt-50 text-bolt-700 border-bolt-200'] : null,

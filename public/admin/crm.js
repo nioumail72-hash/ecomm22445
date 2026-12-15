@@ -10,6 +10,30 @@
   const addDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
   const monday = (d) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x.toISOString().slice(0, 10); };
   const dfr = (d) => new Date(`${String(d).slice(0, 10)}T00:00:00Z`).toLocaleDateString('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+  // Date de saisie : aujourd'hui par défaut ; « Hier » ou une autre date pour recopier le cahier (7 jours max. pour la vendeuse)
+  const dayLong = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('fr-FR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
+  A.dayField = (label = 'Date') => {
+    const mgr = ['superadmin', 'admin'].includes((A.me() || {}).role);
+    const q = (v, t) => `<button type="button" data-dayset="${v}" class="h-11 px-3 rounded-md border border-ink-200 hover:border-ink-400 text-sm font-bold whitespace-nowrap">${t}</button>`;
+    return `<div data-dayfield><label class="label">${label}</label>
+      <div class="flex gap-2"><input name="day" type="date" max="${today()}" ${mgr ? '' : `min="${addDays(today(), -7)}"`} value="${A.stickyDay && A.stickyDay < today() && (mgr || A.stickyDay >= addDays(today(), -7)) ? A.stickyDay : today()}" class="field flex-1 min-w-0">${q(today(), 'Aujourd’hui')}${q(addDays(today(), -1), 'Hier')}</div>
+      <p data-dayhint class="hidden mt-1 rounded-md bg-bolt-100 text-bolt-800 text-xs font-bold px-2 py-1.5"></p></div>`;
+  };
+  A.wireDay = (root) => {
+    const box = root.querySelector('[data-dayfield]');
+    if (!box) return;
+    const input = box.querySelector('input[name=day]'), hint = box.querySelector('[data-dayhint]');
+    const upd = () => {
+      const past = input.value && input.value < today();
+      A.stickyDay = past ? input.value : null; // la date choisie reste pour les saisies suivantes (recopie de tout le cahier)
+      hint.classList.toggle('hidden', !past);
+      if (past) hint.textContent = `📒 Saisie du cahier : comptera dans le point du ${dayLong(input.value)}. Revenez sur « Aujourd’hui » quand vous avez fini.`;
+      input.classList.toggle('!border-bolt-700', !!past);
+    };
+    box.querySelectorAll('[data-dayset]').forEach((b) => b.addEventListener('click', () => { input.value = b.dataset.dayset; upd(); }));
+    input.addEventListener('change', upd); input.addEventListener('input', upd); upd();
+  };
+  A.dayOf = (f) => (f.day && f.day.value && f.day.value !== today() ? f.day.value : '');
   const role = () => (A.me() || {}).role;
   const manager = () => ['superadmin', 'admin'].includes(role());
 
@@ -95,9 +119,11 @@
         <div><div class="flex items-center justify-between"><span class="label !mb-0">Signature ${partner ? '' : '(facultatif)'}</span><button type="button" id="o-clear" class="text-xs font-bold text-ink-500 hover:text-red-600">Effacer</button></div>
           <canvas id="o-sig" class="mt-1 w-full h-36 rounded-lg border-2 border-dashed border-ink-300 bg-ink-50"></canvas>
           <p class="text-[11px] text-ink-500 mt-1">Faites signer avec le doigt sur l'écran.</p></div>
+        ${A.dayField('Date de remise')}
         <button class="w-full h-12 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">check_circle</span>Valider la remise</button>
       </form>`);
     const f = box.querySelector('#o-form');
+    A.wireDay(f);
     const pad = signaturePad(box.querySelector('#o-sig'));
     box.querySelector('#o-clear').onclick = () => pad.clear();
     const upd = () => {
@@ -114,7 +140,7 @@
       const btn = f.querySelector('button:not([type])'); btn.disabled = true;
       try {
         if (partner && f.motherboard && !!f.motherboard.checked !== !!r.motherboard) await call(`/api/admin/repairs/${encodeURIComponent(r.ref)}`, { method: 'PUT', body: { motherboard: f.motherboard.checked ? 1 : 0 } });
-        await call(`/api/admin/sav/repairs/${encodeURIComponent(r.ref)}/out`, { method: 'POST', body: { outcome: f.outcome.value, part_amount: f.part_amount.value, labor_amount: f.labor_amount.value, payment_method: f.payment_method.value, picked_by: f.picked_by.value, signature: pad.data() } });
+        await call(`/api/admin/sav/repairs/${encodeURIComponent(r.ref)}/out`, { method: 'POST', body: { outcome: f.outcome.value, part_amount: f.part_amount.value, labor_amount: f.labor_amount.value, payment_method: f.payment_method.value, picked_by: f.picked_by.value, signature: pad.data(), day: A.dayOf(f) } });
         close(); toast('Téléphone rendu ✓ — le reçu de prestation est prêt'); A.refreshBadge(); done && done();
       } catch (err) { toast(err.message, 'err'); btn.disabled = false; }
     });
@@ -166,12 +192,13 @@
             ${card(`<div class="p-5 space-y-4">
               <div class="rounded-lg bg-bolt-50 border border-bolt-200 p-3 text-sm"><div class="font-extrabold flex items-center gap-1"><span class="material-symbols-outlined text-bolt-700">sell</span>Prix de la prestation</div><p class="text-ink-700 mt-1">${esc(h.boutique_hint || '')}</p><p class="mt-1 font-extrabold">À partir de ${fmt(h.boutique_min)} par téléphone</p></div>
               <div class="rounded-lg bg-ink text-white px-4 py-3"><div class="flex items-center justify-between"><span class="text-sm font-bold"><span id="d-count">1</span> téléphone(s)</span><span class="text-xs text-ink-300">Total annoncé</span></div><div id="d-total" class="text-2xl font-extrabold text-bolt text-right">0 CFA</div></div>
-              ${agencies}${techSel}
+              ${agencies}${techSel}${A.dayField('Date du dépôt')}
               <button class="w-full h-12 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">save</span>Enregistrer le dépôt</button>
             </div>`)}
           </div>
         </form>`;
       const f = $('#d-form'), list = $('#d-phones');
+      A.wireDay(f);
       const renum = () => {
         [...list.children].forEach((c, i) => { c.querySelector('[data-n]').textContent = `Téléphone ${i + 1}`; c.querySelector('[data-rm]').classList.toggle('hidden', list.children.length < 2); });
         $('#d-count').textContent = list.children.length;
@@ -206,7 +233,7 @@
         const items = [...list.children].map((c) => ({ ...readBrand(c), imei: c.querySelector('[data-k=imei]').value, issues: [...c.querySelectorAll('[data-issue]:checked')].map((x) => x.value), description: c.querySelector('[data-k=description]').value, estimate: c.querySelector('[data-k=estimate]').value }));
         const low = items.filter((it) => +it.estimate && +it.estimate < h.boutique_min);
         if (low.length && !confirm(`${low.length} prix annoncé(s) en dessous du prix de départ (${fmt(h.boutique_min)}). Enregistrer quand même ?`)) return;
-        const body = { source: 'boutique', customer_name: f.customer_name.value, phone: f.phone.value, agency: f.agency ? f.agency.value : '', assigned_to: f.assigned_to ? f.assigned_to.value : '', items };
+        const body = { source: 'boutique', customer_name: f.customer_name.value, phone: f.phone.value, agency: f.agency ? f.agency.value : '', assigned_to: f.assigned_to ? f.assigned_to.value : '', day: A.dayOf(f), items };
         try {
           const r = await call('/api/admin/sav/repairs', { method: 'POST', body });
           toast(r.refs.length > 1 ? `Dépôt de ${r.refs.length} téléphones enregistré ✓` : 'Dépôt enregistré ✓');
@@ -231,10 +258,11 @@
           <div id="d-rows" class="space-y-3"></div>
           <button type="button" id="d-add" class="mt-4 h-10 px-4 rounded-md border-2 border-dashed border-ink-300 hover:border-violet-600 hover:text-violet-700 font-bold text-sm flex items-center gap-1"><span class="material-symbols-outlined text-lg">add</span>Ajouter un téléphone</button>
         </div>`)}
-        <div class="flex flex-wrap items-center justify-end gap-3">${techSel ? `<div class="w-64">${techSel}</div>` : ''}${agencies ? `<div class="w-64">${agencies}</div>` : ''}
+        <div class="flex flex-wrap items-end justify-end gap-3">${techSel ? `<div class="w-64">${techSel}</div>` : ''}${agencies ? `<div class="w-64">${agencies}</div>` : ''}<div class="w-full sm:w-80">${A.dayField('Date du dépôt')}</div>
           <button class="h-12 px-8 rounded-md bg-violet-600 hover:bg-violet-700 text-white font-extrabold flex items-center gap-2"><span class="material-symbols-outlined">save</span>Enregistrer le dépôt</button></div>
       </form>`;
     const rowsEl = $('#d-rows');
+    A.wireDay($('#d-form') || page);
     const addRow = () => {
       const n = rowsEl.children.length + 1;
       const div = document.createElement('div');
@@ -259,7 +287,7 @@
       const f = e.target;
       const items = [...rowsEl.children].map((r) => ({ ...readBrand(r), imei: r.querySelector('[data-k=imei]').value, description: r.querySelector('[data-k=description]').value, motherboard: r.querySelector('[data-k=motherboard]').checked }));
       try {
-        const r = await call('/api/admin/sav/repairs', { method: 'POST', body: { source: 'partenaire', partner_id: f.partner_id.value, depositor: f.depositor.value, agency: f.agency ? f.agency.value : '', assigned_to: f.assigned_to ? f.assigned_to.value : '', items } });
+        const r = await call('/api/admin/sav/repairs', { method: 'POST', body: { source: 'partenaire', partner_id: f.partner_id.value, depositor: f.depositor.value, agency: f.agency ? f.agency.value : '', assigned_to: f.assigned_to ? f.assigned_to.value : '', day: A.dayOf(f), items } });
         toast(`${r.refs.length} téléphone(s) enregistré(s) ✓`); location.hash = r.refs.length > 1 ? `depot/${r.deposit_ref}` : `partenaire/${f.partner_id.value}`;
       } catch (err) { toast(err.message, 'err'); }
     });
@@ -423,9 +451,11 @@
         <div><label class="label">${partner ? 'Nom de la personne qui récupère *' : 'Récupéré par'}</label><input name="picked_by" class="field" ${partner ? 'required' : ''} value="${partner ? '' : esc(g.customer_name)}" placeholder="Nom et prénom"></div>
         <div><div class="flex items-center justify-between"><span class="label !mb-0">Signature (une seule pour tous les téléphones)</span><button type="button" id="g-clear" class="text-xs font-bold text-ink-500 hover:text-red-600">Effacer</button></div>
           <canvas id="g-sig" class="mt-1 w-full h-36 rounded-lg border-2 border-dashed border-ink-300 bg-ink-50"></canvas></div>
+        ${A.dayField('Date de remise')}
         <button class="w-full h-12 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">check_circle</span>Valider la remise</button>
       </form>`, true);
     const f = box.querySelector('#g-form');
+    A.wireDay(f);
     const pad = signaturePad(box.querySelector('#g-sig'));
     box.querySelector('#g-clear').onclick = () => pad.clear();
     const rows = () => [...f.querySelectorAll('[data-ref]')];
@@ -444,7 +474,7 @@
       if (zero.length && !confirm(`${zero.length} téléphone(s) réparé(s) à 0 F : continuer quand même ?`)) return;
       const btn = f.querySelector('button:not([type])'); btn.disabled = true;
       try {
-        const r = await call(`/api/admin/sav/deposits/${encodeURIComponent(g.deposit_ref)}/out`, { method: 'POST', body: { items, payment_method: f.payment_method.value, picked_by: f.picked_by.value, signature: pad.data() } });
+        const r = await call(`/api/admin/sav/deposits/${encodeURIComponent(g.deposit_ref)}/out`, { method: 'POST', body: { items, payment_method: f.payment_method.value, picked_by: f.picked_by.value, signature: pad.data(), day: A.dayOf(f) } });
         close(); toast(`${r.count} téléphone(s) rendu(s) ✓ — ${fmt(r.total)}`); A.refreshBadge(); done && done();
       } catch (err) { toast(err.message, 'err'); btn.disabled = false; }
     });

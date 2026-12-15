@@ -36,9 +36,23 @@ function mount(admin, d) {
   };
   d.logActivity = log;
   // Journal des encaissements (sert aux points de caisse)
-  d.recordPayment = (req, kind, refv, label, amount, method) => {
+  d.recordPayment = (req, kind, refv, label, amount, method, at = null) => {
     if (!(amount > 0) || !method || method === 'compte') return;
-    db.prepare('INSERT INTO payments (kind, ref, label, amount, method, user_id, user_name) VALUES (?,?,?,?,?,?,?)').run(kind, refv || null, label, amount, method, req.admin.id || null, req.admin.name || 'Super admin');
+    db.prepare("INSERT INTO payments (at, kind, ref, label, amount, method, user_id, user_name) VALUES (COALESCE(?, datetime('now')),?,?,?,?,?,?,?)").run(at, kind, refv || null, label, amount, method, req.admin.id || null, req.admin.name || 'Super admin');
+  };
+  // Saisie d'un jour passé (recopie du cahier) : horodatage à midi ce jour-là, pour qu'elle tombe dans le point de ce jour.
+  // Renvoie null pour aujourd'hui ; la vendeuse peut remonter 7 jours, la patronne sans limite.
+  const BACK_DAYS = 7;
+  d.pastTs = (req, day) => {
+    if (!isDay(day)) return null;
+    const today = todayAbj();
+    if (day > today) throw Object.assign(new Error('La date ne peut pas être dans le futur.'), { status: 400 });
+    if (day === today) return null;
+    const min = new Date(Date.parse(today + 'T00:00:00Z') - BACK_DAYS * 86400000).toISOString().slice(0, 10);
+    const mgr = ['superadmin', 'admin'].includes(req.admin.role);
+    if (!mgr && day < min) throw Object.assign(new Error(`Vous pouvez saisir jusqu’à ${BACK_DAYS} jours en arrière. Pour une date plus ancienne, voyez la patronne.`), { status: 400 });
+    if (day < '2024-01-01') throw Object.assign(new Error('Date invalide.'), { status: 400 });
+    return `${day} 12:00:00`;
   };
   d.removePayments = (kinds, refv) => { db.prepare(`DELETE FROM payments WHERE ref = ? AND kind IN (${kinds.map(() => '?').join(',')})`).run(refv, ...kinds); };
   const splitDevice = (txt) => {
@@ -110,16 +124,18 @@ function mount(admin, d) {
       if (!issues.length && !desc) return res.status(400).json({ error: `Ligne ${i + 1} : décrivez la panne.` });
       clean.push({ brand, model: model || '—', imei: imei || null, issues, desc, mb: it.motherboard ? 1 : 0, quote: money(it.estimate) });
     }
+    let at;
+    try { at = d.pastTs(req, b.day); } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     const assigned = b.assigned_to ? toInt(b.assigned_to) : null;
     if (assigned && !db.prepare("SELECT 1 FROM admin_users WHERE id = ? AND role = 'reparateur' AND active = 1").get(assigned)) return res.status(400).json({ error: 'Réparateur inconnu.' });
     const ins = db.prepare(`INSERT INTO repairs (ref, brand, model, issues, description, customer_name, phone, agency, appointment_date, appointment_time, status, quote_amount,
-      notified, assigned_to, imei, source, partner_id, depositor, motherboard, created_by, deposit_ref) VALUES (?,?,?,?,?,?,?,?,?,?,'en_diagnostic',?,1,?,?,?,?,?,?,?,?)`);
+      notified, assigned_to, imei, source, partner_id, depositor, motherboard, created_by, deposit_ref, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,'en_diagnostic',?,1,?,?,?,?,?,?,?,?,COALESCE(?, datetime('now')),COALESCE(?, datetime('now')))`);
     // Un même dépôt (un ou plusieurs téléphones, mêmes marques ou non) = une référence de dépôt commune
     const depRef = ref('DEP');
     const refs = db.transaction(() => clean.map((c) => {
       const r = ref(source === 'partenaire' ? 'PAR' : 'SAV');
-      ins.run(r, c.brand, c.model, JSON.stringify(c.issues), c.desc || null, name, phone, agency, todayAbj(), nowHHMM(), c.quote, assigned, c.imei, source,
-        partner ? partner.id : null, source === 'partenaire' ? str(b.depositor, 80).trim() || null : null, c.mb, req.admin.id || null, depRef);
+      ins.run(r, c.brand, c.model, JSON.stringify(c.issues), c.desc || null, name, phone, agency, at ? at.slice(0, 10) : todayAbj(), at ? '12:00' : nowHHMM(), c.quote, assigned, c.imei, source,
+        partner ? partner.id : null, source === 'partenaire' ? str(b.depositor, 80).trim() || null : null, c.mb, req.admin.id || null, depRef, at, at);
       return r;
     }))();
     const devices = clean.map((c) => `${c.brand} ${c.model}`).join(', ');
@@ -198,10 +214,10 @@ function mount(admin, d) {
     const outcome = o.outcome === 'non_repare' ? 'non_repare' : 'repare';
     const method = PAYMENTS[o.payment_method] ? o.payment_method : (r.source === 'partenaire' ? 'compte' : (total ? 'especes' : null));
     db.prepare(`UPDATE repairs SET status = 'recuperee', outcome = ?, part_amount = ?, labor_amount = ?, total_amount = ?, picked_by = ?, signature = COALESCE(?, signature),
-      payment_method = ?, out_at = datetime('now'), out_by = ?, updated_at = datetime('now'), motherboard = COALESCE(?, motherboard) WHERE id = ?`)
-      .run(outcome, part || null, labor || null, total, o.picked || r.customer_name, o.sig || null, method, req.admin.id || null, o.motherboard === undefined ? null : (o.motherboard ? 1 : 0), r.id);
+      payment_method = ?, out_at = COALESCE(?, datetime('now')), out_by = ?, updated_at = datetime('now'), motherboard = COALESCE(?, motherboard) WHERE id = ?`)
+      .run(outcome, part || null, labor || null, total, o.picked || r.customer_name, o.sig || null, method, o.at || null, req.admin.id || null, o.motherboard === undefined ? null : (o.motherboard ? 1 : 0), r.id);
     d.removePayments(['sav'], r.ref);
-    if (r.source !== 'partenaire') d.recordPayment(req, 'sav', r.ref, `SAV : ${r.brand} ${r.model} — ${r.customer_name}`, total, method);
+    if (r.source !== 'partenaire') d.recordPayment(req, 'sav', r.ref, `SAV : ${r.brand} ${r.model} — ${r.customer_name}`, total, method, o.at || null);
     return { total, outcome };
   };
   admin.post('/sav/repairs/:ref/out', (req, res) => {
@@ -213,7 +229,10 @@ function mount(admin, d) {
     if (r.source === 'partenaire' && !picked) return res.status(400).json({ error: 'Indiquez le nom de la personne qui récupère.' });
     let sig;
     try { sig = saveSignature(b.signature, r.ref); } catch (e) { return res.status(400).json({ error: e.message }); }
-    const { total, outcome } = outOne(req, r, { ...b, picked, sig });
+    let at;
+    try { at = d.pastTs(req, b.day); } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+    if (at && at.slice(0, 10) < r.created_at.slice(0, 10)) return res.status(400).json({ error: 'La date de remise ne peut pas être avant la date de dépôt.' });
+    const { total, outcome } = outOne(req, r, { ...b, picked, sig, at });
     log(req, r.source === 'partenaire' ? 'partner_out' : 'sav_out', r.ref, `${outcome === 'repare' ? 'Réparé et rendu' : 'Rendu sans réparation'} : ${r.brand} ${r.model} — ${r.customer_name}${picked ? ` (récupéré par ${picked})` : ''}`, total);
     res.json({ ok: true, total });
   });
@@ -268,8 +287,11 @@ function mount(admin, d) {
     if (g.source === 'partenaire' && !picked) return res.status(400).json({ error: 'Indiquez le nom de la personne qui récupère.' });
     let sig;
     try { sig = saveSignature(b.signature, g.deposit_ref); } catch (e) { return res.status(400).json({ error: e.message }); }
+    let at;
+    try { at = d.pastTs(req, b.day); } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+    if (at && at.slice(0, 10) < String(g.created_at).slice(0, 10)) return res.status(400).json({ error: 'La date de remise ne peut pas être avant la date de dépôt.' });
     let total = 0;
-    db.transaction(() => { for (const { w, r } of todo) total += outOne(req, r, { ...w, payment_method: b.payment_method, picked, sig }).total; })();
+    db.transaction(() => { for (const { w, r } of todo) total += outOne(req, r, { ...w, payment_method: b.payment_method, picked, sig, at }).total; })();
     const label = g.partner ? g.partner.name : g.customer_name;
     log(req, g.source === 'partenaire' ? 'partner_out' : 'sav_out', g.deposit_ref, `${todo.length} téléphone(s) rendu(s) : ${todo.map((x) => `${x.r.brand} ${x.r.model}`).join(', ')} — ${label}${picked ? ` (récupéré par ${picked})` : ''}`.slice(0, 300), total);
     res.json({ ok: true, total, count: todo.length });

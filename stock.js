@@ -213,14 +213,16 @@ function mount(admin, d) {
     const provenance = b.provenance === 'commande' ? 'commande' : 'stock';
     const moveStock = !!(product && provenance === 'stock');
     if (moveStock && product.stock < qty && !b.force) return res.status(409).json({ error: `Stock du site insuffisant pour « ${product.name} » (${product.stock}). Enregistrer quand même ?`, need_force: true });
+    let at = null;
+    try { at = d.pastTs ? d.pastTs(req, day) : null; } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     const ref = saleRef();
     db.transaction(() => {
-      db.prepare(`INSERT INTO sales (ref, day, product_id, label, qty, unit_price, total, unit_cost, cost_total, provenance, payment_method, status, paid_amount, customer_name, customer_phone, note, stock_moved, user_id, user_name)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(ref, day, product ? product.id : null, label, qty, unit, total, cost, qty * cost, provenance,
-        PAYMENTS[b.payment_method] ? b.payment_method : 'especes', status, paid, str(b.customer_name, 80).trim() || null, str(b.customer_phone, 30).trim() || null, str(b.note, 300).trim() || null, moveStock ? 1 : 0, ...who(req));
+      db.prepare(`INSERT INTO sales (ref, day, product_id, label, qty, unit_price, total, unit_cost, cost_total, provenance, payment_method, status, paid_amount, customer_name, customer_phone, note, stock_moved, user_id, user_name, created_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?, datetime('now')))`).run(ref, day, product ? product.id : null, label, qty, unit, total, cost, qty * cost, provenance,
+        PAYMENTS[b.payment_method] ? b.payment_method : 'especes', status, paid, str(b.customer_name, 80).trim() || null, str(b.customer_phone, 30).trim() || null, str(b.note, 300).trim() || null, moveStock ? 1 : 0, ...who(req), at);
       if (moveStock) db.prepare("UPDATE products SET stock = MAX(stock - ?, 0), updated_at = datetime('now') WHERE id = ?").run(qty, product.id);
       if (product && cost && !product.cost_price) db.prepare('UPDATE products SET cost_price = ? WHERE id = ?').run(cost, product.id);
-      if (d.recordPayment) d.recordPayment(req, 'sale', ref, `${qty} × ${label}`, paid, PAYMENTS[b.payment_method] ? b.payment_method : 'especes');
+      if (d.recordPayment) d.recordPayment(req, 'sale', ref, `${qty} × ${label}`, paid, PAYMENTS[b.payment_method] ? b.payment_method : 'especes', at);
     })();
     log(req, 'sale', ref, `Vente boutique : ${qty} × ${label}${status !== 'paye' ? ` (${status === 'acompte' ? 'acompte' : 'à crédit'})` : ''}`, total);
     res.status(201).json({ ref, total, receipt_url: d.saleReceiptPath ? d.saleReceiptPath(ref) : null });
@@ -267,7 +269,9 @@ function mount(admin, d) {
     if (!amount) return res.status(400).json({ error: 'Montant invalide.' });
     if (!label) return res.status(400).json({ error: 'Indiquez l’objet de la dépense.' });
     const cat = EXP_CATS[b.category] ? b.category : 'divers';
-    const r = db.prepare('INSERT INTO expenses (day, category, label, amount, payment_method, user_id, user_name) VALUES (?,?,?,?,?,?,?)').run(day, cat, label, amount, PAYMENTS[b.payment_method] ? b.payment_method : 'especes', ...who(req));
+    let at = null;
+    try { at = d.pastTs ? d.pastTs(req, day) : null; } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+    const r = db.prepare("INSERT INTO expenses (day, category, label, amount, payment_method, user_id, user_name, created_at) VALUES (?,?,?,?,?,?,?,COALESCE(?, datetime('now')))").run(day, cat, label, amount, PAYMENTS[b.payment_method] ? b.payment_method : 'especes', ...who(req), at);
     log(req, 'expense', null, `Dépense (${EXP_CATS[cat]}) : ${label}`, amount);
     res.status(201).json({ id: Number(r.lastInsertRowid) });
   });

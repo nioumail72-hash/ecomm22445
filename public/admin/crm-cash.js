@@ -10,6 +10,7 @@
   const monday = (d) => addDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
   // Période choisie → [début, fin] en jours (null = depuis le dernier point)
   const range = () => (state.mode === 'today' ? [today(), today()]
+    : state.mode === 'yesterday' ? [addDays(today(), -1), addDays(today(), -1)]
     : state.mode === 'week' ? [monday(today()), today()]
       : state.mode === 'lastweek' ? [addDays(monday(today()), -7), addDays(monday(today()), -1)]
         : state.mode === 'custom' ? [state.from, state.to] : null);
@@ -151,6 +152,10 @@
     ? `<a href="${waUrl(num, text)}" target="_blank" rel="noopener" class="h-10 px-4 rounded-md bg-[#22C55E] hover:bg-[#16A34A] text-white font-bold text-sm inline-flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">chat</span>${label}</a>`
     : '<span class="text-xs text-ink-500">Numéro WhatsApp de la patronne non renseigné.</span>');
   const xlsBtn = (href) => `<a href="${href}" download class="h-10 px-4 rounded-md border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-sm inline-flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">table_view</span>Télécharger en Excel</a>`;
+  // Âge d'un point envoyé (jour d'envoi = 1er jour) ; rappel à partir du 6e jour
+  const ageDays = (p) => Math.round((Date.parse(today() + 'T00:00:00Z') - Date.parse(String(p.created_at).slice(0, 10) + 'T00:00:00Z')) / 86400000);
+  const overdue = (p) => p.status === 'envoye' && ageDays(p) >= 5;
+  const ageTxt = (p) => { const n = ageDays(p); return n <= 0 ? 'envoyé aujourd’hui' : n === 1 ? 'envoyé hier' : `envoyé il y a ${n} jours`; };
   let JUST_SENT = null; // dernier point envoyé : bouton WhatsApp proposé
 
   // Détail d'un point (aperçu en direct ou point enregistré)
@@ -254,6 +259,7 @@
     try { sum = await call(`/api/admin/cash/summary?${qs}`); } catch (e) { err = e.message; }
     const self = !manager() || state.user === '' || +state.user === (me.id || 0);
     const pending = list.points.filter((p) => p.status === 'envoye');
+    const late = pending.filter(overdue);
     const who = (p) => (manager() ? `<b>${esc(p.user_name)}</b> · ` : '');
     const chip = (k, l) => `<button data-mode="${k}" class="rounded-full px-4 h-9 text-sm font-bold ${state.mode === k ? 'bg-ink text-white' : 'bg-white border border-ink-200 hover:border-ink-400'}">${l}</button>`;
 
@@ -268,8 +274,15 @@
         ${xlsBtn(`/api/admin/cash/points/${JUST_SENT.p.id}/report.xlsx`)}
         <button type="button" id="js-close" class="material-symbols-outlined text-ink-400 hover:text-ink-700" title="Fermer">close</button></div>` : ''}
       ${manager() && sum ? `<form id="wa-num" class="mt-3 flex flex-wrap items-center gap-2 text-sm"><span class="material-symbols-outlined text-[#16A34A]">chat</span><span class="text-ink-600">Les points WhatsApp de la vendeuse arrivent sur :</span><input name="number" inputmode="tel" class="field !h-9 !w-44 text-sm" value="${esc(sum.owner_whatsapp || '')}" placeholder="07 00 00 00 00"><button class="h-9 px-3 rounded-md border border-ink-200 hover:border-ink-400 font-bold">Enregistrer</button></form>` : ''}
-      ${manager() && pending.length ? `<div class="mt-4 grid md:grid-cols-2 xl:grid-cols-3 gap-3">${pending.map((p) => { const g = p.declared_cash !== null ? p.declared_cash - p.expected_cash : null; return `
-        <div class="rounded-2xl border-2 border-emerald-200 bg-emerald-50/50 p-4"><div class="flex items-start gap-2"><span class="material-symbols-outlined text-emerald-700">point_of_sale</span><div class="flex-1 min-w-0"><b>${esc(p.user_name)}</b><div class="text-xs text-ink-500">${ts(p.since)} → ${ts(p.until)}</div></div>${statusPill(p)}</div>
+      ${late.length ? `<div class="mt-4 rounded-2xl border-2 border-red-300 bg-red-50 p-4 flex flex-wrap items-center gap-3">
+        <span class="material-symbols-outlined text-red-600 text-3xl">notification_important</span>
+        <div class="flex-1 min-w-[200px]"><div class="font-extrabold text-red-700">Rappel : ${late.length} point(s) envoyé(s) il y a plus de 5 jours ${manager() ? 'pas encore validé(s)' : 'que la patronne n’a pas encore validé(s)'}</div>
+          <div class="text-xs text-ink-700">${manager() ? 'Chaque semaine un point doit être fait : validez-les avant le prochain point.' : 'Renvoyez-lui le point sur WhatsApp ou rappelez-le-lui avant de faire le point de la semaine.'}</div></div>
+        ${late.map((p) => `<button data-see="${p.id}" class="h-9 px-3 rounded-md bg-white border border-red-300 text-red-700 text-sm font-bold">${esc(p.ref)}</button>`).join('')}</div>` : ''}
+      ${!manager() && pending.length ? `<div class="mt-4 rounded-2xl border border-bolt-200 bg-bolt-50 p-4"><div class="font-extrabold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-bolt-700">hourglass_top</span>Mes points en attente de validation par la patronne</div>
+        <div class="mt-2 divide-y divide-bolt-200">${pending.map((p) => `<div class="py-2 flex flex-wrap items-center gap-3 text-sm"><span class="flex-1 min-w-[180px]"><b>${esc(p.ref)}</b> · ${ts(p.since)} → ${ts(p.until)}<span class="block text-xs ${overdue(p) ? 'text-red-600 font-extrabold' : 'text-ink-500'}">${ageTxt(p)}${overdue(p) ? ' · rappel : toujours pas validé' : ''}</span></span><b>${fmt(p.declared_cash ?? p.expected_cash)}</b><button data-see="${p.id}" class="h-9 px-3 rounded-md bg-white border border-ink-200 font-bold flex items-center gap-1"><span class="material-symbols-outlined text-base text-[#16A34A]">chat</span>Voir / renvoyer</button></div>`).join('')}</div></div>` : ''}
+      ${manager() && pending.length ? `<div class="mt-4 grid md:grid-cols-2 xl:grid-cols-3 gap-3">${pending.slice().sort((a, b) => overdue(b) - overdue(a)).map((p) => { const g = p.declared_cash !== null ? p.declared_cash - p.expected_cash : null; const od = overdue(p); return `
+        <div class="rounded-2xl border-2 ${od ? 'border-red-300 bg-red-50/60' : 'border-emerald-200 bg-emerald-50/50'} p-4"><div class="flex items-start gap-2"><span class="material-symbols-outlined ${od ? 'text-red-600' : 'text-emerald-700'}">${od ? 'notification_important' : 'point_of_sale'}</span><div class="flex-1 min-w-0"><b>${esc(p.user_name)}</b><div class="text-xs text-ink-500">${ts(p.since)} → ${ts(p.until)}</div><div class="text-xs font-bold ${od ? 'text-red-600' : 'text-ink-500'}">${ageTxt(p)}${od ? ' · rappel : à valider' : ''}</div></div>${statusPill(p)}</div>
           <div class="mt-3 grid grid-cols-2 gap-2 text-sm"><div><div class="text-[11px] font-bold text-ink-500">ESPÈCES À REMETTRE</div><div class="text-xl font-extrabold">${fmt(p.declared_cash ?? p.expected_cash)}</div></div><div><div class="text-[11px] font-bold text-ink-500">TOTAL ENCAISSÉ</div><div class="text-xl font-extrabold">${fmt(p.total_in)}</div></div></div>
           ${g !== null ? `<div class="mt-1 text-sm">${gapBadge(g)}</div>` : ''}${p.note ? `<div class="mt-1 text-xs text-ink-600">« ${esc(p.note)} »</div>` : ''}
           <div class="mt-3 flex gap-2"><button data-see="${p.id}" class="h-9 px-3 rounded-md border border-ink-200 bg-white text-sm font-bold">Détail</button><button data-ok="${p.id}" class="flex-1 h-9 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold flex items-center justify-center gap-1"><span class="material-symbols-outlined text-base">verified</span>Point reçu</button></div></div>`; }).join('')}</div>` : ''}
@@ -277,7 +290,7 @@
       ${card(`<div class="p-5">
         <div class="flex flex-wrap items-center gap-2">
           <h3 class="font-extrabold flex items-center gap-2 mr-2"><span class="material-symbols-outlined text-cobalt">calculate</span>${self ? 'Mon point' : 'Caisse en direct'}</h3>
-          ${chip('last', sum && sum.last ? 'Depuis le dernier point' : 'Depuis ce matin')}${chip('today', 'Aujourd’hui')}${chip('week', 'Cette semaine')}${chip('lastweek', 'Semaine dernière')}${chip('custom', 'Autre période')}
+          ${chip('last', sum && sum.last ? 'Depuis le dernier point' : 'Depuis ce matin')}${chip('yesterday', 'Hier')}${chip('today', 'Aujourd’hui')}${chip('week', 'Cette semaine')}${chip('lastweek', 'Semaine dernière')}${chip('custom', 'Autre période')}
           ${state.mode === 'custom' ? `<span class="flex items-center gap-1"><input type="date" id="cp-from" value="${state.from}" class="field !h-9 !w-auto text-sm"><span class="text-ink-400">→</span><input type="date" id="cp-to" value="${state.to}" class="field !h-9 !w-auto text-sm"></span>` : ''}
           ${manager() ? `<select id="cp-user" class="field !h-9 !w-auto text-sm sm:ml-auto"><option value="">Moi</option>${list.team.filter((u) => u.id !== me.id).map((u) => `<option value="${u.id}" ${String(u.id) === state.user ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : ''}
         </div>

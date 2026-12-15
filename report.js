@@ -144,6 +144,8 @@ function mount(admin, d) {
       deposits_to_check: one("SELECT COUNT(*) AS n FROM orders WHERE deposit_status = 'a_verifier'").n,
       low_products: one('SELECT COUNT(*) AS n FROM products WHERE stock <= 3 AND active = 1').n,
       cash_pending: one("SELECT COUNT(*) AS n, COALESCE(SUM(COALESCE(declared_cash, expected_cash)), 0) AS amount FROM cash_points WHERE status = 'envoye'"),
+      // point envoyé et pas validé : rappel à partir du 6e jour (jour d'envoi = 1er jour)
+      cash_overdue: one("SELECT COUNT(*) AS n, COALESCE(SUM(COALESCE(declared_cash, expected_cash)), 0) AS amount, MIN(date(created_at)) AS oldest FROM cash_points WHERE status = 'envoye' AND date(created_at) <= date('now', '-5 days')"),
     };
     const activity = all("SELECT * FROM activity WHERE kind != 'login' ORDER BY id DESC LIMIT ?", Math.min(Math.max(toInt(req.query.activity, 25), 5), 100));
     return { from, to, days, today, cur, prev, weeks, daily, top: { sold: topSold, models: topModels, issues: topIssues, repairs: topRepairs, parts: topParts }, expenses_by_cat: expByCat, team, watch, activity };

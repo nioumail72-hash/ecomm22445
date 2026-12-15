@@ -253,9 +253,9 @@
             <div><label class="label">Nom du client <span id="pos-cust-req" class="hidden text-red-600">*</span></label><input name="customer_name" class="field" placeholder="Ex. M. Kouassi" maxlength="80" autocomplete="off"></div>
             <div><label class="label">Téléphone du client</label><input name="customer_phone" inputmode="tel" class="field" placeholder="07 00 00 00 00" maxlength="30"></div>
           </div>
-          <details class="text-sm"><summary class="cursor-pointer font-bold text-ink-500">Date, note (facultatif)</summary>
-            <div class="grid grid-cols-2 gap-3 mt-3">
-              <div><label class="label">Date de vente</label><input name="day" type="date" max="${today()}" value="${today()}" class="field"></div><div><label class="label">Note</label><input name="note" class="field"></div></div></details>
+          ${A.dayField ? A.dayField('Date de vente') : `<div><label class="label">Date de vente</label><input name="day" type="date" max="${today()}" value="${today()}" class="field"></div>`}
+          <details class="text-sm"><summary class="cursor-pointer font-bold text-ink-500">Note (facultatif)</summary>
+            <div class="mt-3"><input name="note" class="field" placeholder="Note"></div></details>
           <button class="w-full h-12 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">add_shopping_cart</span>Enregistrer la vente</button>
         </form>`)}
         <div class="space-y-4">
@@ -282,6 +282,7 @@
       </div>`;
     bar.bind(page);
     const f = $('#pos-form');
+    if (A.wireDay) A.wireDay(f);
     let picked = null;
     const upd = () => {
       const qty = +f.qty.value || 0, unit = +f.unit_price.value || 0, cost = +f.unit_cost.value || 0;
@@ -365,8 +366,9 @@
           <div><label class="label">Objet *</label><input name="label" required class="field" placeholder="Ex. Transport livraison Cocody"></div>
           <div class="grid grid-cols-2 gap-3"><div><label class="label">Montant *</label><input name="amount" type="number" min="1" step="100" required class="field font-extrabold"></div>
             <div><label class="label">Catégorie</label><select name="category" class="field">${Object.entries(d.categories).map(([k, v]) => `<option value="${k}" ${k === 'divers' ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
-          <div class="grid grid-cols-2 gap-3"><div><label class="label">Date</label><input name="day" type="date" max="${today()}" value="${today()}" class="field"></div>
-            <div><label class="label">Payé par</label><select name="payment_method" class="field">${Object.entries(d.payments).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div>
+          ${A.dayField ? A.dayField('Date de la dépense') : `<div><label class="label">Date</label><input name="day" type="date" max="${today()}" value="${today()}" class="field"></div>`}
+          <div class="grid grid-cols-2 gap-3">
+            <div class="col-span-2"><label class="label">Payé par</label><select name="payment_method" class="field">${Object.entries(d.payments).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div>
           <button class="w-full h-11 rounded-md bg-red-600 hover:bg-red-700 text-white font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">add</span>Enregistrer la dépense</button>
         </form>`)}
         <div class="space-y-4">
@@ -379,6 +381,7 @@
         </div>
       </div>`;
     bar.bind(page);
+    if (A.wireDay) A.wireDay($('#ex-form'));
     $('#ex-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       try { await call('/api/admin/expenses', { method: 'POST', body: Object.fromEntries(new FormData(e.target).entries()) }); toast('Dépense enregistrée ✓'); viewExpenses(); } catch (err) { toast(err.message, 'err'); }
