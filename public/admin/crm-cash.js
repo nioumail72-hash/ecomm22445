@@ -169,6 +169,7 @@
     const tile = (lbl, v, sub, cls = 'bg-white border border-ink-200') => `<div class="rounded-xl p-4 ${cls}"><div class="text-[11px] font-extrabold tracking-wider opacity-70">${lbl}</div><div class="text-2xl font-extrabold mt-1">${v}</div>${sub ? `<div class="text-xs mt-0.5 opacity-70">${sub}</div>` : ''}</div>`;
     const se = s.sales_entered || { n: 0, total: 0, due: 0 };
     return `
+      ${fix ? `<div class="mb-3 rounded-xl border border-cobalt-100 bg-cobalt-50 px-3 py-2 flex flex-wrap items-center gap-2 text-sm"><span class="material-symbols-outlined text-cobalt">edit_note</span><span class="flex-1 min-w-[180px]">Une erreur dans une opération ? Corrigez-la ici : le point est recalculé.</span><button type="button" data-goto-fix class="h-9 px-3 rounded-md bg-cobalt text-white font-bold text-sm flex items-center gap-1"><span class="material-symbols-outlined text-base">edit</span>Corriger une opération</button></div>` : ''}
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
         ${tile('ESPÈCES À REMETTRE', fmt(s.expected_cash), 'encaissé en espèces − sorties', 'bg-ink text-white')}
         ${tile('MOBILE MONEY REÇU', fmt(s.mobile), 'Wave, Orange, MTN, Moov')}
@@ -192,7 +193,7 @@
       ${perDayHtml(s)}
       ${detailLists(s)}
       ${(s.corrections || []).length ? `<div class="mt-4 rounded-xl border border-cobalt-100 bg-cobalt-50 p-3 text-sm"><div class="text-xs font-extrabold text-cobalt tracking-wider mb-1 flex items-center gap-1"><span class="material-symbols-outlined text-base">edit_note</span>CORRECTIONS APPORTÉES APRÈS L'ENVOI</div>${s.corrections.map((c) => `<div class="py-1">• ${esc(c.text)} <span class="text-[11px] text-ink-500">(${esc(c.by)}, ${ts(c.at)})</span></div>`).join('')}</div>` : ''}
-      <details class="mt-3" ${fix ? 'data-fix-list' : ''}><summary class="cursor-pointer text-sm font-bold text-cobalt">${fix ? 'Voir et corriger' : 'Voir'} chaque encaissement (${s.payments.length})</summary>
+      <details class="mt-3" ${fix ? 'data-fix-list open' : ''}><summary class="cursor-pointer text-sm font-bold text-cobalt">${fix ? 'Voir et corriger' : 'Voir'} chaque encaissement (${s.payments.length})</summary>
         ${fix ? '<p class="mt-1 text-xs text-ink-500">Une erreur de montant ou de mode de paiement ? Cliquez sur « Corriger » à côté de l’opération : le point est recalculé.</p>' : ''}
         <div class="mt-2 rounded-xl border border-ink-200 divide-y divide-ink-100 text-sm max-h-80 overflow-y-auto">${s.payments.map((p) => `<div class="px-3 py-2 flex items-center gap-3"><span class="material-symbols-outlined text-lg text-ink-400">${KIND_ICON[p.kind] || 'paid'}</span><span class="flex-1 min-w-0"><span class="block truncate">${esc(p.label)}</span><span class="text-[11px] text-ink-500">${ts(p.at)} · ${esc(PAY[p.method] || p.method)}${p.ref ? ' · ' + esc(p.ref) : ''}</span></span><b>${fmt(p.amount)}</b>${canPay(p) ? fixBtn('pay', p.id) : ''}</div>`).join('') || '<div class="px-3 py-6 text-center text-ink-400">Aucun encaissement sur cette période.</div>'}</div></details>`;
   }
@@ -231,6 +232,15 @@
     if (rm) rm.onclick = () => confirm('Annuler cette dépense ?') && send({ remove: true });
   }
   document.addEventListener('click', (e) => {
+    const g = e.target.closest('[data-goto-fix]');
+    if (g) {
+      const scope = g.closest('.fixed') || page;
+      const list = scope.querySelector('[data-fix-list]');
+      const n = scope.querySelectorAll('[data-fix-pay],[data-fix-exp]').length;
+      if (!n) return toast(state.mode === 'last' && !g.closest('.fixed') ? 'Aucune opération depuis le dernier point : ouvrez le point concerné (« Détail ») ou choisissez « Hier » / « Cette semaine ».' : 'Aucune opération à corriger sur cette période.', 'err');
+      if (list) { list.open = true; list.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      return;
+    }
     const b = e.target.closest('[data-fix-pay],[data-fix-exp]');
     if (!b) return;
     const type = b.dataset.fixPay ? 'pay' : 'exp';
@@ -330,7 +340,7 @@
           <div class="text-xs text-ink-700">${manager() ? 'Chaque semaine un point doit être fait : validez-les avant le prochain point.' : 'Renvoyez-lui le point sur WhatsApp ou rappelez-le-lui avant de faire le point de la semaine.'}</div></div>
         ${late.map((p) => `<button data-see="${p.id}" class="h-9 px-3 rounded-md bg-white border border-red-300 text-red-700 text-sm font-bold">${esc(p.ref)}</button>`).join('')}</div>` : ''}
       ${!manager() && pending.length ? `<div class="mt-4 rounded-2xl border border-bolt-200 bg-bolt-50 p-4"><div class="font-extrabold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-bolt-700">hourglass_top</span>Mes points en attente de validation par la patronne</div>
-        <div class="mt-2 divide-y divide-bolt-200">${pending.map((p) => `<div class="py-2 flex flex-wrap items-center gap-3 text-sm"><span class="flex-1 min-w-[180px]"><b>${esc(p.ref)}</b> · ${ts(p.since)} → ${ts(p.until)}<span class="block text-xs ${overdue(p) ? 'text-red-600 font-extrabold' : 'text-ink-500'}">${ageTxt(p)}${overdue(p) ? ' · rappel : toujours pas validé' : ''}</span></span><b>${fmt(p.declared_cash ?? p.expected_cash)}</b><button data-see="${p.id}" class="h-9 px-3 rounded-md bg-white border border-ink-200 font-bold flex items-center gap-1"><span class="material-symbols-outlined text-base text-[#16A34A]">chat</span>Voir / renvoyer</button></div>`).join('')}</div></div>` : ''}
+        <div class="mt-2 divide-y divide-bolt-200">${pending.map((p) => `<div class="py-2 flex flex-wrap items-center gap-3 text-sm"><span class="flex-1 min-w-[180px]"><b>${esc(p.ref)}</b> · ${ts(p.since)} → ${ts(p.until)}<span class="block text-xs ${overdue(p) ? 'text-red-600 font-extrabold' : 'text-ink-500'}">${ageTxt(p)}${overdue(p) ? ' · rappel : toujours pas validé' : ''}</span></span><b>${fmt(p.declared_cash ?? p.expected_cash)}</b><button data-see="${p.id}" class="h-9 px-3 rounded-md bg-white border border-ink-200 font-bold flex items-center gap-1"><span class="material-symbols-outlined text-base text-cobalt">edit</span>Voir / corriger / renvoyer</button></div>`).join('')}</div></div>` : ''}
       ${manager() && pending.length ? `<div class="mt-4 grid md:grid-cols-2 xl:grid-cols-3 gap-3">${pending.slice().sort((a, b) => overdue(b) - overdue(a)).map((p) => { const g = p.declared_cash !== null ? p.declared_cash - p.expected_cash : null; const od = overdue(p); return `
         <div class="rounded-2xl border-2 ${od ? 'border-red-300 bg-red-50/60' : 'border-emerald-200 bg-emerald-50/50'} p-4"><div class="flex items-start gap-2"><span class="material-symbols-outlined ${od ? 'text-red-600' : 'text-emerald-700'}">${od ? 'notification_important' : 'point_of_sale'}</span><div class="flex-1 min-w-0"><b>${esc(p.user_name)}</b><div class="text-xs text-ink-500">${ts(p.since)} → ${ts(p.until)}</div><div class="text-xs font-bold ${od ? 'text-red-600' : 'text-ink-500'}">${ageTxt(p)}${od ? ' · rappel : à valider' : ''}</div></div>${statusPill(p)}</div>
           <div class="mt-3 grid grid-cols-2 gap-2 text-sm"><div><div class="text-[11px] font-bold text-ink-500">ESPÈCES À REMETTRE</div><div class="text-xl font-extrabold">${fmt(p.declared_cash ?? p.expected_cash)}</div></div><div><div class="text-[11px] font-bold text-ink-500">TOTAL ENCAISSÉ</div><div class="text-xl font-extrabold">${fmt(p.total_in)}</div></div></div>

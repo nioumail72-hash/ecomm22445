@@ -327,7 +327,17 @@ function mount(admin, d) {
   admin.get('/cash/points/:id', (req, res) => {
     const p = db.prepare('SELECT * FROM cash_points WHERE id = ?').get(toInt(req.params.id));
     if (!p || (!isManager(req) && p.user_id !== uid(req))) return res.status(404).json({ error: 'Point introuvable.' });
-    res.json({ ...p, data: JSON.parse(p.data), owner_whatsapp: ownerWa() });
+    const data = JSON.parse(p.data);
+    // Points enregistrés avant la correction des opérations : on retrouve l'identifiant de chaque ligne
+    if (p.status !== 'recu') {
+      const findPay = db.prepare('SELECT id FROM payments WHERE at = ? AND kind = ? AND ref IS ? AND user_id IS ? ORDER BY id');
+      const findExp = db.prepare('SELECT id FROM expenses WHERE created_at = ? AND label = ? AND user_id IS ? ORDER BY id');
+      const used = new Set();
+      const pick = (rows) => { const r = rows.find((x) => !used.has(x.id)); if (r) used.add(r.id); return r ? r.id : undefined; };
+      for (const x of data.payments || []) if (!x.id) x.id = pick(findPay.all(x.at, x.kind, x.ref ?? null, p.user_id));
+      for (const x of data.expenses || []) if (!x.id) x.id = pick(findExp.all(x.at, x.label, p.user_id));
+    }
+    res.json({ ...p, data, owner_whatsapp: ownerWa() });
   });
 
   admin.post('/cash/points', (req, res) => {
