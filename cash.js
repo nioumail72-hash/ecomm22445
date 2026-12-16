@@ -43,10 +43,10 @@ function mount(admin, d) {
           OR (r.out_at >= @s AND r.out_at < @u))
       ORDER BY COALESCE(CASE WHEN r.source = 'site' THEN r.appointment_date END, substr(r.created_at, 1, 10)), r.id LIMIT 500`).all({ s: since, u: until, d0, d1 });
     const refs = rows.map((r) => r.ref);
-    const moves = refs.length ? db.prepare(`SELECT repair_ref, kind, label, qty, total_cost, supplier FROM part_moves WHERE kind IN ('out','external','return') AND repair_ref IN (${refs.map(() => '?').join(',')}) ORDER BY id`).all(...refs) : [];
+    const moves = refs.length ? db.prepare(`SELECT id, repair_ref, kind, label, qty, total_cost, supplier FROM part_moves WHERE kind IN ('out','external','return') AND repair_ref IN (${refs.map(() => '?').join(',')}) ORDER BY id`).all(...refs) : [];
     const items = rows.map((r) => {
       let iss = []; try { iss = JSON.parse(r.issues || '[]'); } catch { /* */ }
-      const parts = moves.filter((m) => m.repair_ref === r.ref).map((m) => ({ label: m.label, qty: m.kind === 'return' ? -m.qty : m.qty, origin: m.kind === 'external' ? 'ailleurs' : 'stock', supplier: m.supplier || '', cost: m.kind === 'external' ? m.total_cost : null }));
+      const parts = moves.filter((m) => m.repair_ref === r.ref).map((m) => ({ label: m.label, qty: m.kind === 'return' ? -m.qty : m.qty, origin: m.kind === 'external' ? 'ailleurs' : 'stock', supplier: m.supplier || '', cost: m.kind === 'external' ? m.total_cost : null, move_id: m.kind === 'out' ? m.id : undefined }));
       const received = r.source === 'site' ? r.appointment_date : r.created_at.slice(0, 10);
       return {
         ref: r.ref, deposit_ref: r.deposit_ref || '', source: r.source, received, received_in: received >= d0 && received <= d1,
@@ -199,6 +199,7 @@ function mount(admin, d) {
     const p = db.prepare('SELECT * FROM cash_points WHERE id = ?').get(toInt(req.params.id));
     if (!p || (!isManager(req) && p.user_id !== uid(req))) return res.status(404).json({ error: 'Point introuvable.' });
     const data = JSON.parse(p.data);
+    if (p.status !== 'recu') data.sav_report = savReport(p.since, p.until); // détail SAV à jour (pièces corrigées…)
     sendXlsx(res, workbook(data, p), `${fileName(data)}_${p.ref}`);
   });
 

@@ -50,12 +50,12 @@
   // Point du service après-vente : même disposition que la feuille hebdomadaire de la vendeuse + détail de chaque téléphone
   const dmy = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '');
   const ST_TONE = { recuperee: 'bg-ink-100 text-ink-600', prete: 'bg-emerald-100 text-emerald-700', en_reparation: 'bg-cobalt text-white', en_diagnostic: 'bg-indigo-50 text-indigo-700', annulee: 'bg-red-100 text-red-700' };
-  function savHtml(s) {
+  function savHtml(s, fix = false) {
     const r = s.sav_report;
     if (!r) return '';
     const t = r.totals;
     const th = (x, cls = 'text-right') => `<th class="px-3 py-2 ${cls}">${x}</th>`;
-    const parts = (x) => (x.parts.length ? x.parts.map((m) => `<div class="whitespace-nowrap">${m.qty} × ${esc(m.label)} <span class="text-[10px] font-bold rounded px-1 ${m.origin === 'stock' ? 'bg-cobalt-50 text-cobalt' : 'bg-bolt-100 text-bolt-700'}">${m.origin === 'stock' ? 'stock' : 'acheté ailleurs'}</span>${m.cost ? ` <span class="text-[11px] text-ink-500">${fmt(m.cost)}</span>` : ''}</div>`).join('') : '<span class="text-ink-400">—</span>');
+    const parts = (x) => (x.parts.length ? x.parts.map((m) => `<div class="whitespace-nowrap">${m.qty} × ${esc(m.label)} <span class="text-[10px] font-bold rounded px-1 ${m.origin === 'stock' ? 'bg-cobalt-50 text-cobalt' : 'bg-bolt-100 text-bolt-700'}">${m.origin === 'stock' ? 'stock' : 'acheté ailleurs'}</span>${m.cost ? ` <span class="text-[11px] text-ink-500">${fmt(m.cost)}</span>` : ''}${fix && m.move_id && m.qty > 0 ? `<button type="button" data-toext-cash="${m.move_id}" data-label="${esc(m.label)}" data-qty="${m.qty}" class="ml-1 text-[11px] font-bold text-bolt-700 hover:underline" title="La pièce a été achetée dans un autre magasin">✏️ achetée ailleurs ?</button>` : ''}</div>`).join('') : '<span class="text-ink-400">—</span>');
     return `<div class="mt-4 rounded-xl border border-ink-200 overflow-hidden">
       <div class="px-3 py-2 bg-bolt text-ink text-xs font-extrabold tracking-wider flex flex-wrap items-center gap-2"><span class="material-symbols-outlined text-base">build</span><span class="flex-1">POINT ${r.days.length > 1 ? 'HEBDOMADAIRE ' : 'DU JOUR '}DU SERVICE APRÈS-VENTE</span><span>${t.clients} client(s) reçu(s) · ${t.rendus} téléphone(s) rendu(s)</span></div>
       <div class="overflow-x-auto"><table class="w-full text-sm min-w-[640px]"><thead class="bg-ink-50 text-[11px] font-bold text-ink-500 tracking-wider"><tr>${th('DATE', 'text-left')}${th('JOUR', 'text-left')}${th('PIÈCES')}${th('MAIN D’ŒUVRE')}${th('TOTAL')}${th('RENDUS')}${th('PERSONNES REÇUES')}</tr></thead>
@@ -169,7 +169,7 @@
     const tile = (lbl, v, sub, cls = 'bg-white border border-ink-200') => `<div class="rounded-xl p-4 ${cls}"><div class="text-[11px] font-extrabold tracking-wider opacity-70">${lbl}</div><div class="text-2xl font-extrabold mt-1">${v}</div>${sub ? `<div class="text-xs mt-0.5 opacity-70">${sub}</div>` : ''}</div>`;
     const se = s.sales_entered || { n: 0, total: 0, due: 0 };
     return `
-      ${fix ? `<div class="mb-3 rounded-xl border border-cobalt-100 bg-cobalt-50 px-3 py-2 flex flex-wrap items-center gap-2 text-sm"><span class="material-symbols-outlined text-cobalt">edit_note</span><span class="flex-1 min-w-[180px]">Une erreur dans une opération ? Corrigez-la ici : le point est recalculé.</span><button type="button" data-goto-fix class="h-9 px-3 rounded-md bg-cobalt text-white font-bold text-sm flex items-center gap-1"><span class="material-symbols-outlined text-base">edit</span>Corriger une opération</button></div>` : ''}
+      ${fix ? `<div class="mb-3 rounded-xl border border-cobalt-100 bg-cobalt-50 px-3 py-2 flex flex-wrap items-center gap-2 text-sm"><span class="material-symbols-outlined text-cobalt">edit_note</span><span class="flex-1 min-w-[180px]">Une erreur (montant, mode de paiement, dépense, pièce « stock » achetée ailleurs) ? Corrigez-la ici : le point est recalculé.</span><button type="button" data-goto-fix class="h-9 px-3 rounded-md bg-cobalt text-white font-bold text-sm flex items-center gap-1"><span class="material-symbols-outlined text-base">edit</span>Corriger une opération</button></div>` : ''}
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
         ${tile('ESPÈCES À REMETTRE', fmt(s.expected_cash), 'encaissé en espèces − sorties', 'bg-ink text-white')}
         ${tile('MOBILE MONEY REÇU', fmt(s.mobile), 'Wave, Orange, MTN, Moov')}
@@ -189,7 +189,7 @@
       ${s.expenses.length || s.external.length ? `<div class="mt-4 rounded-xl border border-red-100 bg-red-50/40 p-3"><div class="text-xs font-extrabold text-red-700 tracking-wider mb-2">SORTIES D'ARGENT</div>
         <div class="divide-y divide-red-100 text-sm">${s.expenses.map((e) => `<div class="py-1.5 flex items-center gap-3"><span class="flex-1">${esc(e.label)} <span class="text-[11px] text-ink-500">· ${esc(PAY[e.method] || e.method)} · ${ts(e.at)}</span></span><b class="text-red-600">− ${fmt(e.amount)}</b>${fix && e.id ? fixBtn('exp', e.id) : ''}</div>`).join('')}
         ${s.external.map((x) => `<div class="py-1.5 flex gap-3"><span class="flex-1">Pièce achetée ailleurs : ${esc(x.label)} <span class="text-[11px] text-ink-500">· ${esc(x.supplier || '')}${x.ref ? ' · ' + esc(x.ref) : ''} · espèces</span></span><b class="text-red-600">− ${fmt(x.amount)}</b></div>`).join('')}</div></div>` : ''}
-      ${savHtml(s)}
+      ${savHtml(s, fix)}
       ${perDayHtml(s)}
       ${detailLists(s)}
       ${(s.corrections || []).length ? `<div class="mt-4 rounded-xl border border-cobalt-100 bg-cobalt-50 p-3 text-sm"><div class="text-xs font-extrabold text-cobalt tracking-wider mb-1 flex items-center gap-1"><span class="material-symbols-outlined text-base">edit_note</span>CORRECTIONS APPORTÉES APRÈS L'ENVOI</div>${s.corrections.map((c) => `<div class="py-1">• ${esc(c.text)} <span class="text-[11px] text-ink-500">(${esc(c.by)}, ${ts(c.at)})</span></div>`).join('')}</div>` : ''}
@@ -236,9 +236,28 @@
     if (g) {
       const scope = g.closest('.fixed') || page;
       const list = scope.querySelector('[data-fix-list]');
-      const n = scope.querySelectorAll('[data-fix-pay],[data-fix-exp]').length;
+      const n = scope.querySelectorAll('[data-fix-pay],[data-fix-exp],[data-toext-cash]').length;
       if (!n) return toast(state.mode === 'last' && !g.closest('.fixed') ? 'Aucune opération depuis le dernier point : ouvrez le point concerné (« Détail ») ou choisissez « Hier » / « Cette semaine ».' : 'Aucune opération à corriger sur cette période.', 'err');
       if (list) { list.open = true; list.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      return;
+    }
+    const px = e.target.closest('[data-toext-cash]');
+    if (px) {
+      const { box, close } = modal('Pièce achetée ailleurs', 'storefront', `<form class="space-y-4">
+        <div class="rounded-lg bg-ink-50 px-3 py-2 text-sm"><b>${esc(px.dataset.qty)} × ${esc(px.dataset.label)}</b><div class="text-xs text-ink-500">enregistrée « du stock » par erreur</div></div>
+        <p class="text-sm text-ink-600">La pièce sera <b>remise dans le stock</b> et notée comme achetée dans un autre magasin. Le prix payé sort de la caisse et le point est recalculé.</p>
+        <div class="grid grid-cols-2 gap-3"><div><label class="label">Prix payé (par pièce) *</label><input name="unit_cost" type="number" min="1" step="any" required class="field font-extrabold"></div>
+          <div><label class="label">Magasin <span class="font-normal text-ink-400">(facultatif)</span></label><input name="supplier" class="field" placeholder="Ex. Boutique Ali, Adjamé"></div></div>
+        <button class="w-full h-11 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">check</span>Corriger</button></form>`);
+      box.querySelector('form').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const f = ev.target;
+        try {
+          const r = await call(`/api/admin/parts/moves/${px.dataset.toextCash}/external`, { method: 'POST', body: { unit_cost: f.unit_cost.value, supplier: f.supplier.value } });
+          close(); toast(r.points.length ? `Corrigé ✓ — point ${r.points.join(', ')} mis à jour` : r.today ? 'Corrigé ✓ — le prix payé compte dans le point en cours' : 'Corrigé ✓ — pièce remise en stock');
+          if (AFTER_FIX) AFTER_FIX();
+        } catch (ex) { toast(ex.message, 'err'); }
+      });
       return;
     }
     const b = e.target.closest('[data-fix-pay],[data-fix-exp]');
