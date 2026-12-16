@@ -140,6 +140,35 @@ function mount(admin, d) {
     log(req, 'part_return', m.repair_ref, `Retour en stock : ${qty} × ${m.label}`);
     res.json({ ok: true });
   });
+  // Erreur de saisie : pièce enregistrée « du stock » alors qu'elle a été achetée ailleurs.
+  // La pièce revient en stock et la ligne devient un achat extérieur (sortie d'espèces dans le point de caisse).
+  admin.post('/parts/moves/:id/external', (req, res) => {
+    const m = db.prepare("SELECT * FROM part_moves WHERE id = ? AND kind = 'out'").get(toInt(req.params.id));
+    if (!m) return res.status(404).json({ error: 'Sortie de stock introuvable.' });
+    const b = req.body || {};
+    const cost = pos(b.unit_cost);
+    if (!cost) return res.status(400).json({ error: 'Indiquez le prix payé pour la pièce.' });
+    if (!isManager(req) && req.admin.role !== 'vendeur' && m.user_id !== req.admin.id) return res.status(403).json({ error: 'Seule la personne qui a enregistré la pièce, la boutique ou la patronne peut corriger.' });
+    const returns = db.prepare("SELECT * FROM part_moves WHERE kind = 'return' AND note = ?").all(`#${m.id}`);
+    const left = m.qty - returns.reduce((a, x) => a + x.qty, 0);
+    if (left <= 0) return res.status(400).json({ error: 'Cette pièce a déjà été remise en stock.' });
+    // la sortie d'argent est comptée dans la caisse de la vendeuse qui corrige (sinon celle de l'auteur)
+    const payer = req.admin.role === 'vendeur' ? { id: req.admin.id, name: req.admin.name } : { id: m.user_id, name: m.user_name };
+    // si le point de ce jour-là est déjà validé (ou trop ancien), la sortie d'argent va dans le point en cours
+    const err = d.cashFixCheck ? d.cashFixCheck({ admin: { ...req.admin, role: 'vendeur', id: payer.id } }, payer.id, m.at) : null;
+    const at = err ? new Date().toISOString().replace('T', ' ').slice(0, 19) : m.at;
+    const supplier = str(b.supplier, 80).trim() || null;
+    db.transaction(() => {
+      if (m.part_id) db.prepare("UPDATE parts SET qty = qty + ?, updated_at = datetime('now') WHERE id = ?").run(left, m.part_id);
+      for (const x of returns) db.prepare('DELETE FROM part_moves WHERE id = ?').run(x.id);
+      db.prepare("UPDATE part_moves SET kind = 'external', qty = ?, unit_cost = ?, total_cost = ?, supplier = ?, note = ?, user_id = ?, user_name = ?, at = ? WHERE id = ?")
+        .run(left, cost, left * cost, supplier, `Corrigé : enregistrée du stock par erreur le ${m.at.slice(0, 16)}`, payer.id, payer.name, at, m.id);
+    })();
+    const text = `Pièce ${left} × ${m.label} : « du stock » → « achetée ailleurs »${supplier ? ` (${supplier})` : ''} ${(left * cost).toLocaleString('fr-FR')} F, remise en stock`;
+    const points = d.refreshCashPoints ? d.refreshCashPoints(payer.id, at, text, req) : [];
+    log(req, 'part_fix', m.repair_ref, `Correction : ${text}${points.length ? ` (point ${points.join(', ')} mis à jour)` : ''}`.slice(0, 300), left * cost);
+    res.json({ ok: true, points, today: at !== m.at });
+  });
   // Annulation d'un mouvement saisi par erreur (administration)
   admin.delete('/parts/moves/:id', (req, res) => {
     if (!isManager(req)) return res.status(403).json({ error: 'Réservé à l’administration.' });

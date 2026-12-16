@@ -246,6 +246,8 @@ function mount(admin, d) {
     }
     return pts.map((p) => p.ref);
   };
+  d.cashFixCheck = fixCheck; // utilisés aussi par le stock (pièce mal enregistrée)
+  d.refreshCashPoints = refreshPoints;
   const F = (n) => `${Number(n || 0).toLocaleString('fr-FR')} F`;
   admin.post('/cash/fix', (req, res) => {
     const b = req.body || {};

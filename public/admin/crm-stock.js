@@ -199,7 +199,7 @@
     host.innerHTML = `<h2 class="font-extrabold flex items-center gap-2 mb-3"><span class="material-symbols-outlined text-cobalt">memory</span>Pièces utilisées</h2>
       ${d.moves.length ? `<div class="space-y-2">${d.moves.filter((m) => m.kind !== 'return').map((m) => { const back = returned(m); return `<div class="rounded-lg border border-ink-200 px-3 py-2 text-sm">
         <div class="flex items-start justify-between gap-2"><div><b>${m.qty} × ${esc(m.label)}</b><div class="text-[11px] text-ink-500">${LBL[m.kind] || m.kind}${m.supplier ? ` · ${esc(m.supplier)}` : ''} · ${esc(m.user_name || '')} · ${date(m.at)}</div></div><b>${fmt(m.total_cost)}</b></div>
-        ${m.kind === 'out' ? (back ? `<div class="text-[11px] text-ink-500 mt-1">${back} remise(s) en stock</div>` : `<button data-ret="${m.id}" class="text-[11px] font-bold text-ink-500 hover:text-cobalt mt-1">Pièce non utilisée : remettre en stock</button>`) : ''}</div>`; }).join('')}</div>
+        ${m.kind === 'out' ? `<div class="mt-1 flex flex-wrap gap-x-4 gap-y-1">${back ? `<span class="text-[11px] text-ink-500">${back} remise(s) en stock</span>` : `<button data-ret="${m.id}" class="text-[11px] font-bold text-ink-500 hover:text-cobalt">Pièce non utilisée : remettre en stock</button>`}${back < m.qty ? `<button data-toext="${m.id}" class="text-[11px] font-bold text-bolt-700 hover:underline flex items-center gap-0.5"><span class="material-symbols-outlined text-sm">storefront</span>Erreur : achetée ailleurs</button>` : ''}</div>` : ''}</div>`; }).join('')}</div>
         <div class="mt-2 flex justify-between text-sm"><span class="text-ink-500">Coût des pièces</span><b>${fmt(d.cost)}</b></div>
         ${r.total_amount ? `<div class="flex justify-between text-sm"><span class="text-ink-500">Marge sur la prestation</span><b class="${r.total_amount - d.cost >= 0 ? 'text-emerald-700' : 'text-red-600'}">${fmt(r.total_amount - d.cost)}</b></div>` : ''}`
         : '<p class="text-sm text-ink-500">Aucune pièce enregistrée pour cette réparation.</p>'}
@@ -209,6 +209,21 @@
       </div>`;
     host.querySelector('[data-pout]').onclick = () => outModal(r, pd.parts, reload);
     host.querySelector('[data-pext]').onclick = () => externalModal(r, pd.parts, reload);
+    host.querySelectorAll('[data-toext]').forEach((b) => b.addEventListener('click', () => {
+      const m = d.moves.find((x) => String(x.id) === b.dataset.toext);
+      const left = m.qty - returned(m);
+      const { box, close } = modal('Pièce achetée ailleurs', 'storefront', `<form class="space-y-4">
+        <div class="rounded-lg bg-ink-50 px-3 py-2 text-sm"><b>${left} × ${esc(m.label)}</b><div class="text-xs text-ink-500">enregistrée « du stock » le ${date(m.at)} par ${esc(m.user_name || '')}</div></div>
+        <p class="text-sm text-ink-600">La pièce sera <b>remise dans le stock</b> et notée comme achetée dans un autre magasin. Le prix payé sort de la caisse : le point de caisse est recalculé.</p>
+        <div class="grid grid-cols-2 gap-3"><div><label class="label">Prix payé (par pièce) *</label><input name="unit_cost" type="number" min="1" step="any" required class="field font-extrabold"></div>
+          <div><label class="label">Magasin <span class="font-normal text-ink-400">(facultatif)</span></label><input name="supplier" class="field" placeholder="Ex. Boutique Ali, Adjamé"></div></div>
+        <button class="w-full h-11 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">check</span>Corriger</button></form>`);
+      box.querySelector('form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const f = e.target;
+        try { const r2 = await call(`/api/admin/parts/moves/${m.id}/external`, { method: 'POST', body: { unit_cost: f.unit_cost.value, supplier: f.supplier.value } }); close(); toast(r2.points.length ? `Corrigé ✓ — point ${r2.points.join(', ')} mis à jour` : r2.today ? 'Corrigé ✓ — pièce remise en stock, le prix payé compte dans le point en cours' : 'Corrigé ✓ — pièce remise en stock'); reload(); } catch (ex) { toast(ex.message, 'err'); }
+      });
+    }));
     host.querySelectorAll('[data-ret]').forEach((b) => b.addEventListener('click', async () => {
       try { await call(`/api/admin/parts/moves/${b.dataset.ret}/return`, { method: 'POST', body: {} }); toast('Remise en stock ✓'); reload(); } catch (e) { toast(e.message, 'err'); }
     }));
