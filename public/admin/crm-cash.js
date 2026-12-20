@@ -427,4 +427,42 @@
   }
 
   routes['points-caisse'] = ['Point de caisse', viewCash];
+
+  // ---------- Suivi SAV & encaissements (vue distincte du point de caisse) ----------
+  async function viewSavTracking() {
+    if (!A.me() || role() === 'reparateur') { location.hash = 'reparations'; return; }
+    const from = monday(today()), to = today();
+    const qs = new URLSearchParams({ since: from, until: to });
+    let s;
+    try { s = await call('/api/admin/cash/summary?' + qs); }
+    catch (e) { page.innerHTML = '<p class="text-red-600 font-bold">' + esc(e.message) + '</p>'; return; }
+    const r = s.sav_report || { days: [], items: [], totals: {} };
+    const money = (n) => fmt(Number(n) || 0);
+    const rows = r.items.filter(x => x.out_in).map(x => {
+      const external = (x.parts || []).filter(p => p.origin === 'ailleurs').reduce((a,p) => a + (Number(p.cost)||0), 0);
+      const stock = (x.parts || []).filter(p => p.origin === 'stock').map(p => p.label).join(', ');
+      const elsewhere = (x.parts || []).filter(p => p.origin === 'ailleurs').map(p => p.label).join(', ');
+      const net = (Number(x.total)||0) - external;
+      return { ...x, external, net, stock, elsewhere };
+    });
+    const sum = k => rows.reduce((a,x) => a + (Number(x[k])||0),0);
+    page.innerHTML = `
+      <div class="flex flex-wrap items-end justify-between gap-3"><div><h2 class="text-2xl font-extrabold">Suivi SAV & encaissements</h2>
+      <p class="text-sm text-ink-500">Semaine du ${dmy(from)} au ${dmy(to)} · Vue complémentaire, sans modifier le point de caisse.</p></div>
+      <button id="sav-track-refresh" class="h-10 px-4 rounded-md border border-ink-200 font-bold">Actualiser</button></div>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
+        ${[['Clients réglés',rows.length],['Total encaissé',money(sum('total'))],['Achats externes',money(sum('external'))],['Reste après achats',money(sum('net'))]].map(([l,v])=>`<div class="rounded-xl border border-ink-200 bg-white p-4"><div class="text-xs font-bold text-ink-500">${l}</div><div class="text-xl font-extrabold mt-1">${v}</div></div>`).join('')}
+      </div>
+      <div class="mt-4 rounded-xl border border-ink-200 overflow-hidden"><div class="p-3 font-extrabold">Détail des réparations rendues</div>
+      <div class="overflow-x-auto"><table class="w-full min-w-[850px] text-sm"><thead class="bg-ink-50 text-left text-xs text-ink-500"><tr>
+      <th class="p-3">Date</th><th class="p-3">Réf. / Client</th><th class="p-3">Pièce / provenance</th><th class="p-3 text-right">Pièce facturée</th><th class="p-3 text-right">Main-d’œuvre</th><th class="p-3 text-right">Payé client</th><th class="p-3 text-right">Achat externe</th><th class="p-3 text-right">Reste FAB</th></tr></thead>
+      <tbody class="divide-y divide-ink-100">${rows.map(x=>`<tr><td class="p-3 whitespace-nowrap">${dmy(x.out_day)}</td><td class="p-3"><b>${esc(x.ref)}</b><br>${esc(x.client||'')}</td>
+      <td class="p-3">${x.stock ? '<span class="text-cobalt">Stock :</span> '+esc(x.stock)+'<br>' : ''}${x.elsewhere ? '<span class="text-bolt-700">Ailleurs :</span> '+esc(x.elsewhere) : '—'}</td>
+      <td class="p-3 text-right">${money(x.part_amount)}</td><td class="p-3 text-right">${money(x.labor_amount)}</td><td class="p-3 text-right font-bold">${money(x.total)}</td><td class="p-3 text-right">${money(x.external)}</td><td class="p-3 text-right font-extrabold">${money(x.net)}</td></tr>`).join('') || '<tr><td colspan="8" class="p-6 text-center text-ink-400">Aucune réparation rendue cette semaine.</td></tr>'}</tbody>
+      <tfoot class="bg-ink-50 font-extrabold"><tr><td class="p-3" colspan="5">TOTAL</td><td class="p-3 text-right">${money(sum('total'))}</td><td class="p-3 text-right">${money(sum('external'))}</td><td class="p-3 text-right">${money(sum('net'))}</td></tr></tfoot></table></div></div>
+      <p class="text-xs text-ink-500 mt-3">Le « reste FAB » est calculé comme montant payé par le client moins les achats de pièces enregistrés comme « achetés ailleurs ». Les pièces issues du stock ne sont pas déduites ici. Les achats externes doivent être correctement enregistrés dans le suivi des pièces.</p>`;
+    $('#sav-track-refresh').onclick = viewSavTracking;
+  }
+  routes['suivi-sav'] = ['Suivi SAV & encaissements', viewSavTracking];
+
 })();
