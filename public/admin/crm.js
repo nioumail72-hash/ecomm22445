@@ -137,6 +137,21 @@
       const total = (+f.part_amount.value || 0) + (+f.labor_amount.value || 0);
       if (partner && pad.empty() && !confirm('Pas de signature : continuer quand même ?')) return;
       if (f.outcome.value === 'repare' && !total && !confirm('Montant à 0 : continuer quand même ?')) return;
+      const methodLabel = ({ especes: 'Espèces', wave: 'Wave', orange: 'Orange Money', mtn: 'MTN MoMo', moov: 'Moov Money', compte: 'Compte partenaire' })[f.payment_method.value] || f.payment_method.value;
+      const preview = [
+        'VÉRIFICATION AVANT VALIDATION',
+        'Appareil : ' + (r.brand || '') + ' ' + (r.model || ''),
+        'Client : ' + (r.customer_name || ''),
+        'Résultat : ' + (f.outcome.value === 'repare' ? 'Réparé' : 'Pas réparé'),
+        'Montant pièce : ' + fmt(+f.part_amount.value || 0),
+        "Main d’œuvre : " + fmt(+f.labor_amount.value || 0),
+        'TOTAL À ENCAISSER : ' + fmt(total),
+        'Règlement : ' + methodLabel,
+        'Date : ' + (f.day.value || today()),
+        '',
+        'Confirmer l’enregistrement de cette remise ?'
+      ].join('\\n');
+      if (!confirm(preview)) return;
       const btn = f.querySelector('button:not([type])'); btn.disabled = true;
       try {
         if (partner && f.motherboard && !!f.motherboard.checked !== !!r.motherboard) await call(`/api/admin/repairs/${encodeURIComponent(r.ref)}`, { method: 'PUT', body: { motherboard: f.motherboard.checked ? 1 : 0 } });
