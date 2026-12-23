@@ -160,5 +160,6 @@ L'indexation prend en général quelques jours à quelques semaines.
 ## Sauvegardes
 
 Toute la boutique tient dans le dossier de données : `boutique.db` et `uploads/`.
+- Le plus simple : **Admin › Utilisateurs › Télécharger la sauvegarde** (super admin). Le ZIP contient `boutique.db` et les photos. Pour déménager : arrêtez le site sur le nouvel hébergeur, décompressez le ZIP dans son dossier `DATA_DIR`, supprimez `boutique.db-wal` et `boutique.db-shm` s'ils existent, puis redémarrez.
 - Railway : utilisez les **backups** du volume (onglet du volume).
 - VPS : planifiez une copie quotidienne de `data/`, par exemple avec `rsync` ou `rclone` vers Google Drive.

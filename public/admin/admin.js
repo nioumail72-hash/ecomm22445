@@ -1234,6 +1234,11 @@
           <p class="text-xs text-ink-500">À sa première connexion, la personne reçoit un code sur WhatsApp puis crée son mot de passe. Chaque connexion vous est signalée par WhatsApp.</p>
         </form>`)}
       </div>
+      ${card(`<div class="p-5">
+        <h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">download</span>Sauvegarde de la boutique</h2>
+        <p class="text-sm text-ink-600 mt-1">Télécharge un fichier ZIP avec toute la base de données (produits, commandes, clients, SAV, caisse) et toutes les photos. Il contient des données privées : ne le partagez pas.</p>
+        <a href="/api/admin/backup" download class="mt-3 w-full h-11 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">download</span>Télécharger la sauvegarde</a>
+      </div>`, 'mt-6')}
       ${card(`<div id="reset-box" class="p-5"><div class="text-sm text-ink-400">Chargement…</div></div>`, 'mt-6 border-2 !border-red-200')}`;
     // Secours : mot de passe provisoire envoyé depuis le WhatsApp de l'admin (sans Green-API)
     const tempAccess = async (id, why = '') => {

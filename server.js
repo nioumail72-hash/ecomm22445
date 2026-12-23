@@ -17,6 +17,7 @@ const cash = require('./cash');
 const importExcel = require('./import-excel');
 const imei = require('./imei');
 const seo = require('./seo');
+const backup = require('./backup');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
@@ -1334,6 +1335,12 @@ admin.post('/repairs-delete', requireSuper, (req, res) => {
   console.log(`🗑  ${deleted} réparation(s) supprimée(s) par ${req.admin.name}`);
   res.json({ ok: true, deleted });
 });
+
+// Télécharger toute la boutique (base + photos) en un ZIP (super admin)
+admin.get('/backup', requireSuper, backup({
+  db, DATA_DIR, UPLOAD_DIR,
+  log: (req, n) => { if (crmApi.logActivity) crmApi.logActivity(req, 'backup', null, `Sauvegarde complète téléchargée (${n} fichiers)`); },
+}));
 
 // Réinitialisation des données d'essai (super admin) : ventes caisse, SAV, encaissements/points, dépenses.
 // Une copie complète de la base est faite avant (DATA_DIR/sauvegardes).
