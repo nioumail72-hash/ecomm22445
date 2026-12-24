@@ -163,7 +163,7 @@
       ${alerts.length ? `<div class="mt-4 grid md:grid-cols-2 xl:grid-cols-3 gap-2 no-print">${alerts.map(([ic, t, href, cls]) => `<a href="${href}" class="rounded-xl border px-4 py-3 text-sm font-bold flex items-center gap-2 hover:shadow-card transition ${cls}"><span class="material-symbols-outlined">${ic}</span><span class="flex-1">${t}</span><span class="material-symbols-outlined text-base opacity-60">chevron_right</span></a>`).join('')}</div>` : ''}
 
       <div class="mt-4 grid sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        ${streamCard(STREAMS[0], [['Téléphones rendus', c.sav.count], ['Réparés', `${c.sav.repaired} / ${c.sav.count}`], ['À l’atelier maintenant', w.at_shop]], '#reparations')}
+        ${streamCard(STREAMS[0], [['Téléphones rendus', c.sav.count], ['Réparés', `${c.sav.repaired} / ${c.sav.count}`], ['Total main d’œuvre', fmt(c.sav.labor)], ['Total pièces achetées ailleurs', fmt(c.sav.external)], ['À l’atelier maintenant', w.at_shop]], '#reparations')}
         ${streamCard(STREAMS[1], [['Téléphones rendus', c.partner.count], ['Réparés', `${c.partner.repaired} / ${c.partner.count}`], ['Paiements reçus', fmt(c.partner.paid)]], '#partenaires')}
         ${streamCard(STREAMS[2], [['Articles vendus', c.shop.qty], ['Bénéfice', fmt(c.shop.profit)], ['Reste à encaisser', fmt(c.shop.due)]], '#caisse')}
         ${streamCard(STREAMS[3], [['Commandes livrées', c.site.count], ['Bénéfice', c.site.ca ? fmt(c.site.profit) : '—'], ['Commandes en cours', w.orders_pending]], '#commandes')}

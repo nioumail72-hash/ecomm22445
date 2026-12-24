@@ -12,10 +12,16 @@ function mount(admin, d) {
   // Chiffres par jour sur [from, to] : une seule lecture par table, regroupée par jour
   function buckets(from, to) {
     const end = nx(to), B = {};
-    const b = (dd) => (B[dd] = B[dd] || { savP: { n: 0, ca: 0, ok: 0 }, savB: { n: 0, ca: 0, ok: 0 }, shop: { n: 0, qty: 0, ca: 0, cost: 0, paid: 0, nocost: 0 }, site: { n: 0, ca: 0 }, siteCost: { c: 0, missing: 0 }, parts: { used: 0, external: 0, bought: 0 }, exp: { n: 0, total: 0 }, partnerPaid: 0 });
-    all(`SELECT substr(out_at, 1, 10) AS d, source = 'partenaire' AS p, COUNT(*) AS n, COALESCE(SUM(total_amount), 0) AS ca, SUM(CASE WHEN outcome = 'repare' THEN 1 ELSE 0 END) AS ok
+    const b = (dd) => (B[dd] = B[dd] || { savP: { n: 0, ca: 0, ok: 0, labor: 0, ext: 0 }, savB: { n: 0, ca: 0, ok: 0, labor: 0, ext: 0 }, shop: { n: 0, qty: 0, ca: 0, cost: 0, paid: 0, nocost: 0 }, site: { n: 0, ca: 0 }, siteCost: { c: 0, missing: 0 }, parts: { used: 0, external: 0, bought: 0 }, exp: { n: 0, total: 0 }, partnerPaid: 0 });
+    all(`SELECT substr(out_at, 1, 10) AS d, source = 'partenaire' AS p, COUNT(*) AS n, COALESCE(SUM(total_amount), 0) AS ca, SUM(CASE WHEN outcome = 'repare' THEN 1 ELSE 0 END) AS ok,
+      COALESCE(SUM(labor_amount), 0) AS labor
       FROM repairs WHERE status = 'recuperee' AND out_at >= ? AND out_at < ? GROUP BY d, p`, from, end)
-      .forEach((r) => { const x = b(r.d)[r.p ? 'savB' : 'savP']; x.n += r.n; x.ca += r.ca; x.ok += r.ok || 0; });
+      .forEach((r) => { const x = b(r.d)[r.p ? 'savB' : 'savP']; x.n += r.n; x.ca += r.ca; x.ok += r.ok || 0; x.labor += r.labor; });
+    // Pièces achetées ailleurs pour ces mêmes téléphones rendus (quel que soit le jour de l'achat)
+    all(`SELECT substr(r.out_at, 1, 10) AS d, r.source = 'partenaire' AS p, COALESCE(SUM(m.total_cost), 0) AS ext
+      FROM repairs r JOIN part_moves m ON m.repair_ref = r.ref AND m.kind = 'external'
+      WHERE r.status = 'recuperee' AND r.out_at >= ? AND r.out_at < ? GROUP BY d, p`, from, end)
+      .forEach((r) => { b(r.d)[r.p ? 'savB' : 'savP'].ext += r.ext; });
     all(`SELECT day AS d, COUNT(*) AS n, COALESCE(SUM(qty), 0) AS qty, COALESCE(SUM(total), 0) AS ca, COALESCE(SUM(cost_total), 0) AS cost, COALESCE(SUM(paid_amount), 0) AS paid,
       SUM(CASE WHEN cost_total = 0 THEN 1 ELSE 0 END) AS nocost FROM sales WHERE day BETWEEN ? AND ? GROUP BY day`, from, to)
       .forEach((r) => { b(r.d).shop = { n: r.n, qty: r.qty, ca: r.ca, cost: r.cost, paid: r.paid, nocost: r.nocost || 0 }; });
@@ -36,7 +42,7 @@ function mount(admin, d) {
   }
   // Somme des jours [from, to] → mêmes chiffres qu'avant (CA, bénéfice, dépenses…)
   function sum(B, from, to) {
-    const t = { savP: { n: 0, ca: 0, ok: 0 }, savB: { n: 0, ca: 0, ok: 0 }, shop: { n: 0, qty: 0, ca: 0, cost: 0, paid: 0, nocost: 0 }, site: { n: 0, ca: 0 }, siteCost: { c: 0, missing: 0 }, parts: { used: 0, external: 0, bought: 0 }, exp: { n: 0, total: 0 }, partnerPaid: 0 };
+    const t = { savP: { n: 0, ca: 0, ok: 0, labor: 0, ext: 0 }, savB: { n: 0, ca: 0, ok: 0, labor: 0, ext: 0 }, shop: { n: 0, qty: 0, ca: 0, cost: 0, paid: 0, nocost: 0 }, site: { n: 0, ca: 0 }, siteCost: { c: 0, missing: 0 }, parts: { used: 0, external: 0, bought: 0 }, exp: { n: 0, total: 0 }, partnerPaid: 0 };
     for (let dd = from; dd <= to; dd = nx(dd)) {
       const x = B[dd]; if (!x) continue;
       for (const k of Object.keys(t)) { if (typeof t[k] === 'number') t[k] += x[k]; else for (const f of Object.keys(t[k])) t[k][f] += x[k][f]; }
@@ -48,7 +54,7 @@ function mount(admin, d) {
     return {
       ca, gross, net: gross - exp.total, rest: ca - exp.total,
       streams: { sav: savP.ca, partner: savB.ca, shop: shop.ca, site: site.ca },
-      sav: { count: savP.n, repaired: savP.ok, ca: savP.ca },
+      sav: { count: savP.n, repaired: savP.ok, ca: savP.ca, labor: savP.labor, external: savP.ext },
       partner: { count: savB.n, repaired: savB.ok, ca: savB.ca, paid: partnerPaid },
       shop: { count: shop.n, qty: shop.qty, ca: shop.ca, cost: shop.cost, profit: shop.ca - shop.cost, due: shop.ca - shop.paid, no_cost: shop.nocost },
       site: { count: site.n, ca: site.ca, cost: siteCost.c, profit: site.ca - siteCost.c, missing_cost: siteCost.missing },
