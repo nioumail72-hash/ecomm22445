@@ -18,6 +18,7 @@ const importExcel = require('./import-excel');
 const imei = require('./imei');
 const seo = require('./seo');
 const backup = require('./backup');
+const restore = require('./restore');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
@@ -30,7 +31,7 @@ function persistentSecret() {
   db.prepare("INSERT INTO settings (key, value) VALUES ('secret_key', ?)").run(v);
   return v;
 }
-const SESSION_SECRET = process.env.SESSION_SECRET || persistentSecret();
+let SESSION_SECRET = process.env.SESSION_SECRET || persistentSecret(); // relue après une restauration
 // Adresse publique du site : ignorée si ce n'est pas une vraie URL ou si c'est une valeur d'exemple
 const PUBLIC_URL = (() => {
   const v = String(process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
@@ -1340,6 +1341,15 @@ admin.post('/repairs-delete', requireSuper, (req, res) => {
 admin.get('/backup', requireSuper, backup({
   db, DATA_DIR, UPLOAD_DIR,
   log: (req, n) => { if (crmApi.logActivity) crmApi.logActivity(req, 'backup', null, `Sauvegarde complète téléchargée (${n} fichiers)`); },
+}));
+// Remettre une sauvegarde en place, sans redémarrage (super admin)
+admin.use('/restore', requireSuper, restore({
+  db, DATA_DIR, UPLOAD_DIR,
+  onRestored: (req, photos) => {
+    SESSION_SECRET = process.env.SESSION_SECRET || persistentSecret(); // liens PDF de la sauvegarde de nouveau valides
+    dataVersion++;
+    if (crmApi.logActivity) crmApi.logActivity(req, 'restore', null, `Sauvegarde restaurée (${photos} photos)`);
+  },
 }));
 
 // Réinitialisation des données d'essai (super admin) : ventes caisse, SAV, encaissements/points, dépenses.

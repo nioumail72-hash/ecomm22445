@@ -1167,6 +1167,79 @@
     });
   }
 
+  // Restaurer une sauvegarde (super admin) : envoi par morceaux, contrôle, puis confirmation
+  function mountRestore() {
+    const box = $('#restore-box');
+    if (!box) return;
+    const title = `<h2 class="font-extrabold flex items-center gap-2"><span class="material-symbols-outlined text-cobalt">upload_file</span>Restaurer une sauvegarde</h2>`;
+    const day = (d) => (d ? new Date(`${d.replace(' ', 'T')}Z`).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'aucune');
+    const start = (err = '') => {
+      box.innerHTML = `${title}
+        <p class="text-sm text-ink-600 mt-1">Choisissez le fichier ZIP téléchargé avec le bouton ci-dessus. Il est d'abord vérifié : rien ne change sur le site avant votre confirmation.</p>
+        ${err ? `<p id="restore-err" class="text-sm rounded-lg bg-red-50 text-red-700 p-3 mt-3">${esc(err)}</p>` : ''}
+        <label class="mt-3 w-full h-11 rounded-md border border-ink-200 font-extrabold flex items-center justify-center gap-2 cursor-pointer"><span class="material-symbols-outlined">upload_file</span>Choisir la sauvegarde<input id="restore-file" type="file" accept=".zip,.db" class="sr-only"></label>`;
+      $('#restore-file').addEventListener('change', (e) => { if (e.target.files[0]) send(e.target.files[0]); });
+    };
+    const progress = (label, pct) => {
+      if (!$('#restore-bar')) box.innerHTML = `${title}<p id="restore-label" class="text-sm text-ink-600 mt-3"></p>
+        <div class="mt-2 h-2 rounded-full bg-ink-100 overflow-hidden"><div id="restore-bar" class="h-2 bg-emerald-500 transition-all w-0"></div></div>
+        <p class="text-xs text-ink-500 mt-2">Gardez cette page ouverte.</p>`;
+      $('#restore-label').textContent = label;
+      $('#restore-bar').style.width = `${pct}%`;
+    };
+    const leave = (e) => { e.preventDefault(); };
+    const send = async (file) => {
+      window.addEventListener('beforeunload', leave);
+      try {
+        progress('Préparation…', 0);
+        const { id, chunk } = await call('/api/admin/restore/start', { method: 'POST', body: { size: file.size } });
+        let at = 0, tries = 0;
+        while (at < file.size) {
+          try {
+            const res = await fetch(`/api/admin/restore/${id}?at=${at}`, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: file.slice(at, at + chunk) });
+            const out = await res.json().catch(() => ({}));
+            if (!res.ok) throw Object.assign(new Error(out.error || `Erreur ${res.status}`), { stop: res.status < 500 && res.status !== 408 });
+            if (out.received <= at) throw new Error('Envoi bloqué');
+            at = out.received; tries = 0;
+          } catch (e) {
+            if (e.stop || ++tries > 6) throw new Error(e.stop ? e.message : 'Connexion interrompue pendant l’envoi. Réessayez.');
+            await new Promise((ok) => setTimeout(ok, tries * 1500));
+          }
+          const pct = Math.floor((at / file.size) * 100);
+          progress(tries ? 'Connexion instable, nouvel essai…' : `Envoi du fichier… ${pct} %`, pct);
+        }
+        progress('Vérification de la sauvegarde…', 100);
+        review(id, await call(`/api/admin/restore/${id}/check`, { method: 'POST' }));
+      } catch (e) { start(e.message); } finally { window.removeEventListener('beforeunload', leave); }
+    };
+    const review = (id, r) => {
+      const newer = r.last_order_now && (!r.last_order || r.last_order_now > r.last_order);
+      box.innerHTML = `${title}
+        <p class="text-sm rounded-lg bg-emerald-50 text-emerald-700 p-3 mt-3">Sauvegarde valide ✓ ${r.only_db ? 'Base seule, sans photos.' : `${r.photos} photo(s) et fichier(s).`}</p>
+        <table class="w-full text-sm mt-3"><thead><tr class="text-left text-ink-500"><th class="py-2">Données</th><th class="text-right">Sur le site</th><th class="text-right">Sauvegarde</th></tr></thead>
+          <tbody>${r.counts.map((c) => `<tr class="border-t border-ink-200"><td class="py-2">${esc(c.label)}</td><td class="text-right">${c.current}</td><td class="text-right font-extrabold">${c.backup}</td></tr>`).join('')}
+          <tr class="border-t border-ink-200"><td class="py-2">Dernière commande</td><td class="text-right">${esc(day(r.last_order_now))}</td><td class="text-right font-extrabold">${esc(day(r.last_order))}</td></tr></tbody></table>
+        <p class="text-sm rounded-lg bg-red-50 text-red-700 p-3 mt-3">${newer ? '<b>Attention : le site a des commandes plus récentes que cette sauvegarde. Elles disparaîtront.</b> ' : ''}Toutes les données du site (produits, commandes, clients, caisse, réglages, utilisateurs) seront remplacées par celles de la sauvegarde. Une copie de la base actuelle est gardée sur le serveur.</p>
+        <form id="restore-form" class="mt-4"><label class="label">Tapez <b>RESTAURER</b> pour confirmer</label><input name="confirm" class="field" autocomplete="off" placeholder="RESTAURER">
+          <button class="mt-3 w-full h-11 rounded-md bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">restart_alt</span>Remplacer les données du site</button>
+          <button type="button" id="restore-cancel" class="mt-3 w-full text-sm text-ink-500">Annuler</button></form>`;
+      $('#restore-cancel').onclick = () => start();
+      $('#restore-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const word = e.target.confirm.value;
+        if (word.trim().toUpperCase() !== 'RESTAURER') return toast('Tapez RESTAURER pour confirmer.', 'err');
+        progress('Restauration en cours…', 100);
+        try {
+          await call(`/api/admin/restore/${id}/apply`, { method: 'POST', body: { confirm: word } });
+          box.innerHTML = `${title}<p id="restore-ok" class="text-sm rounded-lg bg-emerald-50 text-emerald-700 p-3 mt-3"><b>Sauvegarde restaurée ✓</b> Le site utilise maintenant ces données. Vous devrez peut-être vous reconnecter.</p>
+            <button type="button" id="restore-reload" class="mt-3 w-full h-11 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold">Recharger l'admin</button>`;
+          $('#restore-reload').onclick = () => location.reload();
+        } catch (ex) { start(ex.message); }
+      });
+    };
+    start();
+  }
+
   // Réinitialisation des données d'essai (super admin)
   async function mountReset() {
     const box = $('#reset-box');
@@ -1239,6 +1312,7 @@
         <p class="text-sm text-ink-600 mt-1">Télécharge un fichier ZIP avec toute la base de données (produits, commandes, clients, SAV, caisse) et toutes les photos. Il contient des données privées : ne le partagez pas.</p>
         <a href="/api/admin/backup" download class="mt-3 w-full h-11 rounded-md bg-bolt hover:bg-bolt-400 font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">download</span>Télécharger la sauvegarde</a>
       </div>`, 'mt-6')}
+      ${card('<div id="restore-box" class="p-5"></div>', 'mt-6')}
       ${card(`<div id="reset-box" class="p-5"><div class="text-sm text-ink-400">Chargement…</div></div>`, 'mt-6 border-2 !border-red-200')}`;
     // Secours : mot de passe provisoire envoyé depuis le WhatsApp de l'admin (sans Green-API)
     const tempAccess = async (id, why = '') => {
@@ -1286,6 +1360,7 @@
     page.querySelectorAll('[data-reset]').forEach((b) => b.addEventListener('click', () => confirm('Réinitialiser ce mot de passe ? La personne sera déconnectée et devra se reconnecter avec un code WhatsApp.') && act(() => call(`/api/admin/users/${b.dataset.reset}/reset`, { method: 'POST' }), 'Mot de passe réinitialisé')));
     page.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('click', () => act(() => call(`/api/admin/users/${b.dataset.toggle}`, { method: 'PUT', body: { active: b.dataset.active !== '1' } }), b.dataset.active === '1' ? 'Accès désactivé' : 'Accès réactivé')));
     page.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => confirm('Supprimer définitivement cet accès ?') && act(() => call(`/api/admin/users/${b.dataset.del}`, { method: 'DELETE' }), 'Accès supprimé')));
+    mountRestore();
     mountReset();
   }
 
