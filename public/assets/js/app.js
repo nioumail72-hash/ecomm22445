@@ -34,7 +34,9 @@
   let settingsPromise;
   FAB.settings = () => (settingsPromise ||= FAB.api('/api/settings').catch(() => ({})));
   let categoriesPromise;
-  FAB.categories = () => (categoriesPromise ||= FAB.api('/api/categories').catch(() => []));
+  FAB.allCategories = () => (categoriesPromise ||= FAB.api('/api/categories').catch(() => []));
+  // Rayons affichés aux clients : un rayon vide réapparaît tout seul dès qu'un produit y est ajouté
+  FAB.categories = () => FAB.allCategories().then((list) => list.filter((c) => c.product_count > 0));
 
   FAB.toast = (msg, type = 'ok') => {
     let zone = document.getElementById('toast-zone');
@@ -312,11 +314,6 @@
     precommande: ['PRÉCOMMANDE', 'bg-ink text-white'],
   };
   FAB.badge = (b) => (BADGE_STYLE[b] ? `<span class="${BADGE_STYLE[b][1]} text-[10px] font-extrabold tracking-wider px-1.5 py-0.5 rounded-sm">${BADGE_STYLE[b][0]}</span>` : '');
-  FAB.stars = (r = 5) => {
-    let h = '';
-    for (let i = 1; i <= 5; i++) h += `<span class="material-symbols-outlined icon-fill text-[14px] ${i <= Math.round(r) ? 'text-bolt' : 'text-ink-200'}">star</span>`;
-    return `<span class="flex items-center">${h}<span class="text-[11px] text-ink-500 ml-1 font-semibold">${Number(r).toFixed(1)}</span></span>`;
-  };
   FAB.productCard = (p) => {
     const d = FAB.discount(p);
     const url = `/produit/${encodeURIComponent(p.slug)}`;
@@ -333,8 +330,7 @@
         ${FAB.img(p.images && p.images[0], p.name, 'product-img w-full h-full object-contain')}
       </a>
       <div class="p-3 flex flex-col flex-1">
-        ${FAB.stars(p.rating || 5)}
-        <a href="${url}" class="mt-1.5 text-[14px] font-semibold leading-snug line-clamp-2 min-h-[2.6em] hover:text-cobalt">${FAB.esc(p.name)}</a>
+        <a href="${url}" class="text-[14px] font-semibold leading-snug line-clamp-2 min-h-[2.6em] hover:text-cobalt">${FAB.esc(p.name)}</a>
         ${caps.length ? `<span class="text-[11px] font-bold text-cobalt mt-1 truncate">${FAB.esc(caps.map((v) => v.label.replace(' Go + ', '/')).join(' · '))}</span>`
           : p.sku ? `<span class="text-[10px] font-bold tracking-wider text-ink-400 mt-1 uppercase truncate">Réf : ${FAB.esc(p.sku)}</span>` : ''}
         <div class="mt-auto pt-2">

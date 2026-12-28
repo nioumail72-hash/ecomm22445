@@ -691,36 +691,37 @@ app.get('/api/repairs/:ref', (req, res) => {
 // ---------- API publique ----------
 app.get('/api/settings', (req, res) => res.json(publicSettings()));
 
-app.get('/api/categories', (req, res) => {
+function listCategories() {
   // product_count d'une catégorie parente inclut ses sous-catégories
-  const rows = db.prepare(`SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.active = 1 AND (p.category_id = c.id
+  return db.prepare(`SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.active = 1 AND (p.category_id = c.id
       OR p.category_id IN (SELECT id FROM categories s WHERE s.parent_id = c.id))) AS product_count
     FROM categories c ORDER BY c.position, c.name`).all();
-  res.json(rows);
-});
+}
+app.get('/api/categories', (req, res) => res.json(listCategories()));
 
-app.get('/api/products', (req, res) => {
+// Liste des produits publics selon les filtres (utilisée par l'API et par les pages envoyées par le serveur)
+function listProducts(query) {
   const where = ['p.active = 1'];
   const params = {};
-  if (req.query.category) {
+  if (query.category) {
     where.push('(c.slug = @category OR c.parent_id = (SELECT id FROM categories WHERE slug = @category))');
-    params.category = str(req.query.category, 80);
+    params.category = str(query.category, 80);
   }
   const flash = flashState();
-  if (req.query.flash) {
-    if (!flash.live) return res.json([]);
+  if (query.flash) {
+    if (!flash.live) return [];
     where.push('p.id IN (SELECT product_id FROM flash_items)');
   }
-  if (req.query.q) {
+  if (query.q) {
     where.push('(p.name LIKE @q OR p.brand LIKE @q OR p.sku LIKE @q OR p.description LIKE @q)');
-    params.q = `%${str(req.query.q, 100)}%`;
+    params.q = `%${str(query.q, 100)}%`;
   }
-  if (req.query.featured) where.push('p.featured = 1');
-  if (req.query.is_new) where.push('p.is_new = 1');
-  if (req.query.promo) where.push('p.old_price > p.price');
-  if (req.query.min) { where.push('p.price >= @min'); params.min = toInt(req.query.min); }
-  if (req.query.max) { where.push('p.price <= @max'); params.max = toInt(req.query.max); }
-  if (req.query.instock) where.push('p.stock > 0');
+  if (query.featured) where.push('p.featured = 1');
+  if (query.is_new) where.push('p.is_new = 1');
+  if (query.promo) where.push('p.old_price > p.price');
+  if (query.min) { where.push('p.price >= @min'); params.min = toInt(query.min); }
+  if (query.max) { where.push('p.price <= @max'); params.max = toInt(query.max); }
+  if (query.instock) where.push('p.stock > 0');
   const sorts = {
     recent: 'p.created_at DESC, p.id DESC',
     price_asc: 'p.price ASC',
@@ -730,9 +731,9 @@ app.get('/api/products', (req, res) => {
     featured: 'p.featured DESC, p.is_new DESC, p.id DESC',
   };
   // Par défaut : prix croissant (les produits disponibles passent toujours avant les ruptures de stock)
-  const sortKey = sorts[req.query.sort] ? req.query.sort : 'price_asc';
+  const sortKey = sorts[query.sort] ? query.sort : 'price_asc';
   const order = `(p.stock > 0) DESC, ${sorts[sortKey]}, p.id DESC`;
-  const limit = Math.min(Math.max(toInt(req.query.limit, 60), 1), 200);
+  const limit = Math.min(Math.max(toInt(query.limit, 60), 1), 200);
   const rows = db.prepare(`SELECT p.*, c.name AS category_name, c.slug AS category_slug
     FROM products p LEFT JOIN categories c ON c.id = p.category_id
     WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ${limit}`).all(params);
@@ -742,8 +743,9 @@ app.get('/api/products', (req, res) => {
     const dir = sortKey === 'price_asc' ? 1 : -1;
     list.sort((a, b) => ((b.stock > 0) - (a.stock > 0)) || dir * (a.price - b.price));
   }
-  res.json(list);
-});
+  return list;
+}
+app.get('/api/products', (req, res) => res.json(listProducts(req.query)));
 
 app.get('/api/products/:idOrSlug', (req, res) => {
   const key = req.params.idOrSlug;
@@ -752,10 +754,12 @@ app.get('/api/products/:idOrSlug', (req, res) => {
     WHERE (p.id = ? OR p.slug = ?) AND p.active = 1`).get(toInt(key, -1), key);
   if (!row) return res.status(404).json({ error: 'Produit introuvable' });
   const flash = flashState();
-  const related = db.prepare(`SELECT * FROM products WHERE active = 1 AND category_id IS ? AND id != ? ORDER BY (stock > 0) DESC, price ASC LIMIT 6`)
-    .all(row.category_id, row.id).map((r) => parseProduct(r, flash));
-  res.json({ ...parseProduct(row, flash), related });
+  res.json({ ...parseProduct(row, flash), related: relatedProducts(row, flash) });
 });
+function relatedProducts(row, flash) {
+  return db.prepare(`SELECT * FROM products WHERE active = 1 AND category_id IS ? AND id != ? ORDER BY (stock > 0) DESC, price ASC LIMIT 6`)
+    .all(row.category_id, row.id).map((r) => parseProduct(r, flash));
+}
 
 // Validation d'un panier (prix réels côté serveur)
 // Couleurs proposées pour un produit (ligne « Couleurs disponibles: a, b » des caractéristiques)
@@ -1814,14 +1818,25 @@ app.use((req, res, next) => {
 const sendSeo = (res, html, status = 200) => { res.status(status).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=120' }).send(html); };
 const notFoundPage = (res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html'));
 
+// Remplit un bloc vide <div id="…" …></div> d'une page avec des produits
+const fill = (id, list, tpl) => [new RegExp(`(<div id="${id}"[^>]*>)</div>`), (m, open) => `${open}${list.map(tpl).join('')}</div>`];
+
 app.get(['/', '/index.html'], (req, res) => {
   const base = baseUrlOf(req); const st = getSettings();
+  const cats = listCategories().filter((c) => !c.parent_id && c.product_count > 0);
+  const news = listProducts({ is_new: '1', sort: 'recent', limit: 10 }).slice(0, 5).sort((a, b) => a.price - b.price);
   sendSeo(res, seo.render('index.html', base, {
     title: "FAB – Frarence's All Biz | Smartphones Xiaomi & objets connectés à Abidjan",
     description: 'Smartphones Xiaomi, Redmi et POCO, tablettes, TV et objets connectés à Abidjan. Réparation de smartphones, livraison express, paiement à la livraison.',
     canonical: `${base}/`,
     jsonld: [seo.storeLd(base, st), { '@context': 'https://schema.org', '@type': 'WebSite', name: st.store_name, url: `${base}/`, inLanguage: 'fr-CI',
       potentialAction: { '@type': 'SearchAction', target: `${base}/boutique?q={search_term_string}`, 'query-input': 'required name=search_term_string' } }],
+    body: [
+      ['<ul id="rayons" class="py-1 text-[13px]"></ul>', `<ul id="rayons" class="py-1 text-[13px]">${cats.map(seo.rayon).join('')}</ul>`],
+      fill('news', news, seo.card),
+      fill('sec-phones', listProducts({ category: 'smartphones', limit: 3 }), seo.mini),
+      fill('sec-iot', listProducts({ category: 'objets-connectes', limit: 3 }), seo.mini),
+    ],
   }, st));
 });
 
@@ -1832,6 +1847,8 @@ app.get(['/boutique', '/boutique.html'], (req, res) => {
   const count = cat ? db.prepare('SELECT COUNT(*) AS n FROM products p WHERE p.active = 1 AND (p.category_id = ? OR p.category_id IN (SELECT id FROM categories WHERE parent_id = ?))').get(cat.id, cat.id).n
     : db.prepare('SELECT COUNT(*) AS n FROM products WHERE active = 1').get().n;
   const canonical = cat ? `${base}/boutique?category=${encodeURIComponent(cat.slug)}` : `${base}/boutique`;
+  const list = listProducts({ ...req.query, limit: 200 });
+  const cats = listCategories().filter((c) => c.product_count > 0);
   const crumbs = [{ name: 'Accueil', item: `${base}/` }, { name: 'Boutique', item: `${base}/boutique` }];
   if (cat) crumbs.push({ name: cat.name, item: canonical });
   sendSeo(res, seo.render('boutique.html', base, {
@@ -1840,8 +1857,17 @@ app.get(['/boutique', '/boutique.html'], (req, res) => {
       ? `${cat.name} au meilleur prix à Abidjan : ${count} produit(s) disponible(s), du moins cher au plus cher. Livraison express, paiement à la livraison.`
       : `Tout le catalogue FAB : ${count} produits Xiaomi, Redmi, POCO, Apple, tablettes, TV et accessoires. Prix en FCFA, livraison express à Abidjan.`,
     canonical,
-    robots: filtered ? 'noindex, follow' : undefined,
+    robots: filtered || (cat && !count) ? 'noindex, follow' : undefined, // filtres et rayons vides : hors de Google
     jsonld: [{ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: crumbs.map((c, i) => ({ '@type': 'ListItem', position: i + 1, ...c })) }],
+    body: [
+      ...(cat ? [
+        ['class="text-xl font-extrabold">Tous nos produits</h1>', `class="text-xl font-extrabold">${seo.esc(cat.name)}</h1>`],
+        ['class="text-ink font-semibold">Boutique</span>', `class="text-ink font-semibold">${seo.esc(cat.name)}</span>`],
+      ] : []),
+      ['>Chargement…</p>', `>${list.length} produit${list.length > 1 ? 's' : ''}</p>`],
+      ['<div id="f-cats" class="space-y-1"></div>', `<div id="f-cats" class="space-y-1">${cats.map((c) => seo.filterCat(c, cat && cat.slug)).join('')}</div>`],
+      fill('grid', list, seo.card),
+    ],
   }, st));
 });
 
@@ -1857,7 +1883,9 @@ app.get('/produit/:slug', (req, res) => {
     WHERE p.slug = ? AND p.active = 1`).get(str(req.params.slug, 200));
   if (!row) return notFoundPage(res);
   const base = baseUrlOf(req); const st = getSettings();
-  const p = parseProduct(row, flashState());
+  const flash = flashState();
+  const p = parseProduct(row, flash);
+  const related = relatedProducts(row, flash);
   const url = `${base}/produit/${encodeURIComponent(p.slug)}`;
   const images = (p.images || []).slice(0, 5).map((u) => seo.abs(base, u));
   const prices = (p.variants && p.variants.length ? p.variants.map((v) => v.price) : [p.price]).filter((x) => x > 0);
@@ -1891,6 +1919,8 @@ app.get('/produit/:slug', (req, res) => {
       ['<div class="skeleton aspect-square rounded-xl"></div>', `<div class="aspect-square rounded-xl bg-white border border-ink-200 grid place-items-center p-6">${img}</div>`],
       ['<div class="space-y-3"><div class="skeleton h-8 rounded w-3/4"></div><div class="skeleton h-5 rounded w-1/3"></div><div class="skeleton h-24 rounded"></div></div>',
         `<div class="space-y-3"><h1 class="text-2xl md:text-3xl font-extrabold">${seo.esc(p.name)}</h1><div class="text-2xl font-extrabold text-cobalt">${seo.esc(priceTxt)}</div><p class="text-ink-600 text-[15px] leading-relaxed">${seo.esc(seo.cut(desc, 400))}</p></div>`],
+      ['<section id="details" class="mt-8"></section>', `<section id="details" class="mt-8">${seo.details(p)}</section>`],
+      ...(related.length ? [['<section id="related-wrap" class="mt-10 hidden">', '<section id="related-wrap" class="mt-10">'], fill('related', related, seo.card)] : []),
     ],
   }, st));
 });
@@ -1934,7 +1964,7 @@ app.get('/sitemap.xml', (req, res) => {
     { loc: `${base}/boutique`, freq: 'daily', pr: '0.9' },
     { loc: `${base}/reparation`, freq: 'weekly', pr: '0.9' },
     { loc: `${base}/aide`, freq: 'monthly', pr: '0.4' },
-    ...db.prepare('SELECT slug FROM categories ORDER BY position').all().map((c) => ({ loc: `${base}/boutique?category=${encodeURIComponent(c.slug)}`, freq: 'daily', pr: '0.8' })),
+    ...listCategories().filter((c) => c.product_count > 0).map((c) => ({ loc: `${base}/boutique?category=${encodeURIComponent(c.slug)}`, freq: 'daily', pr: '0.8' })),
     ...db.prepare('SELECT slug, name, images, updated_at FROM products WHERE active = 1 ORDER BY id').all().map((p) => {
       let imgs = []; try { imgs = JSON.parse(p.images || '[]'); } catch { /* */ }
       return { loc: `${base}/produit/${encodeURIComponent(p.slug)}`, mod: day(p.updated_at), freq: 'weekly', pr: '0.7', img: imgs[0] ? seo.abs(base, imgs[0]) : null, title: p.name };

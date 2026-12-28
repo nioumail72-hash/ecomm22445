@@ -101,17 +101,17 @@
     });
     document.getElementById('sort').onchange = (e) => go({ sort: e.target.value });
 
-    const cats = await FAB.categories();
+    const [cats, allCats] = await Promise.all([FAB.categories(), FAB.allCategories()]);
     const cur = params.get('category') || '';
     document.getElementById('f-cats').innerHTML =
-      `<a href="#" data-cat="" class="flex justify-between px-2 py-1.5 rounded ${!cur ? 'bg-cobalt-50 text-cobalt font-bold' : 'hover:bg-ink-50'}">Toutes</a>` +
-      FAB.catTree(cats).map(({ c, child }) => `<a href="#" data-cat="${esc(c.slug)}" class="flex justify-between ${child ? 'pl-6 pr-2 py-1 text-[13px]' : 'px-2 py-1.5'} rounded ${cur === c.slug ? 'bg-cobalt-50 text-cobalt font-bold' : 'hover:bg-ink-50'}"><span>${child ? '└ ' : ''}${esc(c.name)}</span><span class="text-ink-400 text-xs">${c.product_count}</span></a>`).join('');
+      `<a href="/boutique" data-cat="" class="flex justify-between px-2 py-1.5 rounded ${!cur ? 'bg-cobalt-50 text-cobalt font-bold' : 'hover:bg-ink-50'}">Toutes</a>` +
+      FAB.catTree(cats).map(({ c, child }) => `<a href="/boutique?category=${esc(c.slug)}" data-cat="${esc(c.slug)}" class="flex justify-between ${child ? 'pl-6 pr-2 py-1 text-[13px]' : 'px-2 py-1.5'} rounded ${cur === c.slug ? 'bg-cobalt-50 text-cobalt font-bold' : 'hover:bg-ink-50'}"><span>${child ? '└ ' : ''}${esc(c.name)}</span><span class="text-ink-400 text-xs">${c.product_count}</span></a>`).join('');
     document.getElementById('f-cats').addEventListener('click', (e) => {
       const a = e.target.closest('[data-cat]'); if (!a) return; e.preventDefault(); go({ category: a.dataset.cat });
     });
 
     let title = 'Tous nos produits';
-    const cat = cats.find((c) => c.slug === cur);
+    const cat = allCats.find((c) => c.slug === cur);
     if (cat) title = cat.name;
     else if (params.get('flash')) title = 'Vente flash';
     else if (params.get('featured')) title = 'À la une';
@@ -120,10 +120,11 @@
     if (params.get('q')) title = `Résultats pour « ${params.get('q')} »`;
     document.getElementById('title').textContent = title;
     document.getElementById('crumb').textContent = title;
-    document.title = `${title} – FAB Frarence's All Biz`;
+    // Le titre envoyé par le serveur (« … à Abidjan – Prix en FCFA ») est conservé, sauf pour une recherche ou un filtre
+    if (params.get('q') || (!cat && title !== 'Tous nos produits')) document.title = `${title} – FAB Frarence's All Biz`;
 
     const grid = document.getElementById('grid');
-    grid.innerHTML = FAB.skeletonCards(8);
+    if (!grid.children.length) grid.innerHTML = FAB.skeletonCards(8);
     const q = new URLSearchParams();
     for (const k of ['category', 'q', 'min', 'max', 'promo', 'flash', 'featured', 'is_new', 'instock', 'sort']) if (params.get(k)) q.set(k, params.get(k));
     q.set('limit', '200');

@@ -46,7 +46,6 @@
       root.outerHTML = `<div class="bg-white border border-ink-200 rounded-xl py-20 text-center"><span class="material-symbols-outlined text-6xl text-ink-300">inventory_2</span><h1 class="text-xl font-extrabold mt-3">Produit introuvable</h1><a href="/boutique" class="inline-block mt-4 bg-cobalt text-white font-bold rounded-md px-5 py-2.5">Retour à la boutique</a></div>`;
       return;
     }
-    document.title = `${p.name} – FAB Frarence's All Biz`;
     FAB.registerProducts([p, ...p.related]);
     const crumbs = document.getElementById('crumbs');
     if (p.category_slug) crumbs.insertAdjacentHTML('beforeend', `<span>/</span><a href="/boutique?category=${esc(p.category_slug)}" class="hover:text-cobalt">${esc(p.category_name)}</a>`);
@@ -76,7 +75,7 @@
       <div>
         ${p.brand ? `<a href="/boutique?q=${encodeURIComponent(p.brand)}" class="text-cobalt text-xs font-extrabold tracking-wider uppercase">${esc(p.brand)}</a>` : ''}
         <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight mt-1 leading-tight">${esc(p.name)}</h1>
-        <div class="flex flex-wrap items-center gap-3 mt-2 text-xs">${FAB.stars(p.rating || 5)}${p.sku ? `<span class="text-ink-400 font-bold tracking-wider uppercase">Réf : ${esc(p.sku)}</span>` : ''}</div>
+        <div class="flex flex-wrap items-center gap-3 mt-2 text-xs">${p.sku ? `<span class="text-ink-400 font-bold tracking-wider uppercase">Réf : ${esc(p.sku)}</span>` : ''}</div>
         <div class="mt-5 bg-white border border-ink-200 rounded-xl p-5">
           <div class="flex flex-wrap items-end gap-3">
             <span id="price" class="text-3xl font-extrabold tracking-tight">${fmt(cap ? cap.price : p.price)}</span>

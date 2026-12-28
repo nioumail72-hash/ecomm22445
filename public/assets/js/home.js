@@ -3,7 +3,10 @@
   FAB.init('');
 
   // Compte à rebours jusqu'à minuit (fin de la vente flash du jour)
-  ['deals', 'news'].forEach((id) => (document.getElementById(id).innerHTML = skeletonCards(id === 'deals' ? 6 : 5)));
+  ['deals', 'news'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el.children.length) el.innerHTML = skeletonCards(id === 'deals' ? 6 : 5); // déjà rempli par le serveur sinon
+  });
 
   const [settings, cats, deals, news, phones, iot] = await Promise.all([
     FAB.settings(),
