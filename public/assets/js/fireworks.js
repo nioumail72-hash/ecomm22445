@@ -5,6 +5,8 @@
 (() => {
   const KEY = 'fab_fireworks_off', SHOWN = 'fab_fireworks_shown';
   const COLORS = ['#F59E0B', '#2563EB', '#E11D48', '#7C3AED', '#059669', '#EA580C'];
+  // Espaces de gestion : <script data-bouton="droite"> évite de couvrir le menu latéral (Déconnexion, etc.)
+  const RIGHT = !!document.currentScript && document.currentScript.dataset.bouton === 'droite';
   const OPENING_MS = 12000, MAX_SPARKS = 700, GRAVITY = 90;
 
   const store = {
@@ -91,6 +93,7 @@
     if (!canvas) {
       canvas = document.createElement('canvas');
       canvas.setAttribute('aria-hidden', 'true');
+      canvas.className = 'fab-feux';
       canvas.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:60;';
       ctx = canvas.getContext('2d');
       addEventListener('resize', () => running && resize());
@@ -106,8 +109,10 @@
   function button() {
     const btn = document.createElement('button');
     btn.type = 'button';
-    // Juste au-dessus du bouton des flocons (snow.js)
-    btn.style.cssText = 'position:fixed;left:14px;bottom:' + (innerWidth < 768 ? 132 : 66) + 'px;z-index:61;width:40px;height:40px;border-radius:999px;border:1px solid #FDE3B5;background:rgba(255,255,255,.92);box-shadow:0 4px 14px rgba(251,169,43,.3);font-size:19px;line-height:1;cursor:pointer;display:grid;place-items:center;';
+    btn.className = 'fab-feux';
+    // Boutique : juste au-dessus du bouton des flocons (snow.js). Gestion : en bas à droite.
+    const place = RIGHT ? 'right:14px;bottom:14px;' : 'left:14px;bottom:' + (innerWidth < 768 ? 132 : 66) + 'px;';
+    btn.style.cssText = 'position:fixed;' + place + 'z-index:61;width:40px;height:40px;border-radius:999px;border:1px solid #FDE3B5;background:rgba(255,255,255,.92);box-shadow:0 4px 14px rgba(251,169,43,.3);font-size:19px;line-height:1;cursor:pointer;display:grid;place-items:center;';
     btn.textContent = '🎆';
     const paint = () => {
       const isOff = store.get();

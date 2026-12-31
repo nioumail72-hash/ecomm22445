@@ -93,3 +93,6 @@ body.splash-on { overflow: hidden; }
 .promo .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: #FBA92B; width: 0; }
 .promo .slide.on .bar { animation: pr-bar linear forwards; }
 @keyframes pr-bar { to { width: 100%; } }
+
+/* Feux d'artifice du Nouvel An : jamais sur les pages imprimées */
+@media print { .fab-feux { display: none !important; } }
