@@ -1,5 +1,5 @@
 // Points de caisse : la vendeuse fait le point de ce qu'elle a encaissé et dépensé,
-// la patronne le reçoit dans son Super CRM et le valide (montant remis, écart éventuel).
+// la patronne le reçoit dans son Super CRM et le valide (montant remis).
 const crypto = require('crypto');
 const { writeXlsx } = require('./xlsx-write');
 
@@ -159,14 +159,13 @@ function mount(admin, d) {
       ...sl.map((x) => [C(dfr((x.at || '').slice(0, 10))), C(hm(x.at)), W(x.label), N(x.qty), N(x.total), N(x.paid_amount), N(x.total - x.paid_amount), C(x.customer_name), C(x.customer_phone), C(PAYMENTS[x.payment_method] || x.payment_method)]),
       [T(''), T('TOTAL'), T(`${sl.length} vente(s)`), TN(sl.reduce((a, x) => a + x.qty, 0)), TN(sl.reduce((a, x) => a + x.total, 0)), TN(sl.reduce((a, x) => a + x.paid_amount, 0)), TN(sl.reduce((a, x) => a + x.total - x.paid_amount, 0)), T(''), T(''), T('')],
     ];
-    const gap = meta.declared_cash === null || meta.declared_cash === undefined ? null : meta.declared_cash - data.expected_cash;
     const r3 = [
       [{ v: 'POINT DE CAISSE', s: 'title' }], [period], [],
       [H('MODE'), H('ENTRÉES'), H('SORTIES'), H('À REMETTRE')],
       ...data.methods.filter((m) => m.in || m.out || m.method === 'especes').map((m) => [C(m.label), N(m.in), N(m.out), N(m.net)]),
       [T('TOTAL'), TN(data.total_in), TN(data.total_out), TN(data.total_in - data.total_out)], [],
       [{ v: 'Espèces à remettre', s: 'bold' }, N(data.expected_cash)],
-      ...(gap === null ? [] : [[C('Espèces comptées'), N(meta.declared_cash)], [C(gap ? (gap < 0 ? 'Il manque' : 'En trop') : 'Caisse juste'), N(Math.abs(gap))]]),
+      ...(meta.declared_cash === null || meta.declared_cash === undefined ? [] : [[C('Somme restante en fin de journée'), N(meta.declared_cash)]]),
       ...(meta.note ? [[C('Note'), W(meta.note)]] : []), ...(data.corrections || []).map((c) => [C('Correction'), W(`${c.text} (${c.by}, ${dfr(c.at.slice(0, 10))} ${hm(c.at)})`)]), [],
       [H('ENCAISSEMENTS'), H('NOMBRE'), H('MONTANT')], ...data.kinds.map((k) => [C(k.label), N(k.n), N(k.amount)]), [],
       [H('DÉPENSES / SORTIES'), H('DATE'), H('MONTANT'), H('RÈGLEMENT')],
@@ -356,8 +355,8 @@ function mount(admin, d) {
     const r = ref();
     const info = db.prepare(`INSERT INTO cash_points (ref, user_id, user_name, since, until, data, total_in, total_out, expected_cash, declared_cash, note)
       VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(r, userId, req.admin.name || 'Super admin', since, until, JSON.stringify(data), data.total_in, data.total_out, data.expected_cash, declared, str(b.note, 500).trim() || null);
-    const gap = declared === null ? '' : declared - data.expected_cash ? ` — écart ${declared - data.expected_cash > 0 ? '+' : ''}${(declared - data.expected_cash).toLocaleString('fr-FR')} F` : ' — caisse juste';
-    log(req, 'cash_point', r, `Point de caisse envoyé : ${data.expected_cash.toLocaleString('fr-FR')} F d'espèces à remettre${gap}`, data.total_in);
+    const left = declared === null ? '' : ` — somme restante en fin de journée : ${declared.toLocaleString('fr-FR')} F`;
+    log(req, 'cash_point', r, `Point de caisse envoyé : ${data.expected_cash.toLocaleString('fr-FR')} F d'espèces à remettre${left}`, data.total_in);
     res.json({ ok: true, id: info.lastInsertRowid, ref: r });
   });
 
@@ -373,8 +372,7 @@ function mount(admin, d) {
     }
     const amount = b.amount === '' || b.amount === undefined ? (p.declared_cash ?? p.expected_cash) : Math.max(0, Math.round(Number(b.amount) || 0));
     db.prepare("UPDATE cash_points SET status = 'recu', received_at = datetime('now'), received_by = ?, received_amount = ?, received_note = ? WHERE id = ?").run(req.admin.name || 'Super admin', amount, str(b.note, 500).trim() || null, p.id);
-    const gap = amount - p.expected_cash;
-    log(req, 'cash_point_ok', p.ref, `Point de caisse reçu de ${p.user_name} : ${amount.toLocaleString('fr-FR')} F${gap ? ` (écart ${gap > 0 ? '+' : ''}${gap.toLocaleString('fr-FR')} F)` : ''}`, amount);
+    log(req, 'cash_point_ok', p.ref, `Point de caisse reçu de ${p.user_name} : ${amount.toLocaleString('fr-FR')} F`, amount);
     res.json({ ok: true });
   });
 

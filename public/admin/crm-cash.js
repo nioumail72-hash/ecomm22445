@@ -22,10 +22,8 @@
   let state = { mode: 'last', from: today(), to: today(), user: '' };
   let picked = false; // la patronne voit d'abord la caisse de la vendeuse
 
-  const gapBadge = (gap) => (gap === null || gap === undefined ? ''
-    : !gap ? '<span class="inline-flex items-center gap-1 text-emerald-700 font-extrabold"><span class="material-symbols-outlined text-base">check_circle</span>Caisse juste</span>'
-      : gap < 0 ? `<span class="inline-flex items-center gap-1 text-red-600 font-extrabold"><span class="material-symbols-outlined text-base">error</span>Il manque ${fmt(-gap)}</span>`
-        : `<span class="inline-flex items-center gap-1 text-bolt-700 font-extrabold"><span class="material-symbols-outlined text-base">info</span>${fmt(gap)} en trop</span>`);
+  // Pas de verdict « en trop / il manque » : l'argent déjà en caisse avant la période (fond de caisse) le rendait trompeur
+  const LEFT = 'Somme restante en fin de journée';
   const statusPill = (p) => (p.status === 'recu'
     ? `<span class="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-700 text-xs font-extrabold px-2.5 py-1"><span class="material-symbols-outlined text-sm">verified</span>Reçu</span>`
     : '<span class="inline-flex items-center gap-1 rounded-full bg-bolt-100 text-bolt-700 text-xs font-extrabold px-2.5 py-1"><span class="material-symbols-outlined text-sm">schedule</span>À valider</span>');
@@ -109,8 +107,7 @@
     L.push('');
     L.push(`💵 *Espèces à remettre : ${F(s.expected_cash)}*`);
     if (p.declared_cash !== null && p.declared_cash !== undefined && p.declared_cash !== '') {
-      const g = p.declared_cash - s.expected_cash;
-      L.push(`Espèces comptées : ${F(p.declared_cash)}${g ? (g < 0 ? ` (il manque ${F(-g)})` : ` (${F(g)} en trop)`) : ' (caisse juste)'}`);
+      L.push(`${LEFT} : ${F(p.declared_cash)}`);
     }
     const mob = s.methods.filter((m) => m.method !== 'especes' && (m.in || m.out));
     if (mob.length) L.push(`📱 Mobile money : ${mob.map((m) => `${m.label} ${F(m.net)}`).join(' · ')}`);
@@ -272,7 +269,7 @@
     if (!w) return toast('Autorisez les fenêtres pour imprimer.', 'err');
     w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Point de caisse ${esc(p.ref || '')}</title><link rel="stylesheet" href="/assets/css/tailwind.css"><style>details{display:block}details>div{max-height:none!important}@page{margin:12mm}</style></head>
       <body class="p-6 text-ink" style="font-family:system-ui,sans-serif"><div class="flex justify-between items-end border-b border-ink-200 pb-3 mb-4"><div><div class="text-xs font-bold tracking-widest text-ink-500">FAB – POINT DE CAISSE</div><h1 class="text-xl font-extrabold">${esc(p.user_name || '')} · ${esc(p.ref || 'aperçu')}</h1><div class="text-sm text-ink-600">Du ${ts(s.since)} au ${ts(s.until)}</div></div>
-      <div class="text-right text-sm">${p.declared_cash !== null && p.declared_cash !== undefined ? `Espèces comptées : <b>${fmt(p.declared_cash)}</b><br>` : ''}${p.status === 'recu' ? `Reçu par ${esc(p.received_by)} : <b>${fmt(p.received_amount)}</b>` : ''}</div></div>
+      <div class="text-right text-sm">${p.declared_cash !== null && p.declared_cash !== undefined ? `${LEFT} : <b>${fmt(p.declared_cash)}</b><br>` : ''}${p.status === 'recu' ? `Reçu par ${esc(p.received_by)} : <b>${fmt(p.received_amount)}</b>` : ''}</div></div>
       ${summaryHtml(s).replace(/<details /g, '<details open ')}${p.note ? `<p class="mt-4 text-sm"><b>Note :</b> ${esc(p.note)}</p>` : ''}
       <div class="mt-10 grid grid-cols-2 gap-10 text-sm"><div class="border-t border-ink-400 pt-1">Signature vendeuse</div><div class="border-t border-ink-400 pt-1">Signature patronne</div></div>
       <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
@@ -282,14 +279,11 @@
   // Validation par la patronne
   function receiveModal(p, done) {
     const m = modal(`Valider le point de ${esc(p.user_name)}`, 'verified', `<form class="space-y-4">
-      <div class="rounded-lg bg-ink-50 p-3 text-sm grid grid-cols-2 gap-2"><span>Espèces attendues</span><b class="text-right">${fmt(p.expected_cash)}</b>${p.declared_cash !== null ? `<span>Comptées par ${esc(p.user_name)}</span><b class="text-right">${fmt(p.declared_cash)}</b>` : ''}</div>
+      <div class="rounded-lg bg-ink-50 p-3 text-sm grid grid-cols-2 gap-2"><span>Espèces à remettre</span><b class="text-right">${fmt(p.expected_cash)}</b>${p.declared_cash !== null ? `<span>${LEFT}</span><b class="text-right">${fmt(p.declared_cash)}</b>` : ''}</div>
       <label class="block"><span class="text-sm font-bold">Montant que vous avez reçu (F CFA)</span><input name="amount" type="number" min="0" class="field mt-1 text-lg font-bold" value="${p.declared_cash ?? p.expected_cash}"></label>
-      <div id="rc-gap" class="text-sm"></div>
       <label class="block"><span class="text-sm font-bold">Note (facultatif)</span><input name="note" class="field mt-1" maxlength="500" placeholder="Ex. : 2 000 F manquants, à retenir"></label>
       <button class="w-full h-11 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold flex items-center justify-center gap-2"><span class="material-symbols-outlined">verified</span>Point reçu</button></form>`);
     const f = m.box.querySelector('form');
-    const upd = () => { $('#rc-gap').innerHTML = gapBadge((+f.amount.value || 0) - p.expected_cash); };
-    f.amount.addEventListener('input', upd); upd();
     f.onsubmit = async (e) => {
       e.preventDefault();
       try { await call(`/api/admin/cash/points/${p.id}/receive`, { method: 'POST', body: { amount: f.amount.value, note: f.note.value } }); m.close(); toast('Point validé ✓'); done(); } catch (ex) { toast(ex.message, 'err'); }
@@ -299,14 +293,12 @@
   async function detailModal(id, done) {
     const p = await call(`/api/admin/cash/points/${id}`);
     const s = p.data;
-    const gap = p.status === 'recu' ? p.received_amount - p.expected_cash : p.declared_cash !== null ? p.declared_cash - p.expected_cash : null;
     const m = modal(`Point de caisse ${esc(p.ref)}`, 'point_of_sale', `
       <div class="flex flex-wrap items-center gap-3 mb-4"><div class="flex-1 min-w-[200px]"><b>${esc(p.user_name)}</b><div class="text-xs text-ink-500">Du ${ts(s.since)} au ${ts(s.until)} · envoyé ${ts(p.created_at)}</div></div>${statusPill(p)}</div>
       ${summaryHtml(s, p.status !== 'recu')}
       <div class="mt-4 rounded-xl bg-ink-50 p-3 text-sm space-y-1">
-        ${p.declared_cash !== null ? `<div class="flex justify-between"><span>Espèces comptées par ${esc(p.user_name)}</span><b>${fmt(p.declared_cash)}</b></div>` : ''}
+        ${p.declared_cash !== null ? `<div class="flex justify-between"><span>${LEFT}</span><b>${fmt(p.declared_cash)}</b></div>` : ''}
         ${p.status === 'recu' ? `<div class="flex justify-between"><span>Reçu par ${esc(p.received_by)} · ${ts(p.received_at)}</span><b>${fmt(p.received_amount)}</b></div>` : ''}
-        ${gap !== null ? `<div>${gapBadge(gap)}</div>` : ''}
         ${p.note ? `<div><b>Note :</b> ${esc(p.note)}</div>` : ''}${p.received_note ? `<div><b>Note de validation :</b> ${esc(p.received_note)}</div>` : ''}
       </div>
       <div class="mt-4 flex flex-wrap gap-2">
@@ -360,10 +352,10 @@
         ${late.map((p) => `<button data-see="${p.id}" class="h-9 px-3 rounded-md bg-white border border-red-300 text-red-700 text-sm font-bold">${esc(p.ref)}</button>`).join('')}</div>` : ''}
       ${!manager() && pending.length ? `<div class="mt-4 rounded-2xl border border-bolt-200 bg-bolt-50 p-4"><div class="font-extrabold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-bolt-700">hourglass_top</span>Mes points en attente de validation par la patronne</div>
         <div class="mt-2 divide-y divide-bolt-200">${pending.map((p) => `<div class="py-2 flex flex-wrap items-center gap-3 text-sm"><span class="flex-1 min-w-[180px]"><b>${esc(p.ref)}</b> · ${ts(p.since)} → ${ts(p.until)}<span class="block text-xs ${overdue(p) ? 'text-red-600 font-extrabold' : 'text-ink-500'}">${ageTxt(p)}${overdue(p) ? ' · rappel : toujours pas validé' : ''}</span></span><b>${fmt(p.declared_cash ?? p.expected_cash)}</b><button data-see="${p.id}" class="h-9 px-3 rounded-md bg-white border border-ink-200 font-bold flex items-center gap-1"><span class="material-symbols-outlined text-base text-cobalt">edit</span>Voir / corriger / renvoyer</button></div>`).join('')}</div></div>` : ''}
-      ${manager() && pending.length ? `<div class="mt-4 grid md:grid-cols-2 xl:grid-cols-3 gap-3">${pending.slice().sort((a, b) => overdue(b) - overdue(a)).map((p) => { const g = p.declared_cash !== null ? p.declared_cash - p.expected_cash : null; const od = overdue(p); return `
+      ${manager() && pending.length ? `<div class="mt-4 grid md:grid-cols-2 xl:grid-cols-3 gap-3">${pending.slice().sort((a, b) => overdue(b) - overdue(a)).map((p) => { const od = overdue(p); return `
         <div class="rounded-2xl border-2 ${od ? 'border-red-300 bg-red-50/60' : 'border-emerald-200 bg-emerald-50/50'} p-4"><div class="flex items-start gap-2"><span class="material-symbols-outlined ${od ? 'text-red-600' : 'text-emerald-700'}">${od ? 'notification_important' : 'point_of_sale'}</span><div class="flex-1 min-w-0"><b>${esc(p.user_name)}</b><div class="text-xs text-ink-500">${ts(p.since)} → ${ts(p.until)}</div><div class="text-xs font-bold ${od ? 'text-red-600' : 'text-ink-500'}">${ageTxt(p)}${od ? ' · rappel : à valider' : ''}</div></div>${statusPill(p)}</div>
-          <div class="mt-3 grid grid-cols-2 gap-2 text-sm"><div><div class="text-[11px] font-bold text-ink-500">ESPÈCES À REMETTRE</div><div class="text-xl font-extrabold">${fmt(p.declared_cash ?? p.expected_cash)}</div></div><div><div class="text-[11px] font-bold text-ink-500">TOTAL ENCAISSÉ</div><div class="text-xl font-extrabold">${fmt(p.total_in)}</div></div></div>
-          ${g !== null ? `<div class="mt-1 text-sm">${gapBadge(g)}</div>` : ''}${p.note ? `<div class="mt-1 text-xs text-ink-600">« ${esc(p.note)} »</div>` : ''}
+          <div class="mt-3 grid grid-cols-2 gap-2 text-sm"><div><div class="text-[11px] font-bold text-ink-500">${p.declared_cash !== null ? LEFT.toUpperCase() : 'ESPÈCES À REMETTRE'}</div><div class="text-xl font-extrabold">${fmt(p.declared_cash ?? p.expected_cash)}</div></div><div><div class="text-[11px] font-bold text-ink-500">TOTAL ENCAISSÉ</div><div class="text-xl font-extrabold">${fmt(p.total_in)}</div></div></div>
+          ${p.note ? `<div class="mt-1 text-xs text-ink-600">« ${esc(p.note)} »</div>` : ''}
           <div class="mt-3 flex gap-2"><button data-see="${p.id}" class="h-9 px-3 rounded-md border border-ink-200 bg-white text-sm font-bold">Détail</button><button data-ok="${p.id}" class="flex-1 h-9 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold flex items-center justify-center gap-1"><span class="material-symbols-outlined text-base">verified</span>Point reçu</button></div></div>`; }).join('')}</div>` : ''}
 
       ${card(`<div class="p-5">
@@ -379,18 +371,18 @@
         <div class="mt-3 flex flex-wrap gap-2">${xlsBtn(`/api/admin/cash/report.xlsx?${qs}`)}</div>
         <div class="mt-4">${summaryHtml(sum, true)}</div>
         ${self ? `<form id="cp-form" class="mt-5 rounded-2xl border-2 border-ink p-4 grid md:grid-cols-[1fr_1.4fr_auto] gap-3 items-end">
-          <label class="block"><span class="text-sm font-bold">Espèces comptées dans la caisse</span><input name="declared" type="number" min="0" class="field mt-1 text-lg font-bold" placeholder="${sum.expected_cash}"><span id="cp-gap" class="block mt-1 text-sm min-h-[20px]"></span></label>
+          <label class="block"><span class="text-sm font-bold">${LEFT}</span><input name="declared" type="number" min="0" class="field mt-1 text-lg font-bold" placeholder="${sum.expected_cash}"><span class="block mt-1 text-sm min-h-[20px]"></span></label>
           <label class="block"><span class="text-sm font-bold">Note pour la patronne (facultatif)</span><input name="note" class="field mt-1" maxlength="500" placeholder="Ex. : un client paiera le reste samedi"><span class="block mt-1 text-sm min-h-[20px]"></span></label>
           <div><button class="h-11 px-5 rounded-md bg-bolt hover:bg-bolt-400 text-ink font-extrabold flex items-center gap-2 whitespace-nowrap"><span class="material-symbols-outlined">send</span>${manager() ? 'Enregistrer le point' : 'Envoyer le point'}</button><span class="block mt-1 min-h-[20px]"></span></div>
         </form>` : `<div class="mt-4 flex justify-end"><button id="cp-print" class="h-10 px-4 rounded-md border border-ink-200 hover:border-ink-400 font-bold text-sm flex items-center gap-1.5"><span class="material-symbols-outlined text-lg">print</span>Imprimer</button></div>`}`}
       </div>`, 'mt-4')}
 
       ${card(`<div class="p-5"><h3 class="font-extrabold flex items-center gap-2 mb-3"><span class="material-symbols-outlined text-cobalt">history</span>${manager() ? 'Tous les points' : 'Mes points'}</h3>
-        ${list.points.length ? `<div class="overflow-x-auto"><table class="w-full text-sm min-w-[680px]"><thead class="text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="py-2 pr-2">POINT</th><th class="py-2 px-2">PÉRIODE</th><th class="py-2 px-2 text-right">ENCAISSÉ</th><th class="py-2 px-2 text-right">ESPÈCES ATTENDUES</th><th class="py-2 px-2 text-right">REMIS / COMPTÉ</th><th class="py-2 px-2">ÉCART</th><th class="py-2 pl-2">STATUT</th></tr></thead>
+        ${list.points.length ? `<div class="overflow-x-auto"><table class="w-full text-sm min-w-[680px]"><thead class="text-[11px] font-bold text-ink-500 tracking-wider text-left"><tr><th class="py-2 pr-2">POINT</th><th class="py-2 px-2">PÉRIODE</th><th class="py-2 px-2 text-right">ENCAISSÉ</th><th class="py-2 px-2 text-right">ESPÈCES À REMETTRE</th><th class="py-2 px-2 text-right">SOMME RESTANTE / REÇUE</th><th class="py-2 pl-2">STATUT</th></tr></thead>
           <tbody class="divide-y divide-ink-100">${list.points.map((p) => { const got = p.status === 'recu' ? p.received_amount : p.declared_cash; return `<tr data-see="${p.id}" class="cursor-pointer hover:bg-ink-50">
             <td class="py-2.5 pr-2">${who(p)}<span class="text-xs text-ink-500">${esc(p.ref)}</span></td><td class="py-2.5 px-2 text-xs">${ts(p.since)} →<br>${ts(p.until)}</td>
             <td class="py-2.5 px-2 text-right">${fmt(p.total_in)}</td><td class="py-2.5 px-2 text-right font-bold">${fmt(p.expected_cash)}</td><td class="py-2.5 px-2 text-right">${got === null ? '—' : fmt(got)}</td>
-            <td class="py-2.5 px-2 text-xs">${got === null ? '' : gapBadge(got - p.expected_cash)}</td><td class="py-2.5 pl-2">${statusPill(p)}</td></tr>`; }).join('')}</tbody></table></div>`
+            <td class="py-2.5 pl-2">${statusPill(p)}</td></tr>`; }).join('')}</tbody></table></div>`
           : '<p class="text-sm text-ink-400 py-6 text-center">Aucun point pour l’instant.</p>'}</div>`, 'mt-4')}`;
 
     const reload = () => { viewCash(); A.refreshBadge(); };
@@ -407,8 +399,6 @@
     if (wf) wf.onsubmit = async (e) => { e.preventDefault(); try { await call('/api/admin/cash/whatsapp', { method: 'POST', body: { number: wf.number.value } }); toast('Numéro enregistré ✓'); viewCash(); } catch (ex) { toast(ex.message, 'err'); } };
     const f = $('#cp-form');
     if (f && sum) {
-      const upd = () => { $('#cp-gap').innerHTML = f.declared.value === '' ? '' : gapBadge((+f.declared.value || 0) - sum.expected_cash); };
-      f.declared.addEventListener('input', upd);
       f.onsubmit = async (e) => {
         e.preventDefault();
         if (!sum.total_in && !sum.total_out && !confirm('Aucun encaissement ni dépense sur cette période. Envoyer quand même ?')) return;
